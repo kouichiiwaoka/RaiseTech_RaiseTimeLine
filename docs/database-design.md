@@ -184,7 +184,7 @@ erDiagram
 
 ## ログイン状態の保存
 
-ログインの状態は、Spring Sessionが用意する`spring_session`と`spring_session_attributes`に保存します。ライブラリが管理する表のため、ER図には含めません。
+ログインの状態は、Spring Sessionが用意する`spring_session`と`spring_session_attributes`に保存します。ライブラリが管理する表のため、ER図には含めません。表はFlywayのマイグレーション（`V2__create_spring_session.sql`）で、Spring Session JDBCの定義と同じ内容で作ります。ライブラリの自動作成は使いません。
 
 ## 初期データ
 

@@ -4,11 +4,19 @@ RaiseTimeLineのAPIです。使う技術と版は[技術構成書](../docs/techn
 
 ## 現在できること
 
-- 起動時に、Flywayで[データベース設計書](../docs/database-design.md)の6つの表を作る
+- 起動時に、Flywayで[データベース設計書](../docs/database-design.md)の6つの表と、ログインの状態を保存する表を作る
 - `GET /api/health`で、APIとDBが動いているかを返す
+- 登録・ログイン・ログアウトと自分の情報の取得（`/api/auth/csrf`・`signup`・`login`・`logout`・`me`。項目は[技術構成書のAPIの一覧](../docs/technical-architecture.md#apiの一覧)）
+- 上のAPIと`/api/health`のほかは、ログインしていなければ401を返す。データを変えるリクエストはCSRFトークンが無いと403を返す
 - エラーを[共通の形](#エラーの応答の形)で返す
 
-各機能のAPIはまだありません。ログインの仕組みが無いため、今はどのAPIもログインせずに呼べます。
+投稿・いいね・コメント・プロフィール・フォローのAPIはまだありません。
+
+ログインを試すときは、先に`GET /api/auth/csrf`で受け取ったCookieの`XSRF-TOKEN`の値を、`X-XSRF-TOKEN`ヘッダーに付けて送ります。
+
+## 利用上の制限
+
+- ログインの失敗の回数に上限はありません。
 
 ## ローカルで必要なもの
 
@@ -53,7 +61,7 @@ scripts/stop-local.sh
 backend/gradlew -p backend test --rerun
 ```
 
-テストはTestcontainersで使い捨てのPostgreSQL（`postgres:18.7`）を起動して使い、ローカルのDB（5433番）にはつながりません。Docker Desktopが止まっていると失敗します。DBを使うテストは`@Transactional`で最後にロールバックします。
+テストはTestcontainersで使い捨てのPostgreSQL（`postgres:18.7`）を起動して使い、ローカルのDB（5433番）にはつながりません。Docker Desktopが止まっていると失敗します。DBを使うテストは`@Transactional`で最後にロールバックします。ログインのAPIのテストは実際のサーバーに送るためコミットされますが、DBはテストが終わるとコンテナごと消えます。
 
 ## エラーの応答の形
 
@@ -67,7 +75,10 @@ backend/gradlew -p backend test --rerun
 |---|---|
 | `@Valid`の検証に失敗（`errors`に項目ごとの理由） | 400 |
 | JSONが読めない、パラメーターの不足や型の違い | 400 |
-| 存在しないパス | 404 |
+| ログインしていない、ログインの失敗 | 401 |
+| CSRFトークンが無いか一致しない | 403 |
+| 登録済みのメールアドレス・ユーザーID（`errors`に項目） | 409 |
+| 存在しないパス | 404。`/api`のパスは、ログインしていなければ401 |
 | 許されないメソッド（`Allow`ヘッダーも返す） | 405 |
 | 対応していない`Content-Type`・`Accept` | 415・406 |
 | 画像1枚が5MB、リクエスト全体が25MBを超える | 413 |
@@ -77,7 +88,7 @@ backend/gradlew -p backend test --rerun
 
 | 場所 | 内容 |
 |---|---|
-| `src/main/java/jp/raisetech/raisetimeline/` | 機能ごとのパッケージ（今は`health`と`error`） |
-| `src/main/resources/application.yml` | ローカルの待ち受けとDBの接続先、アップロードの上限 |
+| `src/main/java/jp/raisetech/raisetimeline/` | 機能ごとのパッケージ（今は`health`・`error`・`auth`（ログインとSpring Securityの設定）・`user`（usersのMyBatisのMapper）・`validation`） |
+| `src/main/resources/application.yml` | ローカルの待ち受けとDBの接続先、アップロードの上限、セッションの期限、MyBatisの設定 |
 | `src/main/resources/db/migration/` | Flywayのマイグレーション |
 | `src/test/java/` | テスト。`TestcontainersConfiguration`がテスト用のDBを用意する |
