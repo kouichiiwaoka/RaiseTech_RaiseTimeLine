@@ -1,0 +1,28 @@
+# ローカル開発用のPostgreSQL。起動と停止は scripts/start-backend.sh・scripts/stop-local.sh を使う。
+# パスワードを持たない trust 方式にし、.env も秘密の値も要らない形にしている。
+# そのかわり、このMacの他のプロセスやDocker内の他のコンテナからは認証なしで入れる。架空のデータだけを入れ、
+# ポートは127.0.0.1にだけ公開する（start-backend.sh が公開先を確かめる）。公開する環境ではこの形を使わない。
+name: raisetimeline
+
+services:
+  postgres:
+    image: postgres:18.7
+    container_name: raisetimeline-postgres
+    environment:
+      POSTGRES_DB: raisetimeline
+      POSTGRES_USER: raisetimeline
+      POSTGRES_HOST_AUTH_METHOD: trust
+      TZ: Asia/Tokyo
+    ports:
+      - "127.0.0.1:5433:5432"
+    volumes:
+      - postgres-data:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U raisetimeline -d raisetimeline"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+      start_period: 10s
+
+volumes:
+  postgres-data:

@@ -35,6 +35,7 @@ backend.hcl
 __pycache__/
 
 # 依存関係・ビルド成果物（技術スタックを決めるときに見直す）
+.gradle/
 node_modules/
 dist/
 build/

@@ -1,0 +1,27 @@
+spring:
+  application:
+    name: raisetimeline
+  datasource:
+    # docker/compose.yaml のローカルDB。trust方式のためパスワードは無い
+    url: jdbc:postgresql://127.0.0.1:5433/raisetimeline
+    username: raisetimeline
+  servlet:
+    multipart:
+      # 画像は1枚5MBまで、リクエスト全体は25MBまで（docs/technical-architecture.md「エラーの応答」）
+      max-file-size: 5MB
+      max-request-size: 25MB
+  jackson:
+    default-property-inclusion: non_null
+
+server:
+  address: 127.0.0.1
+  port: 8082
+  tomcat:
+    # 上限を超えたリクエストの残りを読み捨てる量。標準の2MBでは、残りが多いと413を返す前に接続が切れ、画面が理由を受け取れない
+    max-swallow-size: 30MB
+  # 500の応答に内部の詳細を出さない
+  error:
+    include-message: never
+    include-stacktrace: never
+    include-exception: false
+    include-binding-errors: never

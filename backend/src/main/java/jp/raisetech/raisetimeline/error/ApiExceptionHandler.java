@@ -1,0 +1,79 @@
+package jp.raisetech.raisetimeline.error;
+
+import java.util.List;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.beans.TypeMismatchException;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.HttpStatusCode;
+import org.springframework.http.ResponseEntity;
+import org.springframework.http.converter.HttpMessageNotReadableException;
+import org.springframework.web.bind.MethodArgumentNotValidException;
+import org.springframework.web.bind.annotation.ExceptionHandler;
+import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.multipart.MaxUploadSizeExceededException;
+
+/**
+ * 例外をエラーの応答の共通の形（{@link ErrorResponse}）に変える。
+ * 401・403はSpring Securityを入れるときに同じ形で返すようにする。
+ */
+@RestControllerAdvice
+public class ApiExceptionHandler {
+
+    private static final Logger log = LoggerFactory.getLogger(ApiExceptionHandler.class);
+
+    @ExceptionHandler(ApiException.class)
+    public ResponseEntity<ErrorResponse> handleApi(ApiException e) {
+        return ResponseEntity.status(e.getStatus()).body(new ErrorResponse(e.getMessage(), e.getErrors()));
+    }
+
+    @ExceptionHandler(MethodArgumentNotValidException.class)
+    public ResponseEntity<ErrorResponse> handleValidation(MethodArgumentNotValidException e) {
+        List<ErrorResponse.FieldError> errors = e.getBindingResult().getFieldErrors().stream()
+                .map(f -> new ErrorResponse.FieldError(f.getField(), f.getDefaultMessage()))
+                .toList();
+        return ResponseEntity.badRequest().body(new ErrorResponse("入力内容を確かめてください", errors));
+    }
+
+    /** JSONが読めない、パラメーターの型が違う（数値の所に文字など）。 */
+    @ExceptionHandler({HttpMessageNotReadableException.class, TypeMismatchException.class})
+    public ResponseEntity<ErrorResponse> handleUnreadable(Exception e) {
+        return ResponseEntity.badRequest().body(ErrorResponse.of("リクエストの形が正しくありません"));
+    }
+
+    @ExceptionHandler(MaxUploadSizeExceededException.class)
+    public ResponseEntity<ErrorResponse> handleTooLarge(MaxUploadSizeExceededException e) {
+        return ResponseEntity.status(HttpStatus.CONTENT_TOO_LARGE)
+                .body(ErrorResponse.of("画像は1枚5MBまで、全体で25MBまでです"));
+    }
+
+    /**
+     * Springが状態コードを決めている例外（無いパス、許されないメソッド、Content-Typeの違い、パラメーターの不足など）は
+     * org.springframework.web.ErrorResponse を実装している。状態コードと、405のAllowなどのヘッダーはSpringの決めたものを使い、
+     * 本文だけを共通の形にする。それ以外は想定外のエラーとして500を返す。
+     */
+    @ExceptionHandler(Exception.class)
+    public ResponseEntity<ErrorResponse> handleOthers(Exception e) {
+        if (e instanceof org.springframework.web.ErrorResponse spring) {
+            HttpStatusCode status = spring.getStatusCode();
+            if (status.is5xxServerError()) {
+                log.error("サーバーのエラー", e);
+            }
+            return ResponseEntity.status(status).headers(spring.getHeaders()).body(ErrorResponse.of(messageFor(status)));
+        }
+        log.error("想定外のエラー", e);
+        return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(ErrorResponse.of(messageFor(HttpStatus.INTERNAL_SERVER_ERROR)));
+    }
+
+    /** 状態コードごとの、画面に出せる短い説明。内部の詳細は含めない。 */
+    static String messageFor(HttpStatusCode status) {
+        return switch (status.value()) {
+            case 400 -> "リクエストの形が正しくありません";
+            case 404 -> "見つかりません";
+            case 405 -> "この操作はできません";
+            case 406, 415 -> "対応していない形式です";
+            case 413 -> "画像は1枚5MBまで、全体で25MBまでです";
+            default -> status.is4xxClientError() ? "リクエストを処理できませんでした" : "サーバーでエラーが起きました";
+        };
+    }
+}

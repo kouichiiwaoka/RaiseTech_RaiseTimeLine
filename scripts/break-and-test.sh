@@ -6,6 +6,9 @@
 # 例:
 #   scripts/break-and-test.sh frontend/src/lib/postForm.ts /path/to/broken-postForm.ts frontend -- npm run test
 #
+# 壊した内容のファイルは、元のファイルをReadで読み、変えた内容をWriteツールで作業用フォルダ（scratchpad）に書いて作る。
+# sed とリダイレクト、変数で組み立てたパスで作ると確認プロンプトが出るため使わない。
+#
 # 手順: 対象を控える → 壊した内容で置き換える → テストを実行 → 控えから戻す（失敗・中断でも戻す）
 #       → 控えと一致し、作業ツリー全体の git diff が実行前と同じかを確かめる。
 # 終了コード: 0=壊すと失敗した（期待どおり） 2=壊しても成功した（テストが弱い）

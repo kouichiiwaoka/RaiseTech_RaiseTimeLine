@@ -52,6 +52,7 @@ Git操作の許可と禁止、Issue・ブランチ・コミット・PR・マー�
 - ディレクトリ名・ファイル名に日本語を使わない。ディレクトリと文書の名前は英小文字のkebab-caseにする（例: `docs/screen-design.md`）。`README.md`・`CLAUDE.md`・`SKILL.md`など慣例で大文字の名前と、GitHubや使う技術が決めている名前（`.github/ISSUE_TEMPLATE/`など）はそのままにする。文書の見出し・本文・リンクの表示名は日本語でよい。
 - リポジトリ内のソース・テスト・文書・設定は、Edit・Writeツールで編集する。ヒアドキュメント・リダイレクト（`>`・`>>`）・`tee`・`sed -i`・pythonなどのスクリプトで書き換えない。差分を確かめにくく、意図しない内容を書き込んでも気付きにくいため。
 - `.claude/hooks/guard_bash.py`は、リポジトリ内のファイルへのシェルでの書き込みを確認（ask）にする。リポジトリの外の一時ディレクトリ（作業用のscratchpadなど）への書き込みは対象外で、壊した内容のファイルや一時的な記録はそこに作る。
+- 大きい文書は全文を読まず、`grep -n "^#" <文書>`で見出しを調べてから、必要な範囲だけをReadの`offset`・`limit`で読む。`cat`で読まない。
 - lintなどがファイルを自動で書き換える場合は、実行後に`git diff`で意図しない変更が無いか確かめる。
 
 ## 運用ルールの置き場所
@@ -66,7 +67,7 @@ Git操作の許可と禁止、Issue・ブランチ・コミット・PR・マー�
 - テストの計画・実行は`/plan-and-run-tests`スキルと [テスト運用ルール](operations/testing-rules.md) に従う。
 - ローカルでの起動とブラウザでの確認は`/check-in-browser`スキルに従う。
 - セッションの作業の進め方のふり返りは`/review-session`スキルで行う。
-- Issueの更新（チェック・コメント・コメントとチェックを1回で・親Issueへの追記・引き継ぎの移動）は`scripts/update-issue.sh`、実装を壊してテストを確かめる作業は`scripts/break-and-test.sh`を使う。
+- Issueの更新（チェック・コメント・コメントとチェックを1回で・親Issueへの追記・引き継ぎの移動）は`scripts/update-issue.sh`、実装を壊してテストを確かめる作業は`scripts/break-and-test.sh`、DBとバックエンドの起動は`scripts/start-backend.sh`、起動の待ちは`scripts/wait-backend.sh`、停止は`scripts/stop-local.sh`を使う。
 - `scripts/`にスクリプトを追加したら、同じブランチで`.claude/settings.json`の`allow`（`Bash(scripts/<名前>.sh)`、引数を取るものは`:*`付き）と、`.claude/hooks/guard_bash.py`の`PROJECT_SCRIPTS`（引数を取らないものは`NO_ARG_SCRIPTS`にも）に登録し、上の一覧にも加える。フックは本文を検査するため、スクリプトに削除の操作（`rm`など）を書かない。登録後に一度実行し、確認プロンプトが出ないことを確かめる。
 - これらのスクリプトは、リポジトリのルートを作業ディレクトリにして`scripts/<名前>.sh ...`の形で単独で実行する。前に`cd ... &&`や変数代入を付けたり、他のコマンドとつなげたりしない。`.claude/settings.json`の許可はコマンドの先頭が一致したときだけ効くため、前に何か付くと確認プロンプトが出る。作業ディレクトリがルートでない場合は、`cd`を別の呼び出しで先に行う。
 - クロがBashで打つコマンドでは作業ディレクトリを動かさず、作業場所を指定するオプション（`git -C`、`terraform -chdir`など）を使う。`cd`を使ったら、次の呼び出しの前にルートへ戻ったことを確かめる。`scripts/`のスクリプトが中で`cd`するのは、そのスクリプトの中だけで閉じるためこの対象外とする。

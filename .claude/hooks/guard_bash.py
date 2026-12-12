@@ -60,9 +60,9 @@ READERS = {
     "curl", "scp", "rsync", "zip", "tar", "gzip", "openssl", "env",
 }
 # 直接実行を検査して通す scripts/ のスクリプト（追加したら settings.json の allow にも加える）
-PROJECT_SCRIPTS = {"break-and-test.sh", "update-issue.sh"}
-# 引数を取らないスクリプト。引数が付いていれば確認にする（今は該当なし。追加したらここにも登録する）
-NO_ARG_SCRIPTS = set()
+PROJECT_SCRIPTS = {"break-and-test.sh", "update-issue.sh", "start-backend.sh", "stop-local.sh", "wait-backend.sh"}
+# 引数を取らないスクリプト。引数が付いていれば確認にする（追加したらここにも登録する）
+NO_ARG_SCRIPTS = {"start-backend.sh", "stop-local.sh", "wait-backend.sh"}
 # 確認なしで許可する curl：-s・-S・-f・-i の組み合わせと、ローカルのバックエンドの URL 1つだけ（settings.json の allow と対応）
 CURL_SAFE_FLAG = re.compile(r"^-[sSfi]+$")
 # クエリ（? と &）は含めない。引用符なしでは zsh がグロブ・別コマンドとして扱い、引用符付きでは allow に一致しないため
