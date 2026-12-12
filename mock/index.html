@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>RaiseTimeLine モック</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <header id="header" class="header" hidden></header>
+  <main id="main" class="main" tabindex="-1"></main>
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+  <div id="modal-root"></div>
+  <aside class="mock-panel" aria-label="モックの操作">
+    <label for="fail-select">次の1回を失敗させる</label>
+    <select id="fail-select">
+      <option value="">しない</option>
+      <option value="save">保存（投稿・コメント・プロフィール）</option>
+      <option value="action">操作（いいね・フォロー・削除）</option>
+      <option value="load">一覧の読み込み</option>
+      <option value="expire">ログインの期限切れ</option>
+    </select>
+  </aside>
+  <script src="app.js"></script>
+</body>
+</html>
