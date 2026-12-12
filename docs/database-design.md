@@ -184,7 +184,20 @@ erDiagram
 
 ## ログイン状態の保存
 
-ログインの状態は、Spring Sessionが用意する`spring_session`と`spring_session_attributes`に保存します。ライブラリが管理する表のため、ER図には含めません。表はFlywayのマイグレーション（`V2__create_spring_session.sql`）で、Spring Session JDBCの定義と同じ内容で作ります。ライブラリの自動作成は使いません。
+ログインの状態は、リフレッシュトークンの表`refresh_tokens`に保存します。認証のための表のため、ER図には含めません。表は`V3__replace_session_with_refresh_tokens.sql`で作ります。V2で作ったSpring Sessionの表（`spring_session`・`spring_session_attributes`）はV3で消します。適用すると、それまでのログインの状態はすべて消えます。
+
+| 列 | 型 | 内容 |
+|---|---|---|
+| `id` | `bigint`（自動採番） | 主キー |
+| `user_id` | `bigint` | `users`の`id`。ユーザーを消すと行も消える |
+| `family_id` | `uuid` | 1回のログインから作り直しで続くトークンの系列。索引あり |
+| `token_hash` | `char(64)`、一意 | トークンのSHA-256のハッシュ（16進）。値そのものは保存しない |
+| `expires_at` | `timestamptz` | 期限。作った時点から7日 |
+| `used_at` | `timestamptz` | 作り直しに使った日時。使う前は空 |
+| `revoked_at` | `timestamptz` | 失効させた日時（ログアウト、再使用の検知）。失効前は空 |
+| `created_at` | `timestamptz` | 作った日時 |
+
+期限切れ・失効した行を消す仕組みはまだ無く、行は増え続けます。
 
 ## 初期データ
 

@@ -51,13 +51,13 @@ class SchemaConstraintTest {
     }
 
     @Test
-    void マイグレーションで6つの表と索引ができる() {
+    void マイグレーションで7つの表と索引ができセッションの表は残らない() {
         List<String> tables = jdbc.queryForList(
                 "SELECT table_name FROM information_schema.tables WHERE table_schema = 'public' AND table_name <> 'flyway_schema_history'"
-                        // V2で作るログインの状態の表は、ライブラリが管理するため対象外
-                        + " AND table_name NOT LIKE 'spring\\_session%' ORDER BY table_name",
+                        + " ORDER BY table_name",
                 String.class);
-        assertThat(tables).containsExactly("comments", "follows", "likes", "post_images", "posts", "users");
+        // V2で作ったspring_sessionの表は、V3で消してrefresh_tokensに置き換える
+        assertThat(tables).containsExactly("comments", "follows", "likes", "post_images", "posts", "refresh_tokens", "users");
 
         List<String> indexes = jdbc.queryForList(
                 "SELECT indexname FROM pg_indexes WHERE schemaname = 'public' AND indexname LIKE '%\\_id\\_id\\_idx'", String.class);

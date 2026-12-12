@@ -8,8 +8,7 @@ import org.springframework.security.core.GrantedAuthority;
 import org.springframework.security.core.userdetails.UserDetails;
 
 /**
- * ログイン中のユーザー。ログインの状態としてspring_session_attributesに保存されるため、
- * idとユーザーIDだけを残し、パスワードのハッシュは照合の後に消す。
+ * ログインの照合に使うユーザー。照合の後はidだけを使い、パスワードのハッシュは消す。
  */
 public class LoginUser implements UserDetails, CredentialsContainer {
 

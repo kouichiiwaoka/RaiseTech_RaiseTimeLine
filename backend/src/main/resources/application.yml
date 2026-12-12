@@ -12,10 +12,17 @@ spring:
       max-request-size: 25MB
   jackson:
     default-property-inclusion: non_null
-  session:
-    jdbc:
-      # 表はFlywayのV2で作る
-      initialize-schema: never
+
+app:
+  jwt:
+    # アクセストークンの署名の鍵（base64で32バイト以上）。環境変数APP_JWT_SECRETで渡し、ここには書かない。
+    # ローカルで未設定なら起動ごとに乱数の鍵を作る。本番の設定を作るときに require-secret を true にし、未設定なら起動しないようにする
+    secret: ${APP_JWT_SECRET:}
+    require-secret: false
+    access-token-ttl: 5m
+    refresh-token-ttl: 7d
+    # ローカルはHTTPのため付けない。本番の設定を作るときにtrueにする
+    cookie-secure: false
 
 mybatis:
   configuration:
@@ -27,13 +34,6 @@ server:
   tomcat:
     # 上限を超えたリクエストの残りを読み捨てる量。標準の2MBでは、残りが多いと413を返す前に接続が切れ、画面が理由を受け取れない
     max-swallow-size: 30MB
-  servlet:
-    session:
-      # ログインの状態は最後の操作から7日続く（docs/technical-architecture.md「ログインの方式」）
-      timeout: 7d
-      cookie:
-        http-only: true
-        same-site: lax
   # 500の応答に内部の詳細を出さない
   error:
     include-message: never
