@@ -21,6 +21,7 @@
 | [技術構成書](../docs/technical-architecture.md) | 採用技術、構造、APIの一覧、制約、バージョン、選定理由、未決定事項 | 根拠のない選定理由、検証結果の羅列 |
 | 図（`docs/diagrams/`） | draw.ioで作る図。元の`.drawio`と、文書に載せる`.drawio.svg`を組で置く。AWS構成図はここに作る | 文書の本文、ER図や画面遷移などMermaidで書ける図 |
 | [受入条件](../docs/acceptance-criteria.md) | 初期版の受入条件（A-ID）と関連する機能要件ID | テストの実施結果、合否の履歴 |
+| [画面のモック](../mock/README.md)（`mock/`） | HTML・CSS・JavaScriptだけで作った画面のモックと、その開き方・本物と違う点 | 仕様の正本（設計書を参照）、実装のコード |
 | `operations/` | 作業のルール（Git・文書・テスト）、手順書 | 要件・設計の内容 |
 | [改善案の記録](improvement-log.md) | `/review-session`で出た作業の進め方の改善案と回数、対応済み・昇格済みの記録 | ふり返りの文章そのもの（Issueのコメントに書く）、要件・設計の内容 |
 | Issue・PR | 作業範囲、判断理由、テスト計画・実施結果、未確認・失敗・省略理由 | 秘密情報、個人情報、不要なログ全文 |
