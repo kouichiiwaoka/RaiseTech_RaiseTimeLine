@@ -53,7 +53,9 @@ class SchemaConstraintTest {
     @Test
     void マイグレーションで6つの表と索引ができる() {
         List<String> tables = jdbc.queryForList(
-                "SELECT table_name FROM information_schema.tables WHERE table_schema = 'public' AND table_name <> 'flyway_schema_history' ORDER BY table_name",
+                "SELECT table_name FROM information_schema.tables WHERE table_schema = 'public' AND table_name <> 'flyway_schema_history'"
+                        // V2で作るログインの状態の表は、ライブラリが管理するため対象外
+                        + " AND table_name NOT LIKE 'spring\\_session%' ORDER BY table_name",
                 String.class);
         assertThat(tables).containsExactly("comments", "follows", "likes", "post_images", "posts", "users");
 

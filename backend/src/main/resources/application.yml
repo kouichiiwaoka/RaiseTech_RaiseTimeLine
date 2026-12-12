@@ -12,6 +12,14 @@ spring:
       max-request-size: 25MB
   jackson:
     default-property-inclusion: non_null
+  session:
+    jdbc:
+      # 表はFlywayのV2で作る
+      initialize-schema: never
+
+mybatis:
+  configuration:
+    map-underscore-to-camel-case: true
 
 server:
   address: 127.0.0.1
@@ -19,6 +27,13 @@ server:
   tomcat:
     # 上限を超えたリクエストの残りを読み捨てる量。標準の2MBでは、残りが多いと413を返す前に接続が切れ、画面が理由を受け取れない
     max-swallow-size: 30MB
+  servlet:
+    session:
+      # ログインの状態は最後の操作から7日続く（docs/technical-architecture.md「ログインの方式」）
+      timeout: 7d
+      cookie:
+        http-only: true
+        same-site: lax
   # 500の応答に内部の詳細を出さない
   error:
     include-message: never

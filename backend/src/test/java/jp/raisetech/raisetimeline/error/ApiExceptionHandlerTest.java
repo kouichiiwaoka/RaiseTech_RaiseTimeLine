@@ -17,6 +17,12 @@ import jp.raisetech.raisetimeline.TestcontainersConfiguration;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.context.annotation.Bean;
+import org.springframework.core.Ordered;
+import org.springframework.core.annotation.Order;
+import org.springframework.security.config.annotation.web.builders.HttpSecurity;
+import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.boot.test.web.server.LocalServerPort;
@@ -34,7 +40,7 @@ import org.springframework.web.multipart.MultipartFile;
  * 413はmultipartの解析で起きるため、MockMvcではなく本物のリクエストで確かめる。
  */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = "server.address=127.0.0.1")
-@Import({TestcontainersConfiguration.class, ApiExceptionHandlerTest.TestController.class})
+@Import({TestcontainersConfiguration.class, ApiExceptionHandlerTest.TestController.class, ApiExceptionHandlerTest.TestSecurity.class})
 @ExtendWith(OutputCaptureExtension.class)
 class ApiExceptionHandlerTest {
 
@@ -44,6 +50,20 @@ class ApiExceptionHandlerTest {
     final HttpClient client = HttpClient.newHttpClient();
 
     record Body(@NotBlank(message = "入力してください") String name) {}
+
+    /** テストの受け口（/test/**）だけ、ログインとCSRFトークンなしで呼べるようにする。 */
+    @TestConfiguration(proxyBeanMethods = false)
+    static class TestSecurity {
+
+        @Bean
+        @Order(Ordered.HIGHEST_PRECEDENCE)
+        SecurityFilterChain testEndpoints(HttpSecurity http) throws Exception {
+            return http.securityMatcher("/test/**")
+                    .authorizeHttpRequests(a -> a.anyRequest().permitAll())
+                    .csrf(c -> c.disable())
+                    .build();
+        }
+    }
 
     /** テストのためだけの受け口。 */
     @RestController
@@ -105,7 +125,8 @@ class ApiExceptionHandlerTest {
 
     @Test
     void 存在しないパスは404を共通の形で返す() throws Exception {
-        HttpResponse<String> res = send(HttpRequest.newBuilder(uri("/api/no-such-path")).GET());
+        // /api の存在しないパスは、未ログインなら先に401になる（AuthApiTestで確かめる）
+        HttpResponse<String> res = send(HttpRequest.newBuilder(uri("/test/no-such-path")).GET());
         assertThat(res.statusCode()).isEqualTo(404);
         assertThat(res.body()).isEqualTo("{\"message\":\"見つかりません\",\"errors\":[]}");
     }
