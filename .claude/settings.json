@@ -73,7 +73,7 @@
       "Bash(scripts/break-and-test.sh:*)",
       "Bash(scripts/update-issue.sh:*)",
       "Bash(curl -s http://127.0.0.1:8082/:*)",
-      "Bash(lsof -nP -iTCP:3307 -sTCP:LISTEN)",
+      "Bash(lsof -nP -iTCP:5433-sTCP:LISTEN)",
       "Bash(lsof -nP -iTCP:8082 -sTCP:LISTEN)",
       "Bash(lsof -nP -iTCP:5175 -sTCP:LISTEN)",
       "Bash(docker compose ps)",

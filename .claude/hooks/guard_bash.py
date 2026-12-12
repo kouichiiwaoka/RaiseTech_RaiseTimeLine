@@ -574,7 +574,6 @@ class Checker:
             if rel[0] in {".git", ".claude"} or ".git" in rel:
                 self.deny(".git・.claude 配下は trash できません")
                 return
-        self.ask("ゴミ箱へ移動します（Finder のゴミ箱から戻せます）。対象: " + ", ".join(paths))
 
     def check_terraform(self, args):
         rest = [a for a in args if not a.startswith("-chdir")]
