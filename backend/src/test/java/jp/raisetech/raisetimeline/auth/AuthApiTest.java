@@ -2,32 +2,47 @@ package jp.raisetech.raisetimeline.auth;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.nimbusds.jose.jwk.source.ImmutableSecret;
 import java.net.http.HttpResponse;
+import java.nio.charset.StandardCharsets;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.Base64;
 import java.util.List;
+import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.atomic.AtomicInteger;
+import javax.crypto.spec.SecretKeySpec;
 import jp.raisetech.raisetimeline.TestcontainersConfiguration;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.security.oauth2.jose.jws.MacAlgorithm;
+import org.springframework.security.oauth2.jwt.JwsHeader;
+import org.springframework.security.oauth2.jwt.JwtClaimsSet;
+import org.springframework.security.oauth2.jwt.JwtEncoderParameters;
+import org.springframework.security.oauth2.jwt.NimbusJwtEncoder;
 
 /**
- * 登録・ログイン・ログアウト・自分の情報のAPIを、実際のサーバーに送って確かめる。
+ * 登録・ログイン・トークンの作り直し・ログアウト・自分の情報のAPIを、実際のサーバーに送って確かめる。
  * 書き込みはコミットされるが、DBはTestcontainersの使い捨てで、終わるとコンテナごと消える。
  * テスト同士がぶつからないよう、メールアドレスとユーザーIDは毎回別の値にする。
  */
-@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = "server.address=127.0.0.1")
-@Import(TestcontainersConfiguration.class)
+@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
+        properties = {"server.address=127.0.0.1", "app.jwt.secret=" + AuthApiTest.SECRET_BASE64})
+@Import({TestcontainersConfiguration.class, TestClock.Config.class})
 class AuthApiTest {
 
+    /** テスト用の鍵（"test-secret-key-for-jwt-32bytes!"）。テストでトークンを偽造するために固定する。 */
+    static final String SECRET_BASE64 = "dGVzdC1zZWNyZXQta2V5LWZvci1qd3QtMzJieXRlcyE=";
     static final AtomicInteger SEQ = new AtomicInteger();
     static final String PASSWORD = "pass_word1";
     static final String UNAUTHORIZED = "{\"message\":\"ログインしてください\",\"errors\":[]}";
-    static final String FORBIDDEN = "{\"message\":\"この操作はできません\",\"errors\":[]}";
     static final String LOGIN_FAILED = "{\"message\":\"メールアドレスかパスワードが違います\",\"errors\":[]}";
 
     @LocalServerPort
@@ -35,6 +50,14 @@ class AuthApiTest {
 
     @Autowired
     JdbcTemplate jdbc;
+
+    @Autowired
+    TestClock clock;
+
+    @AfterEach
+    void resetClock() {
+        clock.reset();
+    }
 
     Browser browser() {
         return new Browser(port);
@@ -60,84 +83,349 @@ class AuthApiTest {
     }
 
     /** 登録してログインした状態のブラウザを返す。 */
-    record Account(Browser browser, String email, String handle) {}
+    record Account(Browser browser, String email, String handle, long id) {}
 
     Account signedUp() throws Exception {
         String handle = newHandle();
         String email = handle + "@example.com";
         Browser b = browser();
-        HttpResponse<String> res = b.postWithCsrf("/api/auth/signup", signupJson(email, PASSWORD, handle, "テスト"));
+        HttpResponse<String> res = b.post("/api/auth/signup", signupJson(email, PASSWORD, handle, "テスト"));
         assertThat(res.statusCode()).isEqualTo(201);
-        return new Account(b, email, handle);
+        long id = jdbc.queryForObject("SELECT id FROM users WHERE handle = ?", Long.class, handle);
+        return new Account(b, email, handle, id);
+    }
+
+    Browser loggedIn(Account a) throws Exception {
+        Browser b = browser();
+        assertThat(b.post("/api/auth/login", loginJson(a.email(), PASSWORD)).statusCode()).isEqualTo(200);
+        return b;
     }
 
     HttpResponse<String> signup(String email, String password, String handle, String displayName) throws Exception {
-        return browser().postWithCsrf("/api/auth/signup", signupJson(email, password, handle, displayName));
+        return browser().post("/api/auth/signup", signupJson(email, password, handle, displayName));
     }
 
     long countUsers(String handle) {
         return jdbc.queryForObject("SELECT count(*) FROM users WHERE handle = ?", Long.class, handle);
     }
 
-    // T-1
-    @Test
-    void csrfはトークンをJavaScriptから読めるCookieで返す() throws Exception {
-        HttpResponse<String> res = browser().get("/api/auth/csrf");
-        assertThat(res.statusCode()).isEqualTo(204);
-        String cookie = Browser.setCookie(res, "XSRF-TOKEN");
-        assertThat(cookie).isNotNull().contains("Path=/").contains("SameSite=Lax").doesNotContainIgnoringCase("HttpOnly");
-        assertThat(cookie.split(";")[0]).isNotEqualTo("XSRF-TOKEN=");
+    static void assertRefreshCookie(HttpResponse<String> res) {
+        String cookie = Browser.setCookie(res, AuthController.REFRESH_COOKIE);
+        assertThat(cookie).isNotNull().contains("Path=/api/auth/refresh").contains("HttpOnly").contains("SameSite=Strict")
+                .contains("Max-Age=604800").doesNotContain("Secure");
     }
 
-    // T-2
+    static void assertClearedCookie(HttpResponse<String> res) {
+        String cookie = Browser.setCookie(res, AuthController.REFRESH_COOKIE);
+        assertThat(cookie).isNotNull().startsWith(AuthController.REFRESH_COOKIE + "=;").contains("Max-Age=0")
+                .contains("Path=/api/auth/refresh").contains("HttpOnly").contains("SameSite=Strict");
+    }
+
+    // T1
     @Test
-    void 登録するとログインした状態になり自分の情報を返す() throws Exception {
+    void 登録するとアクセストークンと自分の情報を返しリフレッシュトークンのCookieが付く() throws Exception {
         String handle = newHandle();
         String email = handle + "@example.com";
         Browser b = browser();
-        HttpResponse<String> res = b.postWithCsrf("/api/auth/signup", signupJson(email, PASSWORD, handle, "  太郎  "));
+        HttpResponse<String> res = b.post("/api/auth/signup", signupJson(email, PASSWORD, handle, "  太郎  "));
 
         assertThat(res.statusCode()).isEqualTo(201);
         long id = jdbc.queryForObject("SELECT id FROM users WHERE handle = ?", Long.class, handle);
-        String expected = "{\"id\":" + id + ",\"email\":\"" + email + "\",\"handle\":\"" + handle + "\",\"displayName\":\"太郎\"}";
-        assertThat(res.body()).isEqualTo(expected);
-        assertThat(jdbc.queryForObject("SELECT display_name FROM users WHERE id = ?", String.class, id)).isEqualTo("太郎");
+        String user = "{\"id\":" + id + ",\"email\":\"" + email + "\",\"handle\":\"" + handle + "\",\"displayName\":\"太郎\"}";
+        assertThat(res.body()).isEqualTo("{\"accessToken\":\"" + b.accessToken
+                + "\",\"tokenType\":\"Bearer\",\"expiresIn\":300,\"user\":" + user + "}");
+        assertRefreshCookie(res);
+        assertThat(res.headers().firstValue("Cache-Control").orElse("")).contains("no-store");
+        // セッションとCSRFのCookieは出さない
+        assertThat(Browser.setCookie(res, "SESSION")).isNull();
+        assertThat(Browser.setCookie(res, "XSRF-TOKEN")).isNull();
 
         // パスワードはBCryptのハッシュ（接頭辞なし）で保存し、応答には出さない
         String hash = jdbc.queryForObject("SELECT password_hash FROM users WHERE id = ?", String.class, id);
         assertThat(hash).startsWith("$2a$").doesNotContain(PASSWORD);
         assertThat(res.body()).doesNotContain(PASSWORD).doesNotContain(hash).doesNotContain("password");
 
+        // リフレッシュトークンはSHA-256のハッシュだけを保存し、期限は7日
+        List<String> hashes = jdbc.queryForList("SELECT token_hash FROM refresh_tokens WHERE user_id = ?", String.class, id);
+        assertThat(hashes).containsExactly(RefreshTokenService.hash(b.refreshToken));
+        assertThat(hashes.get(0)).isNotEqualTo(b.refreshToken).doesNotContain(b.refreshToken);
+        Instant expires = jdbc.queryForObject("SELECT expires_at FROM refresh_tokens WHERE user_id = ?", Instant.class, id);
+        assertThat(Duration.between(clock.instant(), expires)).isEqualTo(Duration.ofDays(7));
+
         HttpResponse<String> me = b.get("/api/auth/me");
         assertThat(me.statusCode()).isEqualTo(200);
-        assertThat(me.body()).isEqualTo(expected);
+        assertThat(me.body()).isEqualTo(user);
     }
 
-    // T-3、T-5の一部（CSRF）
+    // T1
     @Test
-    void CSRFトークンが無いか違うと登録ログインログアウトは403になり登録されない() throws Exception {
-        String handle = newHandle();
-        String json = signupJson(handle + "@example.com", PASSWORD, handle, "テスト");
-        HttpResponse<String> none = browser().postWithoutToken("/api/auth/signup", json);
-        assertThat(none.statusCode()).isEqualTo(403);
-        assertThat(none.body()).isEqualTo(FORBIDDEN);
-
-        Browser withCookie = browser();
-        withCookie.get("/api/auth/csrf");
-        assertThat(withCookie.postWithToken("/api/auth/signup", json, "wrong").statusCode()).isEqualTo(403);
-        assertThat(countUsers(handle)).isZero();
-
+    void ログインするとアクセストークンを返しリフレッシュトークンのCookieが付く() throws Exception {
         Account a = signedUp();
-        String login = loginJson(a.email(), PASSWORD);
-        assertThat(browser().postWithoutToken("/api/auth/login", login).statusCode()).isEqualTo(403);
-        assertThat(a.browser().postWithToken("/api/auth/login", login, "wrong").statusCode()).isEqualTo(403);
-        assertThat(a.browser().postWithoutToken("/api/auth/logout", "{}").statusCode()).isEqualTo(403);
-        assertThat(a.browser().postWithToken("/api/auth/logout", "{}", "wrong").statusCode()).isEqualTo(403);
-        // ログアウトは拒否されたので、ログインは続いている
+        Browser b = browser();
+        HttpResponse<String> res = b.post("/api/auth/login", loginJson(a.email().toUpperCase(), PASSWORD));
+        assertThat(res.statusCode()).isEqualTo(200);
+        assertThat(res.body()).contains("\"accessToken\":\"" + b.accessToken + "\"")
+                .contains("\"user\":{\"id\":" + a.id() + ",").doesNotContain("password");
+        assertRefreshCookie(res);
+        assertThat(b.get("/api/auth/me").statusCode()).isEqualTo(200);
+    }
+
+    // T7
+    @Test
+    void CSRFトークンなしで登録ログインでき古いCSRFのAPIは無い() throws Exception {
+        Account a = signedUp();
+        assertThat(loggedIn(a).accessToken).isNotNull();
+        HttpResponse<String> anonymous = browser().get("/api/auth/csrf");
+        assertThat(anonymous.statusCode()).isEqualTo(401);
+        assertThat(a.browser().get("/api/auth/csrf").statusCode()).isEqualTo(404);
+    }
+
+    /** ヘッダーとクレームを指定して、テストの鍵で署名したトークン。 */
+    static String sign(MacAlgorithm alg, String secret, JwtClaimsSet claims) {
+        byte[] key = alg == MacAlgorithm.HS512 ? (secret + secret).getBytes(StandardCharsets.UTF_8) : secret.getBytes(StandardCharsets.UTF_8);
+        NimbusJwtEncoder encoder = new NimbusJwtEncoder(new ImmutableSecret<>(new SecretKeySpec(key, "Hmac" + alg.getName().replace("HS", "SHA"))));
+        return encoder.encode(JwtEncoderParameters.from(JwsHeader.with(alg).build(), claims)).getTokenValue();
+    }
+
+    static final String SECRET = "test-secret-key-for-jwt-32bytes!";
+
+    JwtClaimsSet.Builder claims(long userId) {
+        Instant now = clock.instant();
+        return JwtClaimsSet.builder().subject(Long.toString(userId)).claim("sid", UUID.randomUUID().toString())
+                .issuedAt(now).expiresAt(now.plus(Duration.ofMinutes(5)));
+    }
+
+    static String b64(String s) {
+        return Base64.getUrlEncoder().withoutPadding().encodeToString(s.getBytes(StandardCharsets.UTF_8));
+    }
+
+    // T2
+    @Test
+    void アクセストークンが無いか正しくないと401を共通の形で返す() throws Exception {
+        Account a = signedUp();
+        String valid = a.browser().accessToken;
+        assertThat(browser().getWithAuthorization("/api/auth/me", "Bearer " + sign(MacAlgorithm.HS256, SECRET, claims(a.id()).build()))
+                .statusCode()).as("テストの鍵で作ったトークンは通る").isEqualTo(200);
+
+        String[] parts = valid.split("\\.");
+        String payload = new String(Base64.getUrlDecoder().decode(parts[1]), StandardCharsets.UTF_8);
+        String tampered = parts[0] + "." + b64(payload.replace("\"sub\":\"" + a.id() + "\"", "\"sub\":\"1\"")) + "." + parts[2];
+        String none = b64("{\"alg\":\"none\"}") + "." + parts[1] + ".";
+        List<String> headers = List.of(
+                "Bearer " + tampered,
+                "Bearer " + none,
+                "Bearer " + sign(MacAlgorithm.HS256, "another-secret-key-for-jwt-32by!", claims(a.id()).build()),
+                "Bearer " + sign(MacAlgorithm.HS512, SECRET, claims(a.id()).build()),
+                "Bearer " + sign(MacAlgorithm.HS256, SECRET, claims(a.id()).subject("abc").build()),
+                "Bearer " + sign(MacAlgorithm.HS256, SECRET, claims(a.id()).claims(c -> c.remove("sid")).build()),
+                "Bearer " + sign(MacAlgorithm.HS256, SECRET, claims(a.id()).claims(c -> c.remove("exp")).build()),
+                "Bearer " + a.browser().refreshToken,
+                "Bearer not.a.jwt",
+                "Basic " + valid,
+                valid);
+        for (String header : headers) {
+            HttpResponse<String> res = browser().getWithAuthorization("/api/auth/me", header);
+            assertThat(res.statusCode()).as(header).isEqualTo(401);
+            assertThat(res.body()).as(header).isEqualTo(UNAUTHORIZED);
+        }
+        for (String path : List.of("/api/auth/me", "/api/posts", "/api/no-such-path")) {
+            HttpResponse<String> res = browser().get(path);
+            assertThat(res.statusCode()).as(path).isEqualTo(401);
+            assertThat(res.body()).as(path).isEqualTo(UNAUTHORIZED);
+        }
+        assertThat(browser().get("/api/health").statusCode()).isEqualTo(200);
+    }
+
+    // T2
+    @Test
+    void アクセストークンは5分まで使えその後は401() throws Exception {
+        Account a = signedUp();
+        clock.advance(Duration.ofMinutes(4).plusSeconds(59));
+        assertThat(a.browser().get("/api/auth/me").statusCode()).isEqualTo(200);
+        clock.advance(Duration.ofSeconds(1));
+        // 期限ちょうどまでは使える（JwtTimestampValidatorは期限を過ぎたものを拒む）
+        assertThat(a.browser().get("/api/auth/me").statusCode()).isEqualTo(200);
+        clock.advance(Duration.ofSeconds(1));
+        HttpResponse<String> res = a.browser().get("/api/auth/me");
+        assertThat(res.statusCode()).isEqualTo(401);
+        assertThat(res.body()).isEqualTo(UNAUTHORIZED);
+
+        // 期限切れでもrefreshで取り直せる
+        assertThat(a.browser().refresh().statusCode()).isEqualTo(200);
         assertThat(a.browser().get("/api/auth/me").statusCode()).isEqualTo(200);
     }
 
-    // T-4
+    @Test
+    void ユーザーが消えたらアクセストークンがあっても自分の情報は401() throws Exception {
+        Account a = signedUp();
+        jdbc.update("DELETE FROM users WHERE id = ?", a.id());
+        assertThat(a.browser().get("/api/auth/me").statusCode()).isEqualTo(401);
+        assertThat(a.browser().refresh().statusCode()).isEqualTo(401);
+    }
+
+    // T3
+    @Test
+    void refreshで新しいアクセストークンとリフレッシュトークンが返り続けて作り直せる() throws Exception {
+        Account a = signedUp();
+        Browser b = a.browser();
+        String oldAccess = b.accessToken;
+        String oldRefresh = b.refreshToken;
+        clock.advance(Duration.ofSeconds(1));
+
+        HttpResponse<String> res = b.refresh();
+        assertThat(res.statusCode()).isEqualTo(200);
+        assertThat(res.body()).contains("\"tokenType\":\"Bearer\"").contains("\"expiresIn\":300")
+                .contains("\"user\":{\"id\":" + a.id() + ",");
+        assertRefreshCookie(res);
+        assertThat(res.headers().firstValue("Cache-Control").orElse("")).contains("no-store");
+        assertThat(b.accessToken).isNotEqualTo(oldAccess);
+        assertThat(b.refreshToken).isNotNull().isNotEqualTo(oldRefresh);
+        assertThat(b.get("/api/auth/me").statusCode()).isEqualTo(200);
+
+        // 期限は作り直した時点から7日
+        clock.advance(Duration.ofDays(6));
+        assertThat(b.refresh().statusCode()).isEqualTo(200);
+        clock.advance(Duration.ofDays(6));
+        assertThat(b.refresh().statusCode()).isEqualTo(200);
+    }
+
+    /** そのトークンの系列で、失効していない行の数。 */
+    long activeIn(String token) {
+        String family = jdbc.queryForObject("SELECT family_id::text FROM refresh_tokens WHERE token_hash = ?", String.class,
+                RefreshTokenService.hash(token));
+        return jdbc.queryForObject(
+                "SELECT count(*) FROM refresh_tokens WHERE family_id = CAST(? AS uuid) AND revoked_at IS NULL", Long.class, family);
+    }
+
+    // T4
+    @Test
+    void 使用済みのリフレッシュトークンが再び来たら系列をまとめて失効させる() throws Exception {
+        Account a = signedUp();
+        Browser attacker = a.browser().copy();
+        Browser other = loggedIn(a);
+        assertThat(a.browser().refresh().statusCode()).isEqualTo(200);
+
+        HttpResponse<String> reuse = attacker.refresh();
+        assertThat(reuse.statusCode()).isEqualTo(401);
+        assertThat(reuse.body()).isEqualTo(UNAUTHORIZED);
+        assertClearedCookie(reuse);
+        // 失効はロールバックされずに残る
+        assertThat(activeIn(a.browser().refreshToken)).isZero();
+        // 正規の利用者が持つ最新のトークンも使えない
+        assertThat(a.browser().refresh().statusCode()).isEqualTo(401);
+        // ほかの端末の系列は残る
+        assertThat(other.refresh().statusCode()).isEqualTo(200);
+    }
+
+    // T5
+    @Test
+    void Cookieが無いか知らない値か期限切れのrefreshは401でCookieを消す() throws Exception {
+        HttpResponse<String> none = browser().refresh();
+        assertThat(none.statusCode()).isEqualTo(401);
+        assertThat(none.body()).isEqualTo(UNAUTHORIZED);
+        assertClearedCookie(none);
+
+        Browser unknown = browser();
+        unknown.refreshToken = "unknown-token";
+        assertThat(unknown.refresh().statusCode()).isEqualTo(401);
+
+        Account a = signedUp();
+        clock.advance(Duration.ofDays(7));
+        HttpResponse<String> expired = a.browser().refresh();
+        assertThat(expired.statusCode()).isEqualTo(401);
+        assertClearedCookie(expired);
+    }
+
+    // T6
+    @Test
+    void ログアウトするとCookieを消しそのリフレッシュトークンは使えずほかの端末は続く() throws Exception {
+        Account a = signedUp();
+        Browser before = a.browser().copy();
+        Browser other = loggedIn(a);
+
+        HttpResponse<String> res = a.browser().logout();
+        assertThat(res.statusCode()).isEqualTo(204);
+        assertClearedCookie(res);
+        assertThat(a.browser().refreshToken).isNull();
+        assertThat(before.refresh().statusCode()).isEqualTo(401);
+        assertThat(other.refresh().statusCode()).isEqualTo(200);
+        assertThat(other.get("/api/auth/me").statusCode()).isEqualTo(200);
+        // 発行済みのアクセストークンは期限まで使え、期限が過ぎると使えない（文書の「ログインの方式」のとおり）
+        assertThat(before.get("/api/auth/me").statusCode()).isEqualTo(200);
+        clock.advance(Duration.ofMinutes(5).plusSeconds(1));
+        assertThat(before.get("/api/auth/me").statusCode()).isEqualTo(401);
+    }
+
+    // T6
+    @Test
+    void アクセストークンの期限が切れていてもログアウトできる() throws Exception {
+        Account a = signedUp();
+        Browser before = a.browser().copy();
+        clock.advance(Duration.ofMinutes(10));
+        assertThat(a.browser().logout().statusCode()).isEqualTo(204);
+        assertThat(before.refresh().statusCode()).isEqualTo(401);
+    }
+
+    // T6
+    @Test
+    void アクセストークンが無いか正しくないログアウトは401() throws Exception {
+        HttpResponse<String> res = browser().logout();
+        assertThat(res.statusCode()).isEqualTo(401);
+        assertThat(res.body()).isEqualTo(UNAUTHORIZED);
+
+        Account a = signedUp();
+        Browser forged = a.browser().copy();
+        forged.accessToken = sign(MacAlgorithm.HS256, "another-secret-key-for-jwt-32by!", claims(a.id()).build());
+        assertThat(forged.logout().statusCode()).isEqualTo(401);
+        // 系列は失効していない
+        assertThat(a.browser().refresh().statusCode()).isEqualTo(200);
+    }
+
+    // T9
+    @Test
+    void 同じリフレッシュトークンのrefreshが同時に届くと成功は1件だけで系列は失効する() throws Exception {
+        for (int i = 0; i < 5; i++) {
+            Account a = signedUp();
+            Browser b1 = a.browser().copy();
+            Browser b2 = a.browser().copy();
+            CountDownLatch start = new CountDownLatch(1);
+            CompletableFuture<Integer> f1 = CompletableFuture.supplyAsync(() -> refreshAfter(start, b1));
+            CompletableFuture<Integer> f2 = CompletableFuture.supplyAsync(() -> refreshAfter(start, b2));
+            start.countDown();
+            assertThat(List.of(f1.get(), f2.get())).containsExactlyInAnyOrder(200, 401);
+            // 遅れた方は再使用として扱われ、勝った方の新しいトークンも失効する
+            Browser winner = b1.refreshToken != null ? b1 : b2;
+            assertThat(winner.refresh().statusCode()).isEqualTo(401);
+        }
+    }
+
+    static int refreshAfter(CountDownLatch start, Browser b) {
+        try {
+            start.await();
+            return b.refresh().statusCode();
+        } catch (Exception e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    // T8
+    @Test
+    void 応答にXSS対策のヘッダーが付く() throws Exception {
+        Account a = signedUp();
+        for (HttpResponse<String> res : List.of(a.browser().get("/api/auth/me"), browser().get("/api/auth/me"),
+                browser().get("/api/health"), browser().refresh())) {
+            var h = res.headers();
+            assertThat(h.firstValue("Content-Security-Policy")).as(res.uri().toString())
+                    .hasValue("default-src 'none'; frame-ancestors 'none'");
+            assertThat(h.firstValue("X-Content-Type-Options")).hasValue("nosniff");
+            assertThat(h.firstValue("X-Frame-Options")).hasValue("DENY");
+            assertThat(h.firstValue("Referrer-Policy")).hasValue("no-referrer");
+            assertThat(h.firstValue("Cache-Control").orElse("")).contains("no-store");
+        }
+    }
+
+    // 以下は登録・ログインの入力のルール（Issue #9から引き継ぐ）
+
     @Test
     void 登録済みのメールアドレスとユーザーIDは409で項目を返す() throws Exception {
         Account a = signedUp();
@@ -156,6 +444,7 @@ class AuthApiTest {
         HttpResponse<String> both = signup(a.email(), PASSWORD, a.handle(), "テスト");
         assertThat(both.statusCode()).isEqualTo(409);
         assertThat(both.body()).contains("\"field\":\"email\"").contains("\"field\":\"handle\"");
+        assertThat(Browser.setCookie(both, AuthController.REFRESH_COOKIE)).isNull();
     }
 
     /** 254文字のメールアドレス（ローカル部64文字、ドメインのラベル63文字まで）。 */
@@ -164,7 +453,6 @@ class AuthApiTest {
         return local + "@" + "b".repeat(63) + "." + "c".repeat(63) + "." + "d".repeat(57) + ".com";
     }
 
-    // T-5（上限・下限ちょうどは登録できる）
     @Test
     void 入力のルールの上限下限ちょうどの値は登録できる() throws Exception {
         String e254 = email254(newHandle());
@@ -186,7 +474,6 @@ class AuthApiTest {
         assertThat(res.body()).startsWith("{\"message\":\"入力内容を確かめてください\"").contains("\"field\":\"" + field + "\"");
     }
 
-    // T-5（外れた値は400）
     @Test
     void 入力のルールから外れた値は400で項目を返し登録しない() throws Exception {
         String e255 = email254(newHandle()).replace(".com", "d.com");
@@ -210,7 +497,7 @@ class AuthApiTest {
         assertRejected(signup(ok, PASSWORD, newHandle(), " 　\n "), "displayName");
         assertRejected(signup(ok, PASSWORD, newHandle(), "一行目\n二行目"), "displayName");
 
-        HttpResponse<String> missing = browser().postWithCsrf("/api/auth/signup", "{}");
+        HttpResponse<String> missing = browser().post("/api/auth/signup", "{}");
         assertThat(missing.statusCode()).isEqualTo(400);
         assertThat(missing.body()).contains("\"field\":\"email\"").contains("\"field\":\"password\"")
                 .contains("\"field\":\"handle\"").contains("\"field\":\"displayName\"");
@@ -222,8 +509,6 @@ class AuthApiTest {
     List<Integer> signupConcurrently(String json1, String json2) throws Exception {
         Browser b1 = browser();
         Browser b2 = browser();
-        b1.get("/api/auth/csrf");
-        b2.get("/api/auth/csrf");
         CountDownLatch start = new CountDownLatch(1);
         CompletableFuture<Integer> f1 = CompletableFuture.supplyAsync(() -> sendAfter(start, b1, json1));
         CompletableFuture<Integer> f2 = CompletableFuture.supplyAsync(() -> sendAfter(start, b2, json2));
@@ -240,7 +525,6 @@ class AuthApiTest {
         }
     }
 
-    // T-6
     @Test
     void 同じメールアドレスかユーザーIDの登録が同時に届いても成功は1件だけ() throws Exception {
         for (int i = 0; i < 5; i++) {
@@ -258,148 +542,29 @@ class AuthApiTest {
         }
     }
 
-    // T-7
-    @Test
-    void ログインするとセッションIDとCSRFトークンが作り直される() throws Exception {
-        Account a = signedUp();
-        Browser b = browser();
-        b.get("/api/auth/csrf");
-        String tokenBefore = b.cookies.get("XSRF-TOKEN");
-        // ログイン前にセッションを作っておく（ログインに失敗するとセッションは作られない）
-        Browser anonymous = b.copy();
-
-        HttpResponse<String> res = b.post("/api/auth/login", loginJson(a.email().toUpperCase(), PASSWORD));
-        assertThat(res.statusCode()).isEqualTo(200);
-        assertThat(res.body()).contains("\"handle\":\"" + a.handle() + "\"").doesNotContain("password");
-        assertThat(b.cookies.get("SESSION")).isNotNull();
-        assertThat(b.cookies.get("XSRF-TOKEN")).isNotNull().isNotEqualTo(tokenBefore);
-        assertThat(b.get("/api/auth/me").statusCode()).isEqualTo(200);
-        assertThat(anonymous.get("/api/auth/me").statusCode()).isEqualTo(401);
-
-        // ログイン済みのブラウザでもう一度ログインすると、セッションIDが変わり、前のIDは使えない
-        Browser before = b.copy();
-        assertThat(b.post("/api/auth/login", loginJson(a.email(), PASSWORD)).statusCode()).isEqualTo(200);
-        assertThat(b.cookies.get("SESSION")).isNotEqualTo(before.cookies.get("SESSION"));
-        assertThat(before.get("/api/auth/me").statusCode()).isEqualTo(401);
-        assertThat(b.get("/api/auth/me").statusCode()).isEqualTo(200);
-    }
-
-    // T-8
     @Test
     void メールアドレスが違う場合とパスワードが違う場合は同じ401を返す() throws Exception {
         Account a = signedUp();
-        HttpResponse<String> wrongEmail = browser().postWithCsrf("/api/auth/login", loginJson("no-" + a.email(), PASSWORD));
-        HttpResponse<String> wrongPassword = browser().postWithCsrf("/api/auth/login", loginJson(a.email(), PASSWORD + "x"));
+        HttpResponse<String> wrongEmail = browser().post("/api/auth/login", loginJson("no-" + a.email(), PASSWORD));
+        HttpResponse<String> wrongPassword = browser().post("/api/auth/login", loginJson(a.email(), PASSWORD + "x"));
         assertThat(wrongEmail.statusCode()).isEqualTo(401);
         assertThat(wrongPassword.statusCode()).isEqualTo(401);
         assertThat(wrongEmail.body()).isEqualTo(LOGIN_FAILED);
         assertThat(wrongPassword.body()).isEqualTo(LOGIN_FAILED);
+        assertThat(Browser.setCookie(wrongPassword, AuthController.REFRESH_COOKIE)).isNull();
     }
 
     @Test
     void 長すぎるパスワードや全角のパスワードでのログインは401で空と欠けは400() throws Exception {
         Account a = signedUp();
         for (String password : List.of("a".repeat(73), "あ".repeat(25), "a".repeat(1000))) {
-            HttpResponse<String> res = browser().postWithCsrf("/api/auth/login", loginJson(a.email(), password));
+            HttpResponse<String> res = browser().post("/api/auth/login", loginJson(a.email(), password));
             assertThat(res.statusCode()).isEqualTo(401);
             assertThat(res.body()).isEqualTo(LOGIN_FAILED);
         }
-        assertRejected(browser().postWithCsrf("/api/auth/login", loginJson(a.email(), "")), "password");
-        assertRejected(browser().postWithCsrf("/api/auth/login", loginJson("", PASSWORD)), "email");
-        assertRejected(browser().postWithCsrf("/api/auth/login", "{}"), "email");
-        assertRejected(browser().postWithCsrf("/api/auth/login", loginJson(email254("x").replace(".com", "d.com"), PASSWORD)), "email");
-    }
-
-    // T-9
-    @Test
-    void ログアウトすると以前のCookieでは自分の情報を取得できずセッションの行が消える() throws Exception {
-        Account a = signedUp();
-        Browser old = a.browser().copy();
-        long sessionsBefore = sessionsOf(a.handle());
-        assertThat(sessionsBefore).isEqualTo(1);
-
-        HttpResponse<String> res = a.browser().post("/api/auth/logout", "{}");
-        assertThat(res.statusCode()).isEqualTo(204);
-        assertThat(old.get("/api/auth/me").statusCode()).isEqualTo(401);
-        assertThat(a.browser().get("/api/auth/me").statusCode()).isEqualTo(401);
-        assertThat(sessionsOf(a.handle())).isZero();
-    }
-
-    @Test
-    void ログインしていないときのログアウトは401() throws Exception {
-        HttpResponse<String> res = browser().postWithCsrf("/api/auth/logout", "{}");
-        assertThat(res.statusCode()).isEqualTo(401);
-        assertThat(res.body()).isEqualTo(UNAUTHORIZED);
-    }
-
-    @Test
-    void 複数の端末でログインでき片方のログアウトはほかの端末に影響しない() throws Exception {
-        Account a = signedUp();
-        Browser other = browser();
-        assertThat(other.postWithCsrf("/api/auth/login", loginJson(a.email(), PASSWORD)).statusCode()).isEqualTo(200);
-        assertThat(sessionsOf(a.handle())).isEqualTo(2);
-
-        assertThat(a.browser().post("/api/auth/logout", "{}").statusCode()).isEqualTo(204);
-        assertThat(a.browser().get("/api/auth/me").statusCode()).isEqualTo(401);
-        assertThat(other.get("/api/auth/me").statusCode()).isEqualTo(200);
-    }
-
-    long sessionsOf(String handle) {
-        return jdbc.queryForObject("SELECT count(*) FROM spring_session WHERE principal_name = ?", Long.class, handle);
-    }
-
-    // T-10
-    @Test
-    void ログインしていないとログインが要るAPIは401を共通の形で返す() throws Exception {
-        for (String path : List.of("/api/auth/me", "/api/posts", "/api/no-such-path")) {
-            HttpResponse<String> res = browser().get(path);
-            assertThat(res.statusCode()).as(path).isEqualTo(401);
-            assertThat(res.body()).as(path).isEqualTo(UNAUTHORIZED);
-        }
-        assertThat(browser().get("/api/health").statusCode()).isEqualTo(200);
-    }
-
-    // T-11
-    @Test
-    void ログインの状態はDBに7日の期限で保存されCookieはHttpOnlyとSameSiteLaxでハッシュは保存されない() throws Exception {
-        String handle = newHandle();
-        Browser b = browser();
-        HttpResponse<String> res = b.postWithCsrf("/api/auth/signup", signupJson(handle + "@example.com", PASSWORD, handle, "x"));
-        String cookie = Browser.setCookie(res, "SESSION");
-        assertThat(cookie).isNotNull().contains("HttpOnly").contains("SameSite=Lax").contains("Path=/");
-
-        assertThat(jdbc.queryForObject("SELECT max_inactive_interval FROM spring_session WHERE principal_name = ?",
-                Integer.class, handle)).isEqualTo(7 * 24 * 60 * 60);
-
-        String hash = jdbc.queryForObject("SELECT password_hash FROM users WHERE handle = ?", String.class, handle);
-        List<byte[]> attributes = jdbc.queryForList(
-                "SELECT a.attribute_bytes FROM spring_session_attributes a JOIN spring_session s ON s.primary_id = a.session_primary_id"
-                        + " WHERE s.principal_name = ?", byte[].class, handle);
-        assertThat(attributes).isNotEmpty();
-        for (byte[] bytes : attributes) {
-            String text = new String(bytes, java.nio.charset.StandardCharsets.ISO_8859_1);
-            assertThat(text).doesNotContain(hash).doesNotContain(PASSWORD);
-        }
-
-        // 同じユーザーでログインした場合も、照合に使ったハッシュは残さない
-        Browser other = browser();
-        assertThat(other.postWithCsrf("/api/auth/login", loginJson(handle + "@example.com", PASSWORD)).statusCode()).isEqualTo(200);
-        for (byte[] bytes : jdbc.queryForList(
-                "SELECT a.attribute_bytes FROM spring_session_attributes a JOIN spring_session s ON s.primary_id = a.session_primary_id"
-                        + " WHERE s.principal_name = ?", byte[].class, handle)) {
-            assertThat(new String(bytes, java.nio.charset.StandardCharsets.ISO_8859_1)).doesNotContain(hash);
-        }
-    }
-
-    @Test
-    void 期限が切れたセッションでは401になる() throws Exception {
-        Account a = signedUp();
-        // Spring Sessionは最後の操作の日時と期限の長さから期限切れを決める。最後の操作を8日前にする
-        long eightDaysAgo = System.currentTimeMillis() - 8L * 24 * 60 * 60 * 1000;
-        jdbc.update("UPDATE spring_session SET last_access_time = ?, expiry_time = ? WHERE principal_name = ?",
-                eightDaysAgo, eightDaysAgo + 7L * 24 * 60 * 60 * 1000, a.handle());
-        HttpResponse<String> res = a.browser().get("/api/auth/me");
-        assertThat(res.statusCode()).isEqualTo(401);
-        assertThat(res.body()).isEqualTo(UNAUTHORIZED);
+        assertRejected(browser().post("/api/auth/login", loginJson(a.email(), "")), "password");
+        assertRejected(browser().post("/api/auth/login", loginJson("", PASSWORD)), "email");
+        assertRejected(browser().post("/api/auth/login", "{}"), "email");
+        assertRejected(browser().post("/api/auth/login", loginJson(email254("x").replace(".com", "d.com"), PASSWORD)), "email");
     }
 }

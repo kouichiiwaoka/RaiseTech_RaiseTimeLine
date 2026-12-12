@@ -4,19 +4,24 @@ RaiseTimeLineのAPIです。使う技術と版は[技術構成書](../docs/techn
 
 ## 現在できること
 
-- 起動時に、Flywayで[データベース設計書](../docs/database-design.md)の6つの表と、ログインの状態を保存する表を作る
+- 起動時に、Flywayで[データベース設計書](../docs/database-design.md)の6つの表と、リフレッシュトークンの表を作る
 - `GET /api/health`で、APIとDBが動いているかを返す
-- 登録・ログイン・ログアウトと自分の情報の取得（`/api/auth/csrf`・`signup`・`login`・`logout`・`me`。項目は[技術構成書のAPIの一覧](../docs/technical-architecture.md#apiの一覧)）
-- 上のAPIと`/api/health`のほかは、ログインしていなければ401を返す。データを変えるリクエストはCSRFトークンが無いと403を返す
+- 登録・ログイン・トークンの作り直し・ログアウトと自分の情報の取得（`/api/auth/signup`・`login`・`refresh`・`logout`・`me`。項目は[技術構成書のAPIの一覧](../docs/technical-architecture.md#apiの一覧)、方式は[ログインの方式](../docs/technical-architecture.md#ログインの方式)）
+- 上のAPIと`/api/health`のほかは、アクセストークンが無いか正しくなければ401を返す
+- 応答にXSS対策のヘッダー（`Content-Security-Policy`など）を付ける
 - エラーを[共通の形](#エラーの応答の形)で返す
 
 投稿・いいね・コメント・プロフィール・フォローのAPIはまだありません。
 
-ログインを試すときは、先に`GET /api/auth/csrf`で受け取ったCookieの`XSRF-TOKEN`の値を、`X-XSRF-TOKEN`ヘッダーに付けて送ります。
+ログインを試すときは、登録かログインの応答の`accessToken`を`Authorization: Bearer <accessToken>`ヘッダーに付けて送ります。アクセストークンは5分で切れるため、`refresh_token`のCookieを付けて`POST /api/auth/refresh`を呼んで取り直します。
+
+アクセストークンの署名の鍵は環境変数`APP_JWT_SECRET`（base64で32バイト以上）で渡します。ローカルで未設定なら起動ごとに乱数の鍵を作るため、再起動すると発行済みのアクセストークンは使えなくなります（refreshで取り直せます）。
 
 ## 利用上の制限
 
 - ログインの失敗の回数に上限はありません。
+- ログアウトした後も、発行済みのアクセストークンは期限（最長5分）まで使えます。
+- 同じリフレッシュトークンでrefreshを同時に2回呼ぶと、再使用とみなされてログインし直しになります。
 
 ## ローカルで必要なもの
 
@@ -75,8 +80,7 @@ backend/gradlew -p backend test --rerun
 |---|---|
 | `@Valid`の検証に失敗（`errors`に項目ごとの理由） | 400 |
 | JSONが読めない、パラメーターの不足や型の違い | 400 |
-| ログインしていない、ログインの失敗 | 401 |
-| CSRFトークンが無いか一致しない | 403 |
+| アクセストークンが無い・期限切れ・正しくない、使えないリフレッシュトークン、ログインの失敗 | 401 |
 | 登録済みのメールアドレス・ユーザーID（`errors`に項目） | 409 |
 | 存在しないパス | 404。`/api`のパスは、ログインしていなければ401 |
 | 許されないメソッド（`Allow`ヘッダーも返す） | 405 |
@@ -89,6 +93,6 @@ backend/gradlew -p backend test --rerun
 | 場所 | 内容 |
 |---|---|
 | `src/main/java/jp/raisetech/raisetimeline/` | 機能ごとのパッケージ（今は`health`・`error`・`auth`（ログインとSpring Securityの設定）・`user`（usersのMyBatisのMapper）・`validation`） |
-| `src/main/resources/application.yml` | ローカルの待ち受けとDBの接続先、アップロードの上限、セッションの期限、MyBatisの設定 |
+| `src/main/resources/application.yml` | ローカルの待ち受けとDBの接続先、アップロードの上限、トークンの期限と鍵の扱い（`app.jwt`）、MyBatisの設定 |
 | `src/main/resources/db/migration/` | Flywayのマイグレーション |
 | `src/test/java/` | テスト。`TestcontainersConfiguration`がテスト用のDBを用意する |

@@ -28,8 +28,8 @@
 | 用途 | 技術 | 選ぶ理由 |
 |---|---|---|
 | 画面の切り替え | React Router | 投稿の詳細をURLで直接開けるようにする |
-| ログインと権限 | Spring Security | パスワードのハッシュ化、ログイン状態の管理、CSRF対策がそろっている |
-| ログイン状態の保存 | Spring Session JDBC | PostgreSQLに保存し、APIを再起動してもログインを続けられる |
+| ログインと権限 | Spring Security | パスワードのハッシュ化、JWTの検証、セキュリティヘッダーがそろっている |
+| アクセストークン | Spring SecurityのOAuth2 Resource Server（Nimbus JOSE + JWT） | JWT（HS256）の作成と検証を、Spring Securityの認証の流れのまま扱える |
 | DBの操作 | MyBatis（MyBatis Spring Boot Starter 4.1.0。Spring Bootの管理外のため版を`backend/build.gradle`で固定） | SQLをそのまま書けるため、一覧の続きの取得や件数の集計を、DB設計書の索引に合わせて書きやすい。SQLはMapperのインターフェースに注釈で書く |
 | 表の作成と変更 | Flyway | 表の変更をSQLファイルで順番に管理できる |
 | APIのビルド | Gradle | 付属のWrapperでバージョンをそろえられる |
@@ -78,25 +78,32 @@ flowchart LR
 |---|---|
 | ALB | インターネットからの入口。HTTPSを受けてEC2へ渡す。2つ以上のAZのサブネットが要る |
 | EC2 | nginxがビルドしたReactの画面を返し、`/api`で始まるリクエストを同じEC2のSpring Bootへ渡す。画面とAPIが同じオリジンになり、CORSの設定が要らない。台数は1台から始める |
-| RDS | 投稿などのデータとログインの状態を保存する。インターネットからは接続できないようにする |
+| RDS | 投稿などのデータとリフレッシュトークンを保存する。インターネットからは接続できないようにする |
 | S3 | 投稿の画像を保存する。公開アクセスをすべて止め、読み書きはEC2のIAMロールだけに許可する |
 
 - 通信はセキュリティグループで絞る。EC2の80番はALBからだけ、RDSの5432番はEC2からだけ受ける。Spring Bootの8082番は外から受けない。
 - nginxが受け取るリクエストの大きさの上限は、[エラーの応答](#エラーの応答)に書いた25MBに合わせる。標準の1MBのままだと画像を投稿できない。
 - EC2はパブリックサブネットに置く。プライベートサブネットに置くと、外への通信に有料のNATゲートウェイなどが要るためです。
 - 画像もALBとSpring Bootを通して返し、ログインしているかを確かめる。ブラウザからS3へは直接つながない。
-- ログインの状態はRDSにあるため、EC2を2台以上に増やしてもログインが続く。
+- リフレッシュトークンはRDSにあり、アクセストークンの署名の鍵を全台で同じにすれば、EC2を2台以上に増やしてもログインが続く。台の間で時刻がずれると、アクセストークンの期限の境目で401が出ることがある。
 
 ## ログインの方式
 
-サーバー側で状態を持つセッション方式を使います。JWTをブラウザに保存する方式に比べ、ログアウトした時点でサーバー側から無効にでき、JavaScriptから読める場所に認証の情報を置かずに済むためです。
+アクセストークン（JWT）とリフレッシュトークンを使います（Issue #18でセッション方式から切り替え）。APIの認証はアクセストークンだけで行い、Cookieもセッションも使いません。
 
-- セッションIDはCookieに入れ、`HttpOnly`と`SameSite=Lax`を付ける。本番（HTTPS）では`Secure`も付ける。
-- 有効期間は最後の操作から7日間とし、ログインしたときにセッションIDを作り直す。
-- データを変えるリクエストにはCSRFトークンを求める。画面はCookieからトークンを読み、ヘッダーに付けて送る。
+- アクセストークンはJWT（HS256）で、有効期限は5分。中身はユーザーのid（`sub`）とリフレッシュトークンの系列のid（`sid`）。画面はメモリに持ち、`Authorization: Bearer`ヘッダーで送る。ページを読み込み直したら、refreshで取り直す。
+- 期限は猶予なしで判定する。期限切れ・署名の違い・HS256以外・中身の欠けは401にする。
+- 署名の鍵は環境変数`APP_JWT_SECRET`（base64で32バイト以上）で渡し、リポジトリには書かない。ローカルで未設定なら起動ごとに乱数の鍵を作る（再起動するとアクセストークンは使えなくなるが、refreshで取り直せる）。本番の設定はまだ無く、作るときに`app.jwt.require-secret`と`app.jwt.cookie-secure`をtrueにする（`require-secret`がtrueなら、鍵が未設定のとき起動しない）。
+- リフレッシュトークンは32バイトの乱数で、Cookie（`refresh_token`）に`HttpOnly`・`SameSite=Strict`・`Path=/api/auth/refresh`・7日の`Max-Age`を付けて渡す。本番（HTTPS）では`Secure`も付ける。DBにはSHA-256のハッシュだけを保存する（[データベース設計書](database-design.md#ログイン状態の保存)）。
+- refreshを呼ぶたびにリフレッシュトークンを作り直し、古いものは使用済みにする。期限は作り直した時点から7日で、使い続ける限り延びる（上限は設けていない）。
+- 使用済みのリフレッシュトークンがもう一度来たら、盗まれたとみなして同じ系列をまとめて失効させる。同じトークンのrefreshが同時に2つ届いた場合も、遅れた方を再使用として扱うため、系列が失効してログインし直しになる。
+- ログアウトでは、Cookieがrefreshのパスにしか届かないため、アクセストークンの`sid`で系列を失効させ、Cookieを消す。期限切れのアクセストークンでも、署名が正しければログアウトできる。ほかの端末の系列は残る。
+- アクセストークンの検証ではDBを見ないため、ログアウトや再使用の検知で系列を失効させても、発行済みのアクセストークンは期限（最長5分）まで使える。
+- Cookieで認証しないため、CSRFトークンは使わない。Cookieを使うrefreshは、`SameSite=Strict`で別のサイトからの送信を防ぐ。このため画面とAPIは同じサイトに置く。
 - パスワードはBCryptでハッシュにする。
-- CSRFトークンは`GET /api/auth/csrf`でCookie（`XSRF-TOKEN`、JavaScriptから読める）に入れて渡し、画面は`X-XSRF-TOKEN`ヘッダーで送り返す。ログインと登録の後は作り直すため、Cookieから読み直す。
-- セッションIDのCookie（`SESSION`）には期限（`Max-Age`）を付けない。サーバー側の期限は最後の操作から7日で延びるが、Spring SessionはセッションIDが変わったときにしかCookieを書き直さないため。
+- XSS対策として、APIの応答に`Content-Security-Policy: default-src 'none'; frame-ancestors 'none'`と`Referrer-Policy: no-referrer`を付ける。`X-Content-Type-Options: nosniff`・`X-Frame-Options: DENY`・`Cache-Control: no-store`などはSpring Securityの既定で付く。画面（HTML）を返す側のCSPは、画面の配信を作るときに決める。
+- `<img>`はAuthorizationヘッダーを付けられないため、`/api/images/{id}`の画像を画面でどう読むか（JavaScriptで取得して表示するなど）は、画面を作るときに決める。
+- 期限切れ・失効したリフレッシュトークンの行を消す仕組みはまだ無い。
 
 ## 画像の保存
 
@@ -108,14 +115,14 @@ flowchart LR
 
 ## APIの一覧
 
-`/api/auth/signup`・`/api/auth/login`・`/api/auth/csrf`のほかは、ログインが必要です。
+`/api/auth/signup`・`/api/auth/login`・`/api/auth/refresh`・`/api/auth/logout`のほかは、アクセストークンが必要です。
 
 | メソッドとパス | 内容 | 成功 | 機能 |
 |---|---|---|---|
-| `GET /api/auth/csrf` | CSRFトークンを受け取る | 204 | F-01、F-02 |
 | `POST /api/auth/signup` | 登録してログインする | 201 | F-01 |
 | `POST /api/auth/login` | ログインする | 200 | F-02 |
-| `POST /api/auth/logout` | ログアウトする | 204 | F-03 |
+| `POST /api/auth/refresh` | リフレッシュトークンのCookieで、アクセストークンとリフレッシュトークンを作り直す | 200 | F-02 |
+| `POST /api/auth/logout` | ログアウトする。アクセストークン（期限切れでもよい）を付けて送る | 204 | F-03 |
 | `GET /api/auth/me` | ログイン中の自分の情報を返す | 200 | F-02 |
 | `GET /api/posts?scope=following&before={id}` | 投稿を新しい順に20件返す。`scope`を省略すると全員、`following`ならフォロー中の人と自分の投稿を返す。`before`は省略できる | 200 | F-04 |
 | `POST /api/posts` | 投稿する。本文と画像を`multipart/form-data`で送る | 201 | F-05、F-06 |
@@ -136,15 +143,16 @@ flowchart LR
 | `GET /api/users/{handle}/following?before={id}` | フォロー中の人を、フォローした日時の新しい順に20人返す。`before`は省略できる | 200 | F-16 |
 | `GET /api/users/{handle}/followers?before={id}` | フォロワーを、フォローされた日時の新しい順に20人返す。`before`は省略できる | 200 | F-16 |
 
-ログインのAPIの項目は次のとおりです。登録・ログイン・自分の情報の応答は同じ形です。
+ログインのAPIの項目は次のとおりです。登録・ログイン・refreshの応答は同じ形で、リフレッシュトークンは本文に入れずCookieで返します。
 
 | API | リクエストの項目 | 応答の項目 |
 |---|---|---|
-| `POST /api/auth/signup` | `email`、`password`、`handle`、`displayName` | `id`、`email`、`handle`、`displayName` |
+| `POST /api/auth/signup` | `email`、`password`、`handle`、`displayName` | `accessToken`、`tokenType`（`Bearer`）、`expiresIn`（秒）、`user`（`id`、`email`、`handle`、`displayName`） |
 | `POST /api/auth/login` | `email`、`password` | 同上 |
-| `GET /api/auth/me` | - | 同上 |
+| `POST /api/auth/refresh` | -（Cookieの`refresh_token`） | 同上 |
+| `GET /api/auth/me` | - | `id`、`email`、`handle`、`displayName` |
 
-登録済みの409は、`errors`の`field`に`email`か`handle`（両方なら両方）を返します。ログインの失敗は、メールアドレスとパスワードのどちらが違っても同じ401です。ログインのリクエストで項目が空か欠けている場合だけ400にします。ログインしていない状態の`POST /api/auth/logout`も401です。`/api`の存在しないパスは、ログインしていなければ404より先に401になります。
+登録済みの409は、`errors`の`field`に`email`か`handle`（両方なら両方）を返します。ログインの失敗は、メールアドレスとパスワードのどちらが違っても同じ401です。ログインのリクエストで項目が空か欠けている場合だけ400にします。refreshで使えないリフレッシュトークン（無い、知らない値、期限切れ、使用済み、失効済み）は401で、Cookieを消します。アクセストークンが無いか正しくない`POST /api/auth/logout`も401です。`/api`の存在しないパスは、アクセストークンが無ければ404より先に401になります。
 
 一覧は、項目の配列と、続きがあるかを返します。投稿には、投稿した人の表示名とユーザーID、いいねの数、自分がいいねしたか、コメントの数を含めます。
 
@@ -155,8 +163,8 @@ flowchart LR
 | 状態コード | 場面 |
 |---|---|
 | 400 | 入力がルールに合わない。項目ごとの理由を返す |
-| 401 | ログインしていない、期限切れ、ログインの失敗 |
-| 403 | ほかの人の投稿・コメントの削除、CSRFトークンが無いか一致しない |
+| 401 | アクセストークンが無い・期限切れ・正しくない、使えないリフレッシュトークン、ログインの失敗 |
+| 403 | ほかの人の投稿・コメントの削除 |
 | 404 | 対象の投稿・コメント・画像・ユーザーが無い |
 | 409 | メールアドレスかユーザーIDが登録済み。どちらの項目かを返す |
 | 413 | 画像が1枚5MBを超える、またはリクエスト全体が上限を超える |

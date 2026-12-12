@@ -6,18 +6,23 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
-import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Map;
-import java.util.stream.Collectors;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 /**
- * テスト用の1台のブラウザ。Cookieを持ち、CSRFトークン（XSRF-TOKEN）をヘッダーに付けて送る。
- * 実際のサーバーに送るため、Spring SessionのCookieとDBへの保存まで通して確かめられる。
+ * テスト用の1台のブラウザ（画面）。画面と同じく、アクセストークンをメモリに持ってAuthorizationヘッダーで送り、
+ * リフレッシュトークンのCookieはPathのとおり/api/auth/refreshにだけ送る。
  */
 class Browser {
 
-    final Map<String, String> cookies = new LinkedHashMap<>();
+    private static final Pattern ACCESS_TOKEN = Pattern.compile("\"accessToken\":\"([^\"]+)\"");
+
+    /** メモリに持つアクセストークン。登録・ログイン・refreshの応答で置き換わる。 */
+    String accessToken;
+    /** リフレッシュトークンのCookieの値。 */
+    String refreshToken;
+
     private final HttpClient client = HttpClient.newHttpClient();
     private final int port;
 
@@ -25,10 +30,11 @@ class Browser {
         this.port = port;
     }
 
-    /** 同じCookieを持つ別のブラウザ（ログアウト前のCookieを取っておく場合など）。 */
+    /** 同じトークンを持つ別のブラウザ（ログアウト前のトークンを取っておく場合など）。 */
     Browser copy() {
         Browser b = new Browser(port);
-        b.cookies.putAll(cookies);
+        b.accessToken = accessToken;
+        b.refreshToken = refreshToken;
         return b;
     }
 
@@ -36,56 +42,50 @@ class Browser {
         return send(request(path).GET());
     }
 
-    /** XSRF-TOKENのCookieがあれば、その値をX-XSRF-TOKENに付けて送る。 */
     HttpResponse<String> post(String path, String json) throws IOException, InterruptedException {
-        HttpRequest.Builder b = jsonRequest(path, json);
-        String token = cookies.get("XSRF-TOKEN");
-        if (token != null) {
-            b.header("X-XSRF-TOKEN", token);
-        }
-        return send(b);
+        return send(request(path).header("Content-Type", "application/json")
+                .POST(HttpRequest.BodyPublishers.ofString(json, StandardCharsets.UTF_8)));
     }
 
-    HttpResponse<String> postWithToken(String path, String json, String token) throws IOException, InterruptedException {
-        return send(jsonRequest(path, json).header("X-XSRF-TOKEN", token));
+    HttpResponse<String> refresh() throws IOException, InterruptedException {
+        return post(AuthController.REFRESH_PATH, "{}");
     }
 
-    HttpResponse<String> postWithoutToken(String path, String json) throws IOException, InterruptedException {
-        return send(jsonRequest(path, json));
+    HttpResponse<String> logout() throws IOException, InterruptedException {
+        return post("/api/auth/logout", "{}");
     }
 
-    /** CSRFトークンを受け取ってから送る。 */
-    HttpResponse<String> postWithCsrf(String path, String json) throws IOException, InterruptedException {
-        get("/api/auth/csrf");
-        return post(path, json);
+    /** 指定したAuthorizationヘッダーで送る（形の正しくないトークンを確かめる場合）。 */
+    HttpResponse<String> getWithAuthorization(String path, String authorization) throws IOException, InterruptedException {
+        return client.send(HttpRequest.newBuilder(uri(path)).header("Authorization", authorization).GET().build(),
+                HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
     }
 
-    private HttpRequest.Builder jsonRequest(String path, String json) {
-        return request(path).header("Content-Type", "application/json")
-                .POST(HttpRequest.BodyPublishers.ofString(json, StandardCharsets.UTF_8));
+    private URI uri(String path) {
+        return URI.create("http://127.0.0.1:" + port + path);
     }
 
     private HttpRequest.Builder request(String path) {
-        HttpRequest.Builder b = HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + path));
-        if (!cookies.isEmpty()) {
-            b.header("Cookie", cookies.entrySet().stream().map(e -> e.getKey() + "=" + e.getValue())
-                    .collect(Collectors.joining("; ")));
+        HttpRequest.Builder b = HttpRequest.newBuilder(uri(path));
+        if (accessToken != null) {
+            b.header("Authorization", "Bearer " + accessToken);
+        }
+        if (refreshToken != null && path.startsWith(AuthController.REFRESH_PATH)) {
+            b.header("Cookie", AuthController.REFRESH_COOKIE + "=" + refreshToken);
         }
         return b;
     }
 
     private HttpResponse<String> send(HttpRequest.Builder b) throws IOException, InterruptedException {
         HttpResponse<String> res = client.send(b.build(), HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
-        for (String header : setCookies(res)) {
-            String pair = header.split(";", 2)[0];
-            int eq = pair.indexOf('=');
-            String name = pair.substring(0, eq).trim();
-            String value = pair.substring(eq + 1).trim();
-            if (value.isEmpty() || header.toLowerCase().contains("max-age=0")) {
-                cookies.remove(name);
-            } else {
-                cookies.put(name, value);
-            }
+        Matcher m = ACCESS_TOKEN.matcher(res.body());
+        if (res.statusCode() < 300 && m.find()) {
+            accessToken = m.group(1);
+        }
+        String cookie = setCookie(res, AuthController.REFRESH_COOKIE);
+        if (cookie != null) {
+            String value = cookie.split(";", 2)[0].substring(AuthController.REFRESH_COOKIE.length() + 1);
+            refreshToken = value.isEmpty() || cookie.contains("Max-Age=0") ? null : value;
         }
         return res;
     }
