@@ -2,7 +2,9 @@
 
 [要件定義書](../docs/requirements.md)・[機能仕様書](../docs/functional-specification.md)・[画面設計書](../docs/screen-design.md)をもとに、HTML・CSS・JavaScriptだけで作った画面のモックです。実装の前に、画面の流れと見た目を確かめるために使います。
 
-## 開き方
+## ローカルでの開き方
+
+モックはローカルで確かめるためだけのもので、本番には置きません。
 
 `mock/index.html`をGoogle Chromeで直接開きます。サーバーは要りません。ファイルを直接開けない環境では、次のコマンドで起動して`http://127.0.0.1:5175/`を開きます。
 
