@@ -1,13 +1,25 @@
 # RaiseTimeLine
 
-RaiseTechの課題として作るアプリのリポジトリです。今は開発のルールとClaude Codeの設定だけがあり、アプリの要件と技術スタックはこれから決めます。
+短い文章と画像を投稿し、いいねやコメントをやり取りするタイムライン形式のアプリです。プロフィール画面でその人の投稿をまとめて見られ、気になる人を検索してフォローできるようにします。RaiseTechの課題として、学習のために作ります。
 
-## 関連文書
+今は設計書と開発のルールがあり、アプリはまだありません。React、Spring Boot、PostgreSQLで作る予定です。
+
+## 設計書
+
+| 文書 | 内容 |
+|---|---|
+| [要件定義書](docs/requirements.md) | 目的、利用者、作る機能と作らない機能 |
+| [機能仕様書](docs/functional-specification.md) | 機能一覧、入力のルール、機能ごとの動き |
+| [画面設計書](docs/screen-design.md) | 画面一覧、画面遷移、表示する項目と文言 |
+| [データベース設計書](docs/database-design.md) | ER図、テーブル定義、データの扱い方 |
+| [技術構成書](docs/technical-architecture.md) | 使う技術、全体の構造、APIの一覧 |
+| [受入条件](docs/acceptance-criteria.md) | 初期版が満たすべき条件 |
+
+## 開発のルール
 
 | 文書 | 内容 |
 |---|---|
 | [CLAUDE.md](CLAUDE.md) | Claude Codeで作業するときの実行ルール |
-| [docs/README.md](docs/README.md) | 設計書と受入条件の置き場所 |
 | [operations/git-workflow.md](operations/git-workflow.md) | Issue・ブランチ・コミット・PRの決まり |
 | [operations/documentation-rules.md](operations/documentation-rules.md) | 文書の置き場所と書き方 |
 | [operations/testing-rules.md](operations/testing-rules.md) | テストの計画・実行・報告の決まり |
