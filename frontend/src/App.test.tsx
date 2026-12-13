@@ -66,8 +66,8 @@ describe('起動時のログイン状態', () => {
   it('T-8 refreshが成功すればログイン状態に戻り、StrictModeでもrefreshは1回だけ送る', async () => {
     const calls = mockFetch({ '/api/auth/refresh': [{ status: 200, body: AUTH }] });
     renderAt('/');
-    expect(await screen.findByRole('heading', { name: 'ログインしました' })).toBeInTheDocument();
-    expect(screen.getByText('山田花子さん（@hanako）')).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'タイムライン' })).toBeInTheDocument();
+    expect(screen.getByRole('banner')).toHaveTextContent('山田花子 @hanako');
     expect(calls.filter((c) => c.path === '/api/auth/refresh')).toHaveLength(1);
     expect(localStorage.length + sessionStorage.length).toBe(0);
   });
@@ -75,7 +75,7 @@ describe('起動時のログイン状態', () => {
   it.each(['/login', '/signup'])('T-8b ログイン済みで%sを開くと/へ移る', async (path) => {
     mockFetch({ '/api/auth/refresh': [{ status: 200, body: AUTH }] });
     renderAt(path);
-    expect(await screen.findByRole('heading', { name: 'ログインしました' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'タイムライン' })).toBeInTheDocument();
   });
 
   it('T-10a refreshが通信の失敗や500なら「読み込めませんでした」を出し、もう一度読み込める', async () => {
@@ -86,7 +86,7 @@ describe('起動時のログイン状態', () => {
     await user.click(screen.getByRole('button', { name: 'もう一度読み込む' }));
     expect(await screen.findByText('読み込めませんでした')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'もう一度読み込む' }));
-    expect(await screen.findByRole('heading', { name: 'ログインしました' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'タイムライン' })).toBeInTheDocument();
   });
 });
 
@@ -116,7 +116,7 @@ describe('SCR-01 ユーザー登録', () => {
     await user.keyboard('{Enter}');
     expect(screen.getByRole('button', { name: '送信中' })).toBeDisabled();
     release();
-    expect(await screen.findByRole('heading', { name: 'ログインしました' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'タイムライン' })).toBeInTheDocument();
     const sent = calls.find((c) => c.path === '/api/auth/signup')!;
     expect(bodyOf(sent)).toEqual({ email: 'hanako@example.com', password: 'password123', handle: 'hanako', displayName: '山田花子' });
   });
@@ -201,7 +201,7 @@ describe('SCR-02 ログイン', () => {
     await user.type(screen.getByLabelText('メールアドレス'), 'Hanako@example.com');
     await user.type(screen.getByLabelText('パスワード'), 'password123');
     await user.click(screen.getByRole('button', { name: 'ログイン' }));
-    expect(await screen.findByText('山田花子さん（@hanako）')).toBeInTheDocument();
+    expect(await screen.findByRole('banner')).toHaveTextContent('山田花子 @hanako');
     expect(bodyOf(calls.find((c) => c.path === '/api/auth/login')!)).toEqual({ email: 'hanako@example.com', password: 'password123' });
 
     await user.click(screen.getByRole('button', { name: 'ログアウト' }));
@@ -214,7 +214,7 @@ describe('SCR-02 ログイン', () => {
     mockFetch({ '/api/auth/refresh': [{ status: 200, body: AUTH }], '/api/auth/logout': ['network'] });
     const user = userEvent.setup();
     renderAt('/');
-    await screen.findByRole('heading', { name: 'ログインしました' });
+    await screen.findByRole('heading', { name: 'タイムライン' });
     await user.click(screen.getByRole('button', { name: 'ログアウト' }));
     await waitFor(() => expect(screen.getByRole('heading', { name: 'ログイン' })).toBeInTheDocument());
   });

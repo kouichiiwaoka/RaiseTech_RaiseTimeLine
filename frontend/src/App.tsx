@@ -1,9 +1,9 @@
 import type { ReactNode } from 'react';
 import { Navigate, Route, Routes } from 'react-router';
 import { useAuth } from './auth/AuthContext';
-import { HomePage } from './pages/HomePage';
 import { LoginPage } from './pages/LoginPage';
 import { SignupPage } from './pages/SignupPage';
+import { TimelinePage } from './pages/TimelinePage';
 
 /** ログインが要る画面は未ログインならログインへ、登録・ログインはログイン済みなら/へ移す。 */
 function Gate({ need, children }: { need: 'signedIn' | 'signedOut'; children: ReactNode }) {
@@ -26,7 +26,7 @@ function Gate({ need, children }: { need: 'signedIn' | 'signedOut'; children: Re
 export function App() {
   return (
     <Routes>
-      <Route path="/" element={<Gate need="signedIn"><HomePage /></Gate>} />
+      <Route path="/" element={<Gate need="signedIn"><TimelinePage /></Gate>} />
       <Route path="/login" element={<Gate need="signedOut"><LoginPage /></Gate>} />
       <Route path="/signup" element={<Gate need="signedOut"><SignupPage /></Gate>} />
       <Route path="*" element={<Navigate to="/" replace />} />

@@ -238,10 +238,11 @@ function userRow(handle) {
     followButton(handle));
 }
 
-// 一覧の読み込み中・失敗・空・もっと見るをまとめて扱う
+// 一覧の読み込み中・失敗・空・続きの読み込み（下までスクロールで足す）をまとめて扱う
 function pagedList(getItems, renderItem, emptyNode) {
   const box = el('div');
   let limit = PAGE;
+  let observer = null;
   async function load() {
     box.replaceChildren(el('p', { class: 'section center muted' }, '読み込み中です'));
     await wait(250);
@@ -253,25 +254,30 @@ function pagedList(getItems, renderItem, emptyNode) {
     draw();
   }
   function draw() {
+    if (observer) { observer.disconnect(); observer = null; }
     const items = getItems();
     if (items.length === 0) { box.replaceChildren(emptyNode()); return; }
     const nodes = items.slice(0, limit).map(renderItem);
     if (items.length > limit) {
-      nodes.push(el('div', { class: 'section center' }, el('button', { class: 'btn', onclick: more }, 'もっと見る')));
+      // 一覧の下の目印が見えたら続きを足す。失敗したら自動では取り直さず、ボタンで読み直す
+      const mark = el('div', { class: 'section center muted', 'aria-live': 'polite' });
+      nodes.push(mark);
+      observer = new IntersectionObserver((entries) => {
+        if (entries.some((en) => en.isIntersecting)) { observer.disconnect(); more(mark); }
+      });
+      observer.observe(mark);
     }
     box.replaceChildren(...nodes);
   }
-  // 続きを足したら、足した最初の項目にフォーカスを移す
-  async function more(e) {
-    const btn = e.currentTarget;
-    btn.disabled = true; btn.textContent = '読み込み中です';
+  async function more(mark) {
+    mark.replaceChildren('読み込み中…');
     await wait(250);
-    if (shouldFail('load')) { btn.disabled = false; btn.textContent = 'もっと見る'; toast('読み込めませんでした'); return; }
-    const first = limit;
+    if (shouldFail('load')) {
+      mark.replaceChildren(el('p', {}, '読み込めませんでした'), el('button', { class: 'btn', onclick: () => more(mark) }, 'もう一度読み込む'));
+      return;
+    }
     limit += PAGE;
     draw();
-    const target = box.children[first];
-    if (target) { target.setAttribute('tabindex', '-1'); target.focus(); }
   }
   box.reload = () => { limit = PAGE; load(); };
   box.showAll = () => { limit = Infinity; draw(); };
