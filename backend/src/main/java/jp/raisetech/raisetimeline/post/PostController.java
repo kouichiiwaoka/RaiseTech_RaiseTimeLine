@@ -88,8 +88,8 @@ public class PostController {
     }
 
     @GetMapping("/{id}")
-    public PostResponse find(@PathVariable long id) {
-        return posts.find(id);
+    public PostResponse find(@AuthenticationPrincipal Jwt principal, @PathVariable long id) {
+        return posts.find(userId(principal), id);
     }
 
     @DeleteMapping("/{id}")

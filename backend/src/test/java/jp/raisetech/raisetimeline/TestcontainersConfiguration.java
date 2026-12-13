@@ -18,4 +18,10 @@ public class TestcontainersConfiguration {
     PostgreSQLContainer postgresContainer() {
         return new PostgreSQLContainer(DockerImageName.parse("postgres:18.7"));
     }
+
+    /** SQLの回数を数える。テストの設定を1つにそろえ、テストクラスの間でSpringとコンテナを使い回すためここに置く。 */
+    @Bean
+    SqlCounter sqlCounter() {
+        return new SqlCounter();
+    }
 }

@@ -170,7 +170,17 @@ flowchart LR
 | `GET /api/posts/{id}` | - | 投稿 |
 | `GET /api/posts` | `scope`（省略か`following`。それ以外は400）、`before`（投稿のid） | `items`（投稿の配列）、`hasMore`（続きがあるか） |
 
-投稿の項目は、今は`id`、`body`、`createdAt`（UTCのISO-8601）、`author`（`handle`、`displayName`）です。画像と、いいね・コメントの数と自分がいいねしたかは、それぞれのAPIを作るときに足します。項目を足すだけなので、今の項目を読む画面はそのまま動きます。
+投稿の項目は、今は`id`、`body`、`createdAt`（UTCのISO-8601）、`author`（`handle`、`displayName`）、`likeCount`、`liked`（自分がいいねしたか）、`commentCount`です。画像は画像のAPIを作るときに足します。項目を足すだけなので、今の項目を読む画面はそのまま動きます。
+
+### いいね・コメントのAPI
+
+| API | リクエストの項目 | 応答の項目 |
+|---|---|---|
+| `PUT`・`DELETE /api/posts/{id}/like` | - | `liked`、`likeCount` |
+| `GET /api/posts/{id}/comments` | `after`（コメントのid） | `items`（コメントの配列）、`hasMore` |
+| `POST /api/posts/{id}/comments` | JSONの`body` | コメント |
+
+コメントの項目は`id`、`body`、`createdAt`、`author`（`handle`、`displayName`）です。本文の規則は投稿と同じです。いいねは付いているときに付けても、付いていないときに外しても200で今の状態を返します。投稿が無ければ、いいね・コメントのどのAPIも404です。コメントの削除は本人のものだけで、ほかの人のものは403、無ければ404です。コメントの作成・削除の応答に数は含めず、画面が表示中の数を増減します。
 
 一覧はidの大きい順に並べ、`before`より小さいidの投稿を返します。続きを読む間に投稿が増えても減っても、同じ投稿を2回返したり飛ばしたりしません。ただし、ほぼ同時に保存された投稿は、idの順と保存が終わった順が入れ替わることがあり、続きを読んだ後に保存が終わった小さいidの投稿は、読み込み直すまで出ません。
 
