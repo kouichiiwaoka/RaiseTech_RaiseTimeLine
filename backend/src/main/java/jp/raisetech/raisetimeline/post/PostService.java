@@ -124,6 +124,13 @@ public class PostService {
         return new PostResponse.Page(items, hasMore);
     }
 
+    /** その人の投稿（プロフィール）。並び方と続きの取り方はタイムラインと同じ。 */
+    public PostResponse.Page listByUser(long viewerId, long userId, Long before) {
+        List<PostRow> rows = posts.findByUser(viewerId, userId, before, PAGE_SIZE + 1);
+        boolean hasMore = rows.size() > PAGE_SIZE;
+        return new PostResponse.Page(withImages(rows.stream().limit(PAGE_SIZE).toList()), hasMore);
+    }
+
     /** 表示する投稿の画像を、投稿ごとに問い合わせず1回で取って振り分ける。 */
     private List<PostResponse> withImages(List<PostRow> rows) {
         if (rows.isEmpty()) {

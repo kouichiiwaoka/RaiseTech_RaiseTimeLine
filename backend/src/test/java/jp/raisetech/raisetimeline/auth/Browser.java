@@ -73,6 +73,12 @@ public class Browser {
         return send(request(path).PUT(HttpRequest.BodyPublishers.noBody()));
     }
 
+    /** JSONの本文を付けたPUT（プロフィールの変更）。 */
+    public HttpResponse<String> putJson(String path, String json) throws IOException, InterruptedException {
+        return send(request(path).header("Content-Type", "application/json")
+                .PUT(HttpRequest.BodyPublishers.ofString(json, StandardCharsets.UTF_8)));
+    }
+
     public HttpResponse<String> delete(String path) throws IOException, InterruptedException {
         return send(request(path).DELETE());
     }
