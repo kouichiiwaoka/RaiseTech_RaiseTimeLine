@@ -2,11 +2,11 @@
 
 短い文章と画像を投稿し、いいねやコメントをやり取りするタイムライン形式のアプリです。プロフィール画面でその人の投稿をまとめて見られ、気になる人を検索してフォローできるようにします。RaiseTechの課題として、学習のために作ります。
 
-今は設計書と開発のルール、画面の流れを確かめる[モック](mock/README.md)と、API（[backend](backend/README.md)）の土台と登録・ログイン・ログアウトがあります。ほかの機能のAPIと画面はまだありません。React、Spring Boot、PostgreSQLで作ります。
+今は設計書と開発のルール、画面の流れを確かめる[モック](mock/README.md)と、API（[backend](backend/README.md)）の土台と登録・ログイン・ログアウト、画面（[frontend](frontend/README.md)）の登録・ログインがあります。ほかの機能のAPIと画面はまだありません。React、Spring Boot、PostgreSQLで作ります。
 
 ## ローカルでの起動
 
-ローカルでのAPIとDBの起動・停止、テストの方法は[backend/README.md](backend/README.md)にあります。本番の置き場所と起動の方法は未決定です。
+ローカルでのAPIとDBの起動・停止、テストの方法は[backend/README.md](backend/README.md)、画面の起動とテストは[frontend/README.md](frontend/README.md)にあります。本番の置き場所と起動の方法は未決定です。
 
 ## 設計書
 

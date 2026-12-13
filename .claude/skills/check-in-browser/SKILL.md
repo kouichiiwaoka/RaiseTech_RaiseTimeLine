@@ -7,8 +7,6 @@ description: RaiseTimeLine（RaiseTech_RaiseTimeLine）で、ローカルのア�
 
 リポジトリルートの [CLAUDE.md](../../../CLAUDE.md)（「ローカル環境のポート」）と、[backend/README.md](../../../backend/README.md) の「ローカルでの起動と停止」の章を読んで従う。本スキルはローカルだけを扱い、本番の環境には使わない。ブラウザでの確認は、差分の独立レビューと修正を済ませた後、仕上げの最後に行う（修正のたびに確かめ直さないため）。
 
-フロントエンドの起動のコマンドは、画面の土台を作るときに「2. 起動する」へ書き足す。書かれていない間は、コマンドを推測で組み立てず、こうくんに確認する。
-
 ## 1. 起動前に確かめる
 
 1. ポートの使用元を確かめる：`lsof -nP -iTCP:5433 -sTCP:LISTEN`、`8082`、`5175`も同様。本リポジトリ以外が使っていれば、他プロジェクトのサービスを止めず、別ポートにも逃げずに、使用元を報告して止まる。
@@ -19,7 +17,9 @@ description: RaiseTimeLine（RaiseTech_RaiseTimeLine）で、ローカルのア�
 - リポジトリのルートで、`scripts/start-backend.sh`をBashの`run_in_background`で起動する。前に`cd`や変数代入を付けない。Docker Desktop（止まっていれば）とPostgreSQLも起動し、PostgreSQLが127.0.0.1:5433だけに公開されていることを確かめる。
 - 続けて前景で`scripts/wait-backend.sh`を実行し、`/api/health`が`{"status":"ok","db":"ok"}`を返すまで待つ。`for`と`curl`で待ちを手で組まない。終了コードが0以外なら、起動したシェルの出力で理由を確かめて報告する。
 - バックエンドは起動時にFlywayのマイグレーションを適用する。
+- フロントエンドは、リポジトリのルートで`npm run --prefix frontend dev`をBashの`run_in_background`で起動する。127.0.0.1:5175で待ち受け、`/api`を8082番へ中継する。依存パッケージが無ければ先に`npm install --prefix frontend`を実行する。
 - Claude in Chromeのツールの確認は、Claude Code側（MCPツールの許可）と拡張機能側（サイトの許可）の2つがある。Claude Code側はセッションごとの許可しか選べないため、`.claude/settings.json`のallowで、タブの一覧・作成・閉じる、ページとコンソールの読み取り、`navigate`を許可している。許可はツール単位で、ドメインを絞れないため、`navigate`は127.0.0.1以外への移動にも効く。127.0.0.1:5175・8082以外のサイトは開かない。クリック・入力・`javascript_tool`は確認が残る。
+- 画面の操作と、コンソール・ネットワークの読み取りはClaude in Chromeで行う。Chrome DevToolsのMCP（`mcp__chrome-devtools__*`）は、表示速度の計測（パフォーマンストレース）、通信の詳しい中身、通信の遅延や画面幅の再現など、Claude in Chromeでできないことを確かめるときだけ使う。Claude Code全体の設定（`~/.claude.json`の`mcpServers`）に`chrome-devtools-mcp@1.16.0 --isolated`（版を固定し、毎回使い捨てのプロファイル）で登録している。`~/.claude/settings.json`で全ツールを許可し、`evaluate_script`だけは確認にしている。全体のフック`~/.claude/hooks/guard_devtools_url.py`が、127.0.0.1・localhost以外のURLを拒否する。ローカル以外を開く必要があるプロジェクトだけ、`.claude/devtools-allowed-hosts`に許可先を書く（RaiseTimeLineでは置かない）。ページ内のリンクのクリックによる移動はフックで止められないため、外部へのリンクはクリックしない。開くのは127.0.0.1:5175・8082だけにする。
 
 ## 3. 画面を確かめる
 

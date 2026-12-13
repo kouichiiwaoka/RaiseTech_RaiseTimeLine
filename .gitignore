@@ -28,8 +28,8 @@ tfplan
 # stateのバケット名（アカウントIDを含む）
 backend.hcl
 
-# Obsidian の作業状態
-.obsidian/workspace*.json
+# Obsidian の設定と作業状態
+.obsidian/
 
 # Python のキャッシュ（フックの確認で作られる）
 __pycache__/
