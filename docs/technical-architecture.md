@@ -36,7 +36,7 @@
 | 画面の切り替え | React Router | 投稿の詳細をURLで直接開けるようにする |
 | ログインと権限 | Spring Security | パスワードのハッシュ化、JWTの検証、セキュリティヘッダーがそろっている |
 | アクセストークン | Spring SecurityのOAuth2 Resource Server（Nimbus JOSE + JWT） | JWT（HS256）の作成と検証を、Spring Securityの認証の流れのまま扱える |
-| DBの操作 | MyBatis（MyBatis Spring Boot Starter 4.1.0。Spring Bootの管理外のため版を`backend/build.gradle`で固定） | SQLをそのまま書けるため、一覧の続きの取得や件数の集計を、DB設計書の索引に合わせて書きやすい。SQLはMapperのインターフェースに注釈で書く |
+| DBの操作 | MyBatis（MyBatis Spring Boot Starter 4.1.0。Spring Bootの管理外のため版を`backend/build.gradle`で固定） | SQLをそのまま書けるため、一覧の続きの取得や件数の集計を、DB設計書の索引に合わせて書きやすい。SQLはMapperのXMLに書く。XMLは`src/main/resources/`の、インターフェースと同じパッケージの階層に同じ名前（例：`jp/raisetech/raisetimeline/post/PostMapper.xml`）で置き、`namespace`をインターフェースの完全修飾名にする。MyBatisがインターフェースと一緒に読むため、`mybatis.mapper-locations`は設定しない |
 | 表の作成と変更 | Flyway | 表の変更をSQLファイルで順番に管理できる |
 | APIのビルド | Gradle | 付属のWrapperでバージョンをそろえられる |
 | APIのテスト | JUnit、Testcontainers | 本番と同じ種類のDBで制約まで確かめられる |

@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="jp.raisetech.raisetimeline.like.LikeMapper">
+
+  <!--
+    同時に2回届いても行は1つになるよう、ON CONFLICT DO NOTHINGで重なりを無視する。
+    投稿が無いときは外部キー違反で500にならないよう、投稿がある場合だけ挿入する。
+  -->
+  <insert id="insert">
+    INSERT INTO likes (post_id, user_id) SELECT #{postId}, #{userId}
+    WHERE EXISTS (SELECT 1 FROM posts WHERE id = #{postId}) ON CONFLICT DO NOTHING
+  </insert>
+
+  <delete id="delete">
+    DELETE FROM likes WHERE post_id = #{postId} AND user_id = #{userId}
+  </delete>
+
+  <select id="state" resultType="jp.raisetech.raisetimeline.like.LikeMapper$LikeState">
+    SELECT EXISTS (SELECT 1 FROM posts WHERE id = #{postId}) AS post_exists,
+      (SELECT count(*) FROM likes WHERE post_id = #{postId}) AS like_count,
+      EXISTS (SELECT 1 FROM likes WHERE post_id = #{postId} AND user_id = #{userId}) AS liked
+  </select>
+</mapper>
