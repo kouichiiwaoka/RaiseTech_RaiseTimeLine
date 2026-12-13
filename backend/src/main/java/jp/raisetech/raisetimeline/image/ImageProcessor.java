@@ -12,6 +12,8 @@ import java.io.IOException;
 import java.util.Arrays;
 import java.util.Iterator;
 import java.util.List;
+import java.util.Locale;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.Semaphore;
 import javax.imageio.IIOImage;
 import javax.imageio.ImageIO;
@@ -62,6 +64,14 @@ public class ImageProcessor {
         ImageReader reader = reader(contentType);
         try (ImageInputStream in = ImageIO.createImageInputStream(new ByteArrayInputStream(input))) {
             reader.setInput(in, true, true);
+            // 画素データの途中で切れたJPEGは、例外ではなく警告を出して残りを埋めて読むため、警告で見分ける。
+            // 実際の写真によくある「マーカーの前の余分なバイト」などの警告では断らない
+            AtomicBoolean cutOff = new AtomicBoolean();
+            reader.addIIOReadWarningListener((source, warning) -> {
+                if (warning != null && warning.toLowerCase(Locale.ROOT).contains("premature end")) {
+                    cutOff.set(true);
+                }
+            });
             int width = reader.getWidth(0);
             int height = reader.getHeight(0);
             if ((long) width * height > MAX_PIXELS) {
@@ -71,6 +81,9 @@ public class ImageProcessor {
             decoding.acquireUninterruptibly();
             try {
                 BufferedImage source = reader.read(0);
+                if (cutOff.get()) {
+                    throw new IOException("画素データの途中で切れています");
+                }
                 BufferedImage upright = orient(source, orientation, PNG.equals(contentType));
                 return new Processed(write(upright, contentType), contentType, upright.getWidth(), upright.getHeight());
             } finally {
@@ -80,7 +93,7 @@ public class ImageProcessor {
             if (e instanceof ApiException api) {
                 throw api;
             }
-            // 壊れている、途中で切れている、CMYKのJPEGなど、読めない画像。想定外の不具合と見分けられるよう理由をログに残す
+            // 壊れている、途中で切れているなど、読めない画像。想定外の不具合と見分けられるよう理由をログに残す
             log.info("画像を読み込めませんでした: {}", e.toString());
             throw invalid("画像を読み込めませんでした");
         } finally {

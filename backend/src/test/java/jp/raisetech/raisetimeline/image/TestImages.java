@@ -101,6 +101,59 @@ public final class TestImages {
         return out.toByteArray();
     }
 
+    /**
+     * 画素データ（SOSの後ろ）の途中で切ったJPEG。ヘッダは揃っているため寸法は読め、
+     * ImageIOは残りを埋めて読み進めることがある。
+     */
+    public static byte[] truncatedJpeg(int w, int h) {
+        byte[] jpeg = jpeg(w, h);
+        int sos = -1;
+        for (int i = 0; i + 1 < jpeg.length; i++) {
+            if (jpeg[i] == (byte) 0xFF && jpeg[i + 1] == (byte) 0xDA) {
+                sos = i;
+                break;
+            }
+        }
+        if (sos < 0) {
+            throw new IllegalStateException("SOSが見つかりません");
+        }
+        return Arrays.copyOf(jpeg, sos + (jpeg.length - sos) / 2);
+    }
+
+    /**
+     * 4チャネルのCMYKのJPEG。ラスタを直接書き出し、Photoshopなどが付けるAdobeの印（APP14、色変換なし＝CMYK）を
+     * SOIの直後に差し込む。
+     */
+    public static byte[] cmykJpeg(int w, int h) {
+        byte[] raw = rawFourChannelJpeg(w, h);
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        out.writeBytes(Arrays.copyOf(raw, 2));
+        out.writeBytes(new byte[] {(byte) 0xFF, (byte) 0xEE, 0, 14, 'A', 'd', 'o', 'b', 'e', 0, 100, 0, 0, 0, 0, 0});
+        out.writeBytes(Arrays.copyOfRange(raw, 2, raw.length));
+        return out.toByteArray();
+    }
+
+    private static byte[] rawFourChannelJpeg(int w, int h) {
+        java.awt.image.WritableRaster raster = java.awt.image.Raster.createInterleavedRaster(
+                java.awt.image.DataBuffer.TYPE_BYTE, w, h, 4, null);
+        for (int y = 0; y < h; y++) {
+            for (int x = 0; x < w; x++) {
+                raster.setPixel(x, y, new int[] {x * 10 % 256, y * 10 % 256, 64, 32});
+            }
+        }
+        javax.imageio.ImageWriter writer = ImageIO.getImageWritersByFormatName("jpeg").next();
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        try (javax.imageio.stream.ImageOutputStream ios = ImageIO.createImageOutputStream(out)) {
+            writer.setOutput(ios);
+            writer.write(null, new javax.imageio.IIOImage(raster, null, null), null);
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        } finally {
+            writer.dispose();
+        }
+        return out.toByteArray();
+    }
+
     /** バイト列に部分列が含まれるか。 */
     public static boolean contains(byte[] data, byte[] part) {
         outer:

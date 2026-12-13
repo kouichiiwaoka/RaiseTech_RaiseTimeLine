@@ -9,6 +9,8 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.atomic.AtomicInteger;
+import javax.sql.DataSource;
+import jp.raisetech.raisetimeline.HeldTransaction;
 import jp.raisetech.raisetimeline.SqlCounter;
 import jp.raisetech.raisetimeline.TestcontainersConfiguration;
 import jp.raisetech.raisetimeline.auth.Browser;
@@ -41,6 +43,9 @@ class UserApiTest {
 
     @Autowired
     SqlCounter sql;
+
+    @Autowired
+    DataSource dataSource;
 
     record Account(Browser browser, String handle, long id) {}
 
@@ -371,6 +376,22 @@ class UserApiTest {
         assertThat(jdbc.queryForObject("SELECT count(*) FROM follows WHERE followee_id = ?", Integer.class, other.id()))
                 .isEqualTo(1);
         assertThat(json(me.browser().get("/api/users/" + other.handle())).get("followerCount").asLong()).isEqualTo(1);
+    }
+
+    // 同じフォローの書き込みが確定する前に届いても、一意制約の違反で500にせず200で1行にする
+    @Test
+    void 確定前の同じフォローと重なっても200で1行() throws Exception {
+        Account me = signedUp();
+        Account other = signedUp();
+
+        HttpResponse<String> res = HeldTransaction.commitWhileWaiting(dataSource,
+                "INSERT INTO follows (follower_id, followee_id) VALUES (?, ?)", new Object[] {me.id(), other.id()},
+                () -> me.browser().put("/api/users/" + other.handle() + "/follow"));
+
+        assertThat(res.statusCode()).isEqualTo(200);
+        assertThat(json(res).get("following").asBoolean()).isTrue();
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM follows WHERE followee_id = ?", Integer.class, other.id()))
+                .isEqualTo(1);
     }
 
     // --- フォローの一覧 ---

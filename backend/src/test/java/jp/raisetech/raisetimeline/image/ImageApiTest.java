@@ -235,6 +235,11 @@ class ImageApiTest {
         assertThat(broken.statusCode()).isEqualTo(400);
         assertThat(broken.body()).contains("画像を読み込めませんでした");
 
+        // 画素データの途中で切れたJPEGは、灰色で埋めて保存せずに断る
+        HttpResponse<String> cutJpeg = post(a, pngPart(ok), jpegPart(TestImages.truncatedJpeg(200, 200)));
+        assertThat(cutJpeg.statusCode()).isEqualTo(400);
+        assertThat(cutJpeg.body()).contains("画像を読み込めませんでした");
+
         HttpResponse<String> huge = post(a, pngPart(ok), pngPart(TestImages.hugeHeaderPng(100_000, 100_000)));
         assertThat(huge.statusCode()).isEqualTo(400);
         assertThat(huge.body()).contains("画像は4,000万画素までです");
