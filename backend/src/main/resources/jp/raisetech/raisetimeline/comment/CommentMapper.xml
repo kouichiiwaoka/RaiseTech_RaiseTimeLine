@@ -10,11 +10,12 @@
 
   <!--
     投稿が無いときは外部キー違反で500にならないよう挿入せず、nullを返す。
+    FOR KEY SHAREで、削除の途中の投稿は確定を待ってから見直す。削除が確定すれば挿入せず、nullで404になる。
     RETURNINGで採番を受け取るため<select>で書き、同じトランザクションの読み取りのキャッシュを捨てる。
   -->
   <select id="insert" resultType="java.lang.Long" flushCache="true">
     INSERT INTO comments (post_id, user_id, body) SELECT #{postId}, #{userId}, #{body}
-    WHERE EXISTS (SELECT 1 FROM posts WHERE id = #{postId}) RETURNING id
+    WHERE EXISTS (SELECT 1 FROM posts WHERE id = #{postId} FOR KEY SHARE) RETURNING id
   </select>
 
   <select id="findById" resultType="jp.raisetech.raisetimeline.comment.CommentRow">

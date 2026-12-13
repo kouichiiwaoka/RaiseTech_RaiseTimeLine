@@ -241,6 +241,22 @@ class LikeCommentApiTest {
         assertThat(a.browser().get("/api/posts/" + missing + "/comments").statusCode()).isEqualTo(404);
     }
 
+    // 投稿の削除が確定する前にコメントが届き、削除の確定を待った後は、500ではなく404にする。
+    // 削除はコメントも連鎖して消すため、行が0件かどうかでは挿入の有無を見分けられない。主に404と本文で確かめる
+    @Test
+    void 削除の途中の投稿へのコメントは削除の確定を待って404で行は残らない() throws Exception {
+        Account a = signedUp();
+        long id = post(a, "コメントと同時に消える投稿");
+
+        HttpResponse<String> res = HeldTransaction.commitWhileWaiting(dataSource,
+                "DELETE FROM posts WHERE id = ?", new Object[] {id},
+                () -> comment(a, id, "間に合わない"));
+
+        assertThat(res.statusCode()).isEqualTo(404);
+        assertThat(res.body()).isEqualTo("{\"message\":\"投稿が見つかりません\",\"errors\":[]}");
+        assertThat(count("SELECT count(*) FROM comments WHERE post_id = ?", id)).isZero();
+    }
+
     @Test
     void コメントは古い順に20件ずつでafterで続きを取る() throws Exception {
         Account a = signedUp();
