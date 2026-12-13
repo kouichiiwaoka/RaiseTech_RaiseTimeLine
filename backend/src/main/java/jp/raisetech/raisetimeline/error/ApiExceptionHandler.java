@@ -12,6 +12,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.multipart.MaxUploadSizeExceededException;
+import org.springframework.web.multipart.MultipartException;
 
 /**
  * 例外をエラーの応答の共通の形（{@link ErrorResponse}）に変える。
@@ -45,6 +46,12 @@ public class ApiExceptionHandler {
     public ResponseEntity<ErrorResponse> handleTooLarge(MaxUploadSizeExceededException e) {
         return ResponseEntity.status(HttpStatus.CONTENT_TOO_LARGE)
                 .body(ErrorResponse.of("画像は1枚5MBまで、全体で25MBまでです"));
+    }
+
+    /** multipartの形が壊れていて読めない（境界の欠落など）。上限超えは上のhandleTooLargeが先に受ける。 */
+    @ExceptionHandler(MultipartException.class)
+    public ResponseEntity<ErrorResponse> handleBrokenMultipart(MultipartException e) {
+        return ResponseEntity.badRequest().body(ErrorResponse.of("リクエストの形が正しくありません"));
     }
 
     /**
