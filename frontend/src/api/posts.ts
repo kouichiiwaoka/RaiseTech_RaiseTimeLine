@@ -1,9 +1,12 @@
-/** 投稿のAPI（docs/technical-architecture.md「投稿のAPI」）。画像・いいね・コメントの数は、それぞれのAPIを作るときに足す。 */
+/** 投稿のAPI（docs/technical-architecture.md「投稿のAPI」「いいね・コメントのAPI」）。画像は画像の表示を作るときに足す。 */
 export interface Post {
   id: number;
   body: string;
   createdAt: string;
   author: { handle: string; displayName: string };
+  likeCount: number;
+  liked: boolean;
+  commentCount: number;
 }
 
 export interface PostPage {
@@ -11,9 +14,14 @@ export interface PostPage {
   hasMore: boolean;
 }
 
+export interface LikeState {
+  liked: boolean;
+  likeCount: number;
+}
+
 export type Scope = 'all' | 'following';
 
-type Send = <T>(path: string, init: { method: string; body?: unknown }) => Promise<T>;
+export type Send = <T>(path: string, init: { method: string; body?: unknown }) => Promise<T>;
 
 export function listPosts(send: Send, scope: Scope, before?: number): Promise<PostPage> {
   const params = new URLSearchParams();
@@ -21,6 +29,10 @@ export function listPosts(send: Send, scope: Scope, before?: number): Promise<Po
   if (before !== undefined) params.set('before', String(before));
   const query = params.toString();
   return send<PostPage>(`/api/posts${query ? `?${query}` : ''}`, { method: 'GET' });
+}
+
+export function findPost(send: Send, id: number): Promise<Post> {
+  return send<Post>(`/api/posts/${id}`, { method: 'GET' });
 }
 
 export function createPost(send: Send, body: string): Promise<Post> {
@@ -31,4 +43,9 @@ export function createPost(send: Send, body: string): Promise<Post> {
 
 export function deletePost(send: Send, id: number): Promise<void> {
   return send<void>(`/api/posts/${id}`, { method: 'DELETE' });
+}
+
+/** likedがtrueなら付け、falseなら外す。どちらも今の状態と数が返る。 */
+export function setLike(send: Send, id: number, liked: boolean): Promise<LikeState> {
+  return send<LikeState>(`/api/posts/${id}/like`, { method: liked ? 'PUT' : 'DELETE' });
 }
