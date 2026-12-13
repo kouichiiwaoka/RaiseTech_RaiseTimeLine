@@ -8,11 +8,13 @@ RaiseTimeLineのAPIです。使う技術と版は[技術構成書](../docs/techn
 - `GET /api/health`で、APIとDBが動いているかを返す
 - 登録・ログイン・トークンの作り直し・ログアウトと自分の情報の取得（`/api/auth/signup`・`login`・`refresh`・`logout`・`me`。項目は[技術構成書のAPIの一覧](../docs/technical-architecture.md#apiの一覧)、方式は[ログインの方式](../docs/technical-architecture.md#ログインの方式)）
 - 文章の投稿の作成・1件の取得・本人による削除と、タイムラインの一覧（全員・フォロー中、`before`で続き）（`/api/posts`。項目は[技術構成書の投稿のAPI](../docs/technical-architecture.md#投稿のapi)）
+- 投稿にJPEG・PNGの画像を4枚まで付け、ログインした人が`GET /api/images/{id}`で取得する。保存する前に写真の向きを直し、撮影場所などの付加情報を取り除く（[画像の保存](../docs/technical-architecture.md#画像の保存)）。ローカルでは`backend/data/images`に保存する
+- いいねの付け外しと、コメントの一覧・作成・本人による削除（[いいね・コメントのAPI](../docs/technical-architecture.md#いいねコメントのapi)）
 - 上のAPIと`/api/health`のほかは、アクセストークンが無いか正しくなければ401を返す
 - 応答にXSS対策のヘッダー（`Content-Security-Policy`など）を付ける
 - エラーを[共通の形](#エラーの応答の形)で返す
 
-画像・いいね・コメント・プロフィール・フォローのAPIはまだありません。投稿の応答にも、画像といいね・コメントの数はまだ入りません。
+プロフィール・フォロー・ユーザー検索のAPIはまだありません。画像の保存先はローカルのディレクトリだけで、S3にはまだ保存できません。
 
 ログインを試すときは、登録かログインの応答の`accessToken`を`Authorization: Bearer <accessToken>`ヘッダーに付けて送ります。アクセストークンは5分で切れるため、`refresh_token`のCookieを付けて`POST /api/auth/refresh`を呼んで取り直します。
 

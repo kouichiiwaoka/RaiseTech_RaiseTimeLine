@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="jp.raisetech.raisetimeline.image.ImageMapper">
+
+  <insert id="insert">
+    INSERT INTO post_images (post_id, position, storage_key, content_type, width, height)
+    VALUES (#{postId}, #{position}, #{storageKey}, #{contentType}, #{width}, #{height})
+  </insert>
+
+  <!-- 表示する投稿の画像を1回でまとめて取る。投稿ごとに並び順で返す。 -->
+  <select id="findByPostIds" resultType="jp.raisetech.raisetimeline.image.ImageMapper$PostImageRow">
+    SELECT id, post_id, width, height FROM post_images
+    WHERE post_id IN
+    <foreach item="id" collection="postIds" open="(" separator="," close=")">#{id}</foreach>
+    ORDER BY post_id, position
+  </select>
+
+  <select id="findById" resultType="jp.raisetech.raisetimeline.image.ImageMapper$StoredImage">
+    SELECT storage_key, content_type FROM post_images WHERE id = #{id}
+  </select>
+
+  <select id="findKeysByPostId" resultType="string">
+    SELECT storage_key FROM post_images WHERE post_id = #{postId}
+  </select>
+</mapper>

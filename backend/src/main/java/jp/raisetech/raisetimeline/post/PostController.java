@@ -29,6 +29,7 @@ import org.springframework.web.bind.annotation.RestController;
 public class PostController {
 
     static final String BODY_PART = "body";
+    static final String IMAGES_PART = "images";
     /** 本文の部品の大きさの上限。280文字を4バイトずつ、改行をCRLFで送っても収まり、前後の空白にも余裕を残す。 */
     static final int BODY_MAX_BYTES = 8 * 1024;
 
@@ -55,17 +56,28 @@ public class PostController {
     }
 
     /**
-     * 本文をmultipart/form-dataの「body」の部品で受け取る。クエリの値は使わない。
-     * 画像はまだ受け付けないため、ほかの部品が付いていたら黙って捨てずに400にする。
+     * 本文をmultipart/form-dataの「body」の部品、画像を「images」のファイルの部品（送った順）で受け取る。クエリの値は使わない。
+     * ほかの部品が付いていたら黙って捨てずに400にする。ファイルを選ばなかったときにブラウザが送る、
+     * ファイル名が空で中身の無い「images」の部品は無視する。
      */
     @PostMapping(consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     public ResponseEntity<PostResponse> create(@AuthenticationPrincipal Jwt principal, HttpServletRequest request)
             throws IOException, ServletException {
         List<String> bodies = new ArrayList<>();
+        List<PostService.Upload> uploads = new ArrayList<>();
         List<ErrorResponse.FieldError> errors = new ArrayList<>();
         for (Part part : request.getParts()) {
+            if (IMAGES_PART.equals(part.getName())) {
+                String filename = part.getSubmittedFileName();
+                if (filename == null) {
+                    errors.add(new ErrorResponse.FieldError(IMAGES_PART, "画像はファイルで送ってください"));
+                } else if (!(filename.isEmpty() && part.getSize() == 0)) {
+                    uploads.add(part::getInputStream);
+                }
+                continue;
+            }
             if (!BODY_PART.equals(part.getName()) || part.getSubmittedFileName() != null) {
-                errors.add(new ErrorResponse.FieldError(part.getName(), "本文のほかは送れません"));
+                errors.add(new ErrorResponse.FieldError(part.getName(), "本文と画像のほかは送れません"));
                 continue;
             }
             // 本文は280文字（UTF-8で最大でも数KB）しか要らないため、文字の部品が大きくても全部はメモリに読まない
@@ -83,7 +95,7 @@ public class PostController {
         if (!errors.isEmpty()) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "入力内容を確かめてください", errors);
         }
-        PostResponse created = posts.create(userId(principal), bodies.isEmpty() ? null : bodies.get(0));
+        PostResponse created = posts.create(userId(principal), bodies.isEmpty() ? null : bodies.get(0), uploads);
         return ResponseEntity.status(HttpStatus.CREATED).body(created);
     }
 
