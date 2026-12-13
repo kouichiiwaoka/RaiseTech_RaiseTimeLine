@@ -6,12 +6,11 @@ import { useAuth } from '../auth/AuthContext';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import { Header } from '../components/Header';
 import { PostCard } from '../components/PostCard';
+import { ACTION_FAILED, DELETE_POST_MESSAGE as DELETE_MESSAGE, LoadFailed, TOAST_MS } from '../components/Feedback';
+import { useLike } from '../lib/useLike';
 import { Composer } from './Composer';
 
 export const CHECK_INTERVAL_MS = 60_000;
-const TOAST_MS = 5_000;
-const ACTION_FAILED = '操作できませんでした。もう一度お試しください';
-const DELETE_MESSAGE = 'この投稿を削除しますか？画像・いいね・コメントも削除され、元に戻せません';
 
 /** 同じidを2回出さないよう、足す側から既にあるidを除く。 */
 function merge(base: Post[], extra: Post[]): Post[] {
@@ -174,6 +173,12 @@ export function TimelinePage() {
     return () => clearTimeout(timer);
   }, [toast]);
 
+  const updatePost = useCallback((id: number, patch: Partial<Post>) => {
+    setItems((prev) => prev.map((p) => (p.id === id ? { ...p, ...patch } : p)));
+  }, []);
+  const onLikeFailed = useCallback(() => setToast(ACTION_FAILED), []);
+  const like = useLike(authedRequest, updatePost, onLikeFailed);
+
   const onPosted = (post: Post) => {
     posted.current.push(post);
     setItems((prev) => merge([post], prev));
@@ -181,14 +186,20 @@ export function TimelinePage() {
   };
 
   const closeDialog = () => {
-    const opener = deleting?.opener;
+    returnFocus.current = deleting?.opener ?? null;
     setDeleting(null);
-    // 削除して元のボタンが一覧から消えたときは、画面の見出しへ移す
-    requestAnimationFrame(() => {
-      if (opener?.isConnected) opener.focus();
-      else heading.current?.focus();
-    });
   };
+
+  // 閉じた後の描画が終わってから戻す。削除して元のボタンが一覧から消えたときは、画面の見出しへ移す
+  const returnFocus = useRef<HTMLButtonElement | null>(null);
+  useEffect(() => {
+    if (deleting) return;
+    const opener = returnFocus.current;
+    if (!opener) return;
+    returnFocus.current = null;
+    if (opener.isConnected) opener.focus();
+    else heading.current?.focus();
+  });
 
   const onConfirmDelete = async () => {
     if (!deleting || deleteBusy) return;
@@ -251,7 +262,18 @@ export function TimelinePage() {
           </p>
         )}
         {items.map((post) => (
-          <PostCard key={post.id} post={post} mine={post.author.handle === me} onDelete={(opener) => setDeleting({ post, opener })} />
+          <PostCard
+            key={post.id}
+            post={post}
+            mine={post.author.handle === me}
+            linked
+            likeBusy={like.busy.has(post.id)}
+            onLike={() => {
+              setToast('');
+              like.toggle(post);
+            }}
+            onDelete={(opener) => setDeleting({ post, opener })}
+          />
         ))}
         <div aria-live="polite">
           {status === 'ready' && hasMore && more !== 'failed' && (
@@ -267,16 +289,5 @@ export function TimelinePage() {
         {toast}
       </div>
     </>
-  );
-}
-
-function LoadFailed({ onRetry }: { onRetry: () => void }) {
-  return (
-    <div className="section center">
-      <p role="alert">読み込めませんでした</p>
-      <button className="btn" type="button" onClick={onRetry}>
-        もう一度読み込む
-      </button>
-    </div>
   );
 }

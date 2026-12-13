@@ -26,6 +26,9 @@ const post = (id: number, author = OTHER, body = `投稿${id}`): Post => ({
   body,
   createdAt: new Date(Date.now() - 10 * 60_000).toISOString(),
   author,
+  likeCount: 0,
+  liked: false,
+  commentCount: 0,
 });
 /** idの大きい順にcount件。 */
 const posts = (from: number, count: number, author = OTHER) => Array.from({ length: count }, (_, i) => post(from - i, author));
@@ -428,6 +431,55 @@ describe('SCR-03 投稿', () => {
     expect(area).toHaveValue('テスト');
     expect(send()).toBeEnabled();
     expect(cards()).toHaveLength(1);
+  });
+});
+
+describe('SCR-03 いいねと詳細へのリンク（F-09）', () => {
+  const likeOf = (i: number) => within(cards()[i]).getByRole('button', { name: /いいね/ });
+  async function open(routes: Record<string, Reply[]>) {
+    const calls = mockFetch({
+      'POST /api/auth/refresh': [{ status: 200, body: auth('a1') }],
+      'GET /api/posts': [page([{ ...post(6), likeCount: 4, commentCount: 3 }, { ...post(5), liked: true, likeCount: 1 }])],
+      ...routes,
+    });
+    const user = userEvent.setup();
+    const router = renderAt('/');
+    await waitFor(() => expect(cards()).toHaveLength(2));
+    return { calls, user, router };
+  }
+
+  it('T-20 いいねの数とコメントの数を出す。押すとすぐ変え応答に合わせ、付いている投稿はDELETEで外す', async () => {
+    const slow = deferred();
+    const { calls, user } = await open({
+      'PUT /api/posts/6/like': [{ status: 200, body: { liked: true, likeCount: 6 }, wait: slow.wait }],
+      'DELETE /api/posts/5/like': [{ status: 200, body: { liked: false, likeCount: 0 } }],
+    });
+    expect(within(cards()[0]).getByRole('link', { name: /コメント/ })).toHaveTextContent('3');
+    await user.click(likeOf(0));
+    expect(likeOf(0)).toHaveAccessibleName('いいねを外す 5');
+    await user.click(likeOf(0));
+    slow.release();
+    await waitFor(() => expect(likeOf(0)).toHaveTextContent('6'));
+    await user.click(likeOf(1));
+    await waitFor(() => expect(likeOf(1)).toHaveAccessibleName('いいねする 0'));
+    expect(keys(calls).filter((k) => k.includes('/like'))).toEqual(['PUT /api/posts/6/like', 'DELETE /api/posts/5/like']);
+  });
+
+  it('T-21 いいねに失敗したら元に戻してトーストを出す', async () => {
+    const { user } = await open({ 'PUT /api/posts/6/like': ['network'] });
+    await user.click(likeOf(0));
+    expect(await screen.findByText('操作できませんでした。もう一度お試しください')).toBeInTheDocument();
+    expect(likeOf(0)).toHaveAccessibleName('いいねする 4');
+  });
+
+  it('T-22 本文とコメントの数を選ぶと詳細へ移る', async () => {
+    const { user, router } = await open({
+      'GET /api/posts/6': [{ status: 200, body: post(6) }],
+      'GET /api/posts/6/comments': [{ status: 200, body: { items: [], hasMore: false } }],
+    });
+    await user.click(within(cards()[0]).getByRole('link', { name: '投稿6' }));
+    expect(router.state.location.pathname).toBe('/posts/6');
+    expect(await screen.findByText('まだコメントがありません')).toBeInTheDocument();
   });
 });
 

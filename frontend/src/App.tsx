@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import { Navigate, Route, Routes } from 'react-router';
 import { useAuth } from './auth/AuthContext';
 import { LoginPage } from './pages/LoginPage';
+import { PostDetailPage } from './pages/PostDetailPage';
 import { SignupPage } from './pages/SignupPage';
 import { TimelinePage } from './pages/TimelinePage';
 
@@ -27,6 +28,7 @@ export function App() {
   return (
     <Routes>
       <Route path="/" element={<Gate need="signedIn"><TimelinePage /></Gate>} />
+      <Route path="/posts/:id" element={<Gate need="signedIn"><PostDetailPage /></Gate>} />
       <Route path="/login" element={<Gate need="signedOut"><LoginPage /></Gate>} />
       <Route path="/signup" element={<Gate need="signedOut"><SignupPage /></Gate>} />
       <Route path="*" element={<Navigate to="/" replace />} />
