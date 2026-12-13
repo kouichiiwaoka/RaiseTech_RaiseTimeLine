@@ -116,7 +116,8 @@ class PostApiTest {
         assertThat(res.statusCode()).isEqualTo(201);
         long id = firstId(res.body());
         assertThat(res.body()).matches("\\{\"id\":" + id + ",\"body\":\"こんにちは\\\\n世界\",\"createdAt\":\"" + ISO_UTC
-                + "\",\"author\":\\{\"handle\":\"" + a.handle() + "\",\"displayName\":\"表示" + a.handle() + "\"}}");
+                + "\",\"author\":\\{\"handle\":\"" + a.handle() + "\",\"displayName\":\"表示" + a.handle() + "\"},"
+                + "\"likeCount\":0,\"liked\":false,\"commentCount\":0}");
         assertThat(res.body()).doesNotContain("email").doesNotContain("@example.com");
         assertThat(jdbc.queryForObject("SELECT body FROM posts WHERE id = ?", String.class, id)).isEqualTo("こんにちは\n世界");
         assertThat(jdbc.queryForObject("SELECT user_id FROM posts WHERE id = ?", Long.class, id)).isEqualTo(a.id());

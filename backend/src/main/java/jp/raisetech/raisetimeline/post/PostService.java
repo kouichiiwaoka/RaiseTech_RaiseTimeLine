@@ -27,11 +27,12 @@ public class PostService {
     public PostResponse create(long userId, String rawBody) {
         String body = normalizeBody(rawBody);
         long id = posts.insert(userId, body);
-        return PostResponse.of(posts.findById(id));
+        return PostResponse.of(posts.findById(id, userId));
     }
 
-    public PostResponse find(long id) {
-        PostRow row = posts.findById(id);
+    /** viewerIdは見る人のID（いいねしたかを返すため）。 */
+    public PostResponse find(long viewerId, long id) {
+        PostRow row = posts.findById(id, viewerId);
         if (row == null) {
             throw notFound();
         }
@@ -41,7 +42,7 @@ public class PostService {
     public PostResponse.Page list(long userId, Scope scope, Long before) {
         List<PostRow> rows = scope == Scope.FOLLOWING
                 ? posts.findFollowing(userId, before, PAGE_SIZE + 1)
-                : posts.findAll(before, PAGE_SIZE + 1);
+                : posts.findAll(userId, before, PAGE_SIZE + 1);
         boolean hasMore = rows.size() > PAGE_SIZE;
         List<PostResponse> items = rows.stream().limit(PAGE_SIZE).map(PostResponse::of).toList();
         return new PostResponse.Page(items, hasMore);
@@ -63,8 +64,9 @@ public class PostService {
      * 本文を保存する形にそろえて確かめる（docs/functional-specification.md「入力のルール」）。
      * ブラウザのフォームは改行をCRLFで送るため、LFにそろえてから前後の空白と改行を除き、コードポイントで数える。
      * PostgreSQLの文字列はNUL（U+0000）を保存できないため、入力の誤りとして断る。
+     * コメントの本文も同じ規則のため、CommentServiceからも使う。
      */
-    static String normalizeBody(String raw) {
+    public static String normalizeBody(String raw) {
         if (raw == null) {
             throw invalidBody("本文を入力してください");
         }
