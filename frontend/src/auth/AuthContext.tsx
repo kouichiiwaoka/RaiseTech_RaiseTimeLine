@@ -32,6 +32,8 @@ interface AuthValue {
   expired: boolean;
   signIn: (res: api.AuthResponse) => void;
   signOut: () => Promise<void>;
+  /** プロフィールの編集の後に、ヘッダーに出す自分の表示名を変える */
+  updateUser: (patch: Pick<api.Me, 'displayName'>) => void;
   retry: () => void;
   /** アクセストークンを付けて送る。401なら1回だけrefreshして送り直し、refreshも401なら期限切れにする */
   authedRequest: <T>(path: string, init: Omit<RequestOptions, 'token'>) => Promise<T>;
@@ -86,6 +88,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setAttempt((n) => n + 1);
   }, []);
 
+  const updateUser = useCallback((patch: Pick<api.Me, 'displayName'>) => {
+    setSession((s) => (s ? { ...s, user: { ...s.user, ...patch } } : s));
+  }, []);
+
   const token = session?.accessToken ?? null;
   const signOut = useCallback(async () => {
     loggedOutRef.current = true;
@@ -128,8 +134,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   );
 
   const value = useMemo(
-    () => ({ status, user: session?.user ?? null, token, expired, signIn, signOut, retry, authedRequest }),
-    [status, session, token, expired, signIn, signOut, retry, authedRequest],
+    () => ({ status, user: session?.user ?? null, token, expired, signIn, signOut, updateUser, retry, authedRequest }),
+    [status, session, token, expired, signIn, signOut, updateUser, retry, authedRequest],
   );
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }

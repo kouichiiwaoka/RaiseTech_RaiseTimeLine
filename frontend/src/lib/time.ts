@@ -13,6 +13,12 @@ export function relativeTime(iso: string, now: Date = new Date()): string {
   return `${at.getFullYear()}年${at.getMonth() + 1}月${at.getDate()}日`;
 }
 
+/** プロフィールの登録した年月（docs/screen-design.md「SCR-05」）。「2026年12月に登録」の形。 */
+export function joinedMonth(iso: string): string {
+  const at = new Date(iso);
+  return `${at.getFullYear()}年${at.getMonth() + 1}月に登録`;
+}
+
 /** titleに出す年月日と時刻。 */
 export function fullTime(iso: string): string {
   const at = new Date(iso);

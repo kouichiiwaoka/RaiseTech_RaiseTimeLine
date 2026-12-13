@@ -332,9 +332,9 @@ function CommentItem({ comment, mine, onDelete }: { comment: Comment; mine: bool
   return (
     <article className="card comment">
       <div className="card-head">
-        <span className="who">
+        <Link className="who" to={`/users/${comment.author.handle}`}>
           <span className="name">{comment.author.displayName}</span> <span className="muted">@{comment.author.handle}</span>
-        </span>
+        </Link>
         <time className="time" dateTime={comment.createdAt} title={fullTime(comment.createdAt)}>
           {relativeTime(comment.createdAt)}
         </time>
