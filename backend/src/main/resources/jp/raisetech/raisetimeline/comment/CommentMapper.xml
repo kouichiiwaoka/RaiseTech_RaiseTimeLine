@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="jp.raisetech.raisetimeline.comment.CommentMapper">
+
+  <!-- コメントとコメントした人。列の順はCommentRowに合わせる -->
+  <sql id="selectFrom">
+    SELECT c.id, c.post_id, c.user_id, c.body, c.created_at, u.handle, u.display_name
+    FROM comments c JOIN users u ON u.id = c.user_id
+  </sql>
+
+  <!--
+    投稿が無いときは外部キー違反で500にならないよう挿入せず、nullを返す。
+    RETURNINGで採番を受け取るため<select>で書き、同じトランザクションの読み取りのキャッシュを捨てる。
+  -->
+  <select id="insert" resultType="java.lang.Long" flushCache="true">
+    INSERT INTO comments (post_id, user_id, body) SELECT #{postId}, #{userId}, #{body}
+    WHERE EXISTS (SELECT 1 FROM posts WHERE id = #{postId}) RETURNING id
+  </select>
+
+  <select id="findById" resultType="jp.raisetech.raisetimeline.comment.CommentRow">
+    <include refid="selectFrom"/>
+    WHERE c.id = #{id}
+  </select>
+
+  <!-- 索引(post_id, id)を使う -->
+  <select id="findByPost" resultType="jp.raisetech.raisetimeline.comment.CommentRow">
+    <include refid="selectFrom"/>
+    WHERE c.post_id = #{postId}
+    <if test="after != null">AND c.id &gt; #{after}</if>
+    ORDER BY c.id LIMIT #{limit}
+  </select>
+
+  <delete id="deleteOwn">
+    DELETE FROM comments WHERE id = #{id} AND user_id = #{userId}
+  </delete>
+
+  <select id="exists" resultType="boolean">
+    SELECT EXISTS (SELECT 1 FROM comments WHERE id = #{id})
+  </select>
+</mapper>

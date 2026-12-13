@@ -1,0 +1,62 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="jp.raisetech.raisetimeline.post.PostMapper">
+
+  <!--
+    絞った投稿（別名p）に、投稿した人と件数を付ける。viewerIdは見る人のID。列の順はPostRowに合わせる。
+    selectFromの末尾の「FROM (」と、joinUsersの先頭の「) p」が対になり、間に内側の問い合わせを書く。
+  -->
+  <sql id="selectFrom">
+    SELECT p.id, p.user_id, p.body, p.created_at, u.handle, u.display_name,
+      (SELECT count(*) FROM likes l WHERE l.post_id = p.id) AS like_count,
+      EXISTS (SELECT 1 FROM likes l WHERE l.post_id = p.id AND l.user_id = #{viewerId}) AS liked,
+      (SELECT count(*) FROM comments c WHERE c.post_id = p.id) AS comment_count
+    FROM (
+  </sql>
+
+  <sql id="joinUsers">
+    ) p JOIN users u ON u.id = p.user_id
+  </sql>
+
+  <!-- RETURNINGで採番を受け取るため<select>で書く。書き込みなので、同じトランザクションの読み取りのキャッシュを捨てる -->
+  <select id="insert" resultType="long" flushCache="true">
+    INSERT INTO posts (user_id, body) VALUES (#{userId}, #{body}) RETURNING id
+  </select>
+
+  <select id="findById" resultType="jp.raisetech.raisetimeline.post.PostRow">
+    <include refid="selectFrom"/>
+      SELECT * FROM posts WHERE id = #{id}
+    <include refid="joinUsers"/>
+  </select>
+
+  <select id="findAll" resultType="jp.raisetech.raisetimeline.post.PostRow">
+    <include refid="selectFrom"/>
+      SELECT * FROM posts
+      <where>
+        <if test="before != null">id &lt; #{before}</if>
+      </where>
+      ORDER BY id DESC LIMIT #{limit}
+    <include refid="joinUsers"/>
+    ORDER BY p.id DESC
+  </select>
+
+  <select id="findFollowing" resultType="jp.raisetech.raisetimeline.post.PostRow">
+    <include refid="selectFrom"/>
+      SELECT * FROM posts
+      WHERE (user_id = #{viewerId}
+        OR user_id IN (SELECT followee_id FROM follows WHERE follower_id = #{viewerId}))
+      <if test="before != null">AND id &lt; #{before}</if>
+      ORDER BY id DESC LIMIT #{limit}
+    <include refid="joinUsers"/>
+    ORDER BY p.id DESC
+  </select>
+
+  <!-- 本人の投稿だけを消し、消した件数を返す。確かめてから消す間に隙間を作らないよう、1文で行う -->
+  <delete id="deleteOwn">
+    DELETE FROM posts WHERE id = #{id} AND user_id = #{userId}
+  </delete>
+
+  <select id="exists" resultType="boolean">
+    SELECT EXISTS (SELECT 1 FROM posts WHERE id = #{id})
+  </select>
+</mapper>
