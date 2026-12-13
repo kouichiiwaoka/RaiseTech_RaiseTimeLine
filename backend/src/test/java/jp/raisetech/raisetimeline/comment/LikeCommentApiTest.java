@@ -11,6 +11,8 @@ import java.util.concurrent.Future;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import javax.sql.DataSource;
+import jp.raisetech.raisetimeline.HeldTransaction;
 import jp.raisetech.raisetimeline.SqlCounter;
 import jp.raisetech.raisetimeline.TestcontainersConfiguration;
 import jp.raisetech.raisetimeline.auth.Browser;
@@ -41,6 +43,9 @@ class LikeCommentApiTest {
 
     @Autowired
     SqlCounter sql;
+
+    @Autowired
+    DataSource dataSource;
 
     record Account(Browser browser, String handle, long id) {}
 
@@ -156,6 +161,21 @@ class LikeCommentApiTest {
             pool.shutdown();
         }
         assertThat(count("SELECT count(*) FROM likes WHERE post_id = ?", id)).isEqualTo(1);
+    }
+
+    // 投稿の削除が確定する前にいいねが届き、削除の確定を待った後は、500ではなく404にする
+    @Test
+    void 削除の途中の投稿へのいいねは削除の確定を待って404で行は残らない() throws Exception {
+        Account a = signedUp();
+        long id = post(a, "いいねと同時に消える投稿");
+
+        HttpResponse<String> res = HeldTransaction.commitWhileWaiting(dataSource,
+                "DELETE FROM posts WHERE id = ?", new Object[] {id},
+                () -> a.browser().put("/api/posts/" + id + "/like"));
+
+        assertThat(res.statusCode()).isEqualTo(404);
+        assertThat(res.body()).isEqualTo("{\"message\":\"投稿が見つかりません\",\"errors\":[]}");
+        assertThat(count("SELECT count(*) FROM likes WHERE post_id = ?", id)).isZero();
     }
 
     // ---- 投稿に付く件数 ----

@@ -5,10 +5,11 @@
   <!--
     同時に2回届いても行は1つになるよう、ON CONFLICT DO NOTHINGで重なりを無視する。
     投稿が無いときは外部キー違反で500にならないよう、投稿がある場合だけ挿入する。
+    FOR KEY SHAREで、削除の途中の投稿は確定を待ってから見直す。削除が確定すれば挿入せず、後のstateで404になる。
   -->
   <insert id="insert">
     INSERT INTO likes (post_id, user_id) SELECT #{postId}, #{userId}
-    WHERE EXISTS (SELECT 1 FROM posts WHERE id = #{postId}) ON CONFLICT DO NOTHING
+    WHERE EXISTS (SELECT 1 FROM posts WHERE id = #{postId} FOR KEY SHARE) ON CONFLICT DO NOTHING
   </insert>
 
   <delete id="delete">

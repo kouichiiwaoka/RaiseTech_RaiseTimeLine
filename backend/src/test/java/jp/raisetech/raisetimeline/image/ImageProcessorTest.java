@@ -111,6 +111,39 @@ class ImageProcessorTest {
     }
 
     @Test
+    void 画素データの途中で切れたJPEGは400() {
+        assertInvalid(TestImages.truncatedJpeg(200, 200), "画像を読み込めませんでした");
+    }
+
+    // CMYKのJPEGはImageIOで読めるため受け付け、RGBのJPEGに書き直す
+    @Test
+    void CMYKのJPEGはRGBのJPEGに書き直して受け付ける() throws Exception {
+        ImageProcessor.Processed p = processor.process(TestImages.cmykJpeg(20, 10));
+        assertThat(p.contentType()).isEqualTo(ImageProcessor.JPEG);
+        assertThat(p.width()).isEqualTo(20);
+        assertThat(p.height()).isEqualTo(10);
+        BufferedImage read = ImageIO.read(new ByteArrayInputStream(p.data()));
+        assertThat(read.getRaster().getNumBands()).isEqualTo(3);
+    }
+
+    // 画素データが揃っていて終わりの印（EOI）だけが無いものは、欠けが無いため受け付ける
+    @Test
+    void 終わりの印だけが無いJPEGは受け付ける() {
+        byte[] jpeg = TestImages.jpeg(200, 200);
+        assertThat(processor.process(java.util.Arrays.copyOf(jpeg, jpeg.length - 2)).width()).isEqualTo(200);
+    }
+
+    // 途中切れの扱いで、正常な画像や終わりの後ろに余りがある画像まで断らない
+    @Test
+    void 正常なJPEGと終わりの後ろに余りがあるJPEGは受け付ける() {
+        assertThat(processor.process(TestImages.jpeg(200, 200)).width()).isEqualTo(200);
+        assertThat(processor.process(TestImages.withExif(TestImages.jpeg(200, 100), 1, "x")).width()).isEqualTo(200);
+        byte[] jpeg = TestImages.jpeg(200, 200);
+        byte[] padded = java.util.Arrays.copyOf(jpeg, jpeg.length + 4);
+        assertThat(processor.process(padded).width()).isEqualTo(200);
+    }
+
+    @Test
     void 画素数は展開する前に確かめる() {
         // 展開すれば数十GBになる寸法でも、メモリを使わずに断る
         assertInvalid(TestImages.hugeHeaderPng(100_000, 100_000), "画像は4,000万画素までです");
