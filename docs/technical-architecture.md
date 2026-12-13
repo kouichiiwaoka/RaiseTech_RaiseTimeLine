@@ -1,10 +1,10 @@
 # 技術構成書
 
-使う技術と全体の構造を決める文書です。今はAPIの土台（`backend/`）だけがあり、画面はまだありません。
+使う技術と全体の構造を決める文書です。今はAPIの土台（`backend/`）と、画面（`frontend/`）の土台と登録・ログインの画面があります。
 
 ## 採用する技術
 
-バージョンは2026年12月11日に公開情報で確かめました。APIの側は2026年12月12日に次のパッチ版に固定しました。画面の側は、画面の土台を作るときに固定します。
+バージョンは2026年12月11日に公開情報で確かめました。APIの側と画面の側は、2026年12月12日に次のパッチ版に固定しました。
 
 | 技術 | 固定した版 | 書いてある場所 |
 |---|---|---|
@@ -12,11 +12,17 @@
 | Spring Boot | 4.2.0。ライブラリの版はSpring Bootの管理に従う | `backend/build.gradle` |
 | Gradle | 9.8.2 | `backend/gradle/wrapper/gradle-wrapper.properties` |
 | PostgreSQL | 18.7 | `docker/compose.yaml`、テストの`TestcontainersConfiguration` |
+| React、React DOM | 19.3.1 | `frontend/package.json` |
+| React Router | 8.5.4 | `frontend/package.json` |
+| TypeScript | 7.0.2 | `frontend/package.json` |
+| Vite | 8.4.2（`@vitejs/plugin-react` 6.3.1） | `frontend/package.json` |
+| Vitest | 5.1.2（jsdom 31.2.0、React Testing Library 16.3.3） | `frontend/package.json` |
+| Node.js | 26（手元は26.7.0。版の固定はしていない） | - |
 
 | 場所 | 技術 | 系列 | 根拠 |
 |---|---|---|---|
 | 画面 | React | 19.3 | [React](https://endoflife.date/react)の最新の系列 |
-| 画面 | TypeScript | 7.0 | [npm](https://registry.npmjs.org/typescript/latest)の最新版。周辺の道具が対応しているかは土台を作るときに確かめる |
+| 画面 | TypeScript | 7.0 | [npm](https://registry.npmjs.org/typescript/latest)の最新版。Vite・Vitestで型チェック・ビルド・テストが通ることを土台を作るときに確かめた |
 | 画面 | Vite | 8.4 | [npm](https://registry.npmjs.org/vite/latest)の最新版 |
 | 画面の開発環境 | Node.js | 26 | [最新のLTS](https://endoflife.date/nodejs)。2029年4月30日まで修正が出る |
 | API | Java（Eclipse Temurin） | 25 | [最新のLTS](https://endoflife.date/eclipse-temurin)。2033年9月30日まで修正が出る |

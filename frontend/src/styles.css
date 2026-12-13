@@ -1,0 +1,30 @@
+/* 色と形はmock/styles.cssに合わせる。今は登録・ログインと仮の画面で使う分だけ置く */
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  font-family: system-ui, -apple-system, "Hiragino Sans", "Noto Sans JP", sans-serif;
+  color: #0f1419;
+  background: #f5f7f9;
+  line-height: 1.5;
+}
+
+.page { max-width: 600px; margin: 0 auto; padding: 24px 16px; background: #fff; min-height: 100vh; }
+
+.error { color: #c62828; font-size: 0.9em; margin: 4px 0 0; }
+.error:empty { margin: 0; }
+
+.btn { border: 1px solid #c4ccd3; background: #fff; border-radius: 999px; padding: 4px 14px; cursor: pointer; font: inherit; }
+.btn:disabled { opacity: 0.5; cursor: not-allowed; }
+.btn.primary { background: #1a73c8; border-color: #1a73c8; color: #fff; }
+
+.form { max-width: 400px; margin: 0 auto; }
+.field { margin-bottom: 14px; }
+.field label { display: block; font-weight: 600; }
+.field .hint { font-size: 0.85em; color: #536471; margin: 2px 0 4px; }
+.field input { width: 100%; padding: 8px; border: 1px solid #c4ccd3; border-radius: 6px; font: inherit; }
+.field input[aria-invalid="true"] { border-color: #c62828; }
