@@ -25,4 +25,37 @@
   <select id="existsByHandle" resultType="boolean">
     SELECT EXISTS (SELECT 1 FROM users WHERE handle = #{handle})
   </select>
+
+  <select id="findIdByHandle" resultType="long">
+    SELECT id FROM users WHERE handle = #{handle}
+  </select>
+
+  <!-- 数は列を持たず行を数える（docs/database-design.md「フォローとユーザー検索」）。どれも索引で数えられる -->
+  <select id="findProfile" resultType="jp.raisetech.raisetimeline.user.UserMapper$ProfileRow">
+    SELECT u.id, u.handle, u.display_name, u.bio, u.created_at,
+      (SELECT count(*) FROM posts p WHERE p.user_id = u.id) AS post_count,
+      (SELECT count(*) FROM follows f WHERE f.follower_id = u.id) AS following_count,
+      (SELECT count(*) FROM follows f WHERE f.followee_id = u.id) AS follower_count,
+      EXISTS (SELECT 1 FROM follows f WHERE f.follower_id = #{viewerId} AND f.followee_id = u.id) AS following
+    FROM users u WHERE u.handle = #{handle}
+  </select>
+
+  <update id="updateProfile">
+    UPDATE users SET display_name = #{displayName}, bio = #{bio} WHERE id = #{id}
+  </update>
+
+  <!--
+    handleはCOLLATE "C"のため、先頭一致のLIKEで一意制約の索引を使える。ただしパラメーター渡しのため、
+    PostgreSQLが汎用のプランに切り替えると索引を使わないことがある（ユーザーが増えたときの性能の課題）。
+    patternの記号はJavaで「\」でエスケープ済みで、値はパラメーターで渡す。
+    完全一致の人は、一致する人の中でユーザーIDが最も小さいため、昇順で先頭に出る。
+  -->
+  <select id="search" resultType="jp.raisetech.raisetimeline.user.UserMapper$UserRow">
+    SELECT NULL AS follow_id, u.handle, u.display_name, u.bio,
+      EXISTS (SELECT 1 FROM follows f WHERE f.follower_id = #{viewerId} AND f.followee_id = u.id) AS following
+    FROM users u
+    WHERE u.handle LIKE #{pattern} ESCAPE '\'
+    <if test="after != null">AND u.handle &gt; #{after}</if>
+    ORDER BY u.handle LIMIT #{limit}
+  </select>
 </mapper>

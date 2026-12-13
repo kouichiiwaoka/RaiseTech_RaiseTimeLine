@@ -51,6 +51,16 @@
     ORDER BY p.id DESC
   </select>
 
+  <!-- posts(user_id, id)の索引で取る -->
+  <select id="findByUser" resultType="jp.raisetech.raisetimeline.post.PostRow">
+    <include refid="selectFrom"/>
+      SELECT * FROM posts WHERE user_id = #{userId}
+      <if test="before != null">AND id &lt; #{before}</if>
+      ORDER BY id DESC LIMIT #{limit}
+    <include refid="joinUsers"/>
+    ORDER BY p.id DESC
+  </select>
+
   <!-- 本人の投稿だけを消し、消した件数を返す。確かめてから消す間に隙間を作らないよう、1文で行う -->
   <delete id="deleteOwn">
     DELETE FROM posts WHERE id = #{id} AND user_id = #{userId}

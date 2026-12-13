@@ -147,7 +147,7 @@ flowchart LR
 | `PUT /api/users/me` | 自分の表示名と自己紹介を変える。ユーザーIDは3文字以上のため`me`とは重ならない | 200 | F-14 |
 | `GET /api/users?handlePrefix={文字}&after={handle}` | ユーザーIDの先頭が一致する人を、ユーザーIDの順に20人返す。`after`は省略できる | 200 | F-17 |
 | `PUT /api/users/{handle}/follow` | フォローし、今の状態と相手のフォロワーの数を返す。自分が相手なら400を返す | 200 | F-15 |
-| `DELETE /api/users/{handle}/follow` | フォローを解除し、今の状態と相手のフォロワーの数を返す | 200 | F-15 |
+| `DELETE /api/users/{handle}/follow` | フォローを解除し、今の状態と相手のフォロワーの数を返す。自分が相手なら400を返す | 200 | F-15 |
 | `GET /api/users/{handle}/following?before={id}` | フォロー中の人を、フォローした日時の新しい順に20人返す。`before`は省略できる | 200 | F-16 |
 | `GET /api/users/{handle}/followers?before={id}` | フォロワーを、フォローされた日時の新しい順に20人返す。`before`は省略できる | 200 | F-16 |
 
@@ -193,7 +193,21 @@ flowchart LR
 
 本文は、改行をLFにそろえ、前後の空白と改行を取り除いてから数えます。文字のNUL（U+0000）はDBに保存できないため400にします。投稿の削除は本人の投稿だけを1文で消し、消せなければ、投稿があれば403、無ければ404を返します。
 
-プロフィールには投稿・フォロー中・フォロワーの数と、自分がフォローしているかを含めます。検索とフォローの一覧のユーザーには、表示名、ユーザーID、自己紹介、自分がフォローしているかを含めます。フォローの一覧では、続きを取る基準になる`follows`の`id`も返します。
+### ユーザーのAPI
+
+| API | リクエストの項目 | 応答の項目 |
+|---|---|---|
+| `GET /api/users/{handle}`、`PUT /api/users/me` | `PUT`はJSONの`displayName`、`bio`（省略すると空） | プロフィール |
+| `GET /api/users/{handle}/posts` | `before`（投稿のid） | `items`（投稿の配列）、`hasMore` |
+| `GET /api/users` | `handlePrefix`、`after`（ユーザーID） | `items`（`handle`、`displayName`、`bio`、`following`）、`hasMore` |
+| `PUT`・`DELETE /api/users/{handle}/follow` | - | `following`、`followerCount`（相手のフォロワーの数） |
+| `GET /api/users/{handle}/following`・`followers` | `before`（`followId`） | `items`（`followId`、`handle`、`displayName`、`bio`、`following`）、`hasMore` |
+
+プロフィールの項目は`handle`、`displayName`、`bio`、`createdAt`（登録日時）、`postCount`、`followingCount`、`followerCount`、`following`です。`following`は見る人がその人をフォローしているかで、自分自身はいつも`false`です。どの応答にもメールアドレスと内部の`id`を含めません。フォローの一覧の`followId`は`follows`の`id`で、続きを取るときの`before`に渡します。
+
+表示名と自己紹介は、前後の空白と改行を取り除いてから確かめます。NUL（U+0000）は400です。ユーザー検索の`handlePrefix`は、前後の空白と先頭の`@`を1つ取り除き、英大文字を小文字に直した後で、半角の英数字と`_`の1〜15文字でなければ400です（省略も400）。`after`もユーザーIDの形でなければ400です。完全一致の人は、先頭が一致する人の中でユーザーIDが最も小さいため、ユーザーIDの順で先頭に出ます。該当する人がいなければ空の一覧を返します。
+
+フォローは、フォロー中の相手へのフォローも、フォローしていない相手の解除も200で今の状態を返します。自分が相手なら、フォローも解除も400です。相手がいなければ404です。存在しないユーザーのプロフィール・投稿・フォローの一覧も404です。
 
 ### エラーの応答
 

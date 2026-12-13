@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="jp.raisetech.raisetimeline.user.FollowMapper">
+
+  <!-- 同時に2回届いても行は1つになるよう、一意制約の重なりを無視する -->
+  <insert id="insert">
+    INSERT INTO follows (follower_id, followee_id) VALUES (#{followerId}, #{followeeId}) ON CONFLICT DO NOTHING
+  </insert>
+
+  <delete id="delete">
+    DELETE FROM follows WHERE follower_id = #{followerId} AND followee_id = #{followeeId}
+  </delete>
+
+  <select id="state" resultType="jp.raisetech.raisetimeline.user.FollowMapper$FollowState">
+    SELECT EXISTS (SELECT 1 FROM follows WHERE follower_id = #{followerId} AND followee_id = #{followeeId}) AS following,
+      (SELECT count(*) FROM follows WHERE followee_id = #{followeeId}) AS follower_count
+  </select>
+
+  <!-- 一覧の人ごとに、見る人（viewerId）がその人をフォローしているかを付ける -->
+  <sql id="followingOfViewer">
+    EXISTS (SELECT 1 FROM follows v WHERE v.follower_id = #{viewerId} AND v.followee_id = u.id) AS following
+  </sql>
+
+  <select id="findFollowing" resultType="jp.raisetech.raisetimeline.user.UserMapper$UserRow">
+    SELECT f.id AS follow_id, u.handle, u.display_name, u.bio, <include refid="followingOfViewer"/>
+    FROM follows f JOIN users u ON u.id = f.followee_id
+    WHERE f.follower_id = #{userId}
+    <if test="before != null">AND f.id &lt; #{before}</if>
+    ORDER BY f.id DESC LIMIT #{limit}
+  </select>
+
+  <select id="findFollowers" resultType="jp.raisetech.raisetimeline.user.UserMapper$UserRow">
+    SELECT f.id AS follow_id, u.handle, u.display_name, u.bio, <include refid="followingOfViewer"/>
+    FROM follows f JOIN users u ON u.id = f.follower_id
+    WHERE f.followee_id = #{userId}
+    <if test="before != null">AND f.id &lt; #{before}</if>
+    ORDER BY f.id DESC LIMIT #{limit}
+  </select>
+</mapper>

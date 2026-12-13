@@ -25,6 +25,10 @@ public interface PostMapper {
     /** 自分と、自分がフォロー中の人の投稿。 */
     List<PostRow> findFollowing(@Param("viewerId") long viewerId, @Param("before") Long before, @Param("limit") int limit);
 
+    /** userIdの人の投稿（プロフィール）。 */
+    List<PostRow> findByUser(@Param("viewerId") long viewerId, @Param("userId") long userId,
+            @Param("before") Long before, @Param("limit") int limit);
+
     /** 本人の投稿だけを消し、消した件数を返す。 */
     int deleteOwn(@Param("id") long id, @Param("userId") long userId);
 
