@@ -23,6 +23,9 @@ app:
     refresh-token-ttl: 7d
     # ローカルはHTTPのため付けない。本番の設定を作るときにtrueにする
     cookie-secure: false
+  images:
+    # ローカルで画像を保存するディレクトリ（backendから見た場所）。Gitの対象外
+    local-dir: data/images
 
 mybatis:
   configuration:

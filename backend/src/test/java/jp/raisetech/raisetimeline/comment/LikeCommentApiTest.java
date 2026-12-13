@@ -300,9 +300,11 @@ class LikeCommentApiTest {
             comment(b, id, "多いコメント" + i);
         }
 
-        assertThat(sqlFor(b, "/api/posts")).containsExactly("PostMapper.findAll");
-        assertThat(sqlFor(b, "/api/posts?scope=following")).containsExactly("PostMapper.findFollowing");
-        assertThat(sqlFor(b, "/api/posts/" + id)).containsExactly("PostMapper.findById");
+        // 画像は表示する投稿の分を1回で取る（#11）
+        assertThat(sqlFor(b, "/api/posts")).containsExactly("PostMapper.findAll", "ImageMapper.findByPostIds");
+        assertThat(sqlFor(b, "/api/posts?scope=following"))
+                .containsExactly("PostMapper.findFollowing", "ImageMapper.findByPostIds");
+        assertThat(sqlFor(b, "/api/posts/" + id)).containsExactly("PostMapper.findById", "ImageMapper.findByPostIds");
         assertThat(sqlFor(b, "/api/posts/" + id + "/comments")).containsExactly("PostMapper.exists", "CommentMapper.findByPost");
 
         sql.reset();
@@ -319,7 +321,7 @@ class LikeCommentApiTest {
 
     /** 投稿・いいね・コメントのMapperのSQLだけを、クラス名.メソッド名で返す（認証のSQLは除く）。 */
     List<String> names() {
-        return sql.executedIn("post", "like", "comment").stream()
+        return sql.executedIn("post", "like", "comment", "image").stream()
                 .map(id -> id.substring(id.lastIndexOf('.', id.lastIndexOf('.') - 1) + 1))
                 .toList();
     }

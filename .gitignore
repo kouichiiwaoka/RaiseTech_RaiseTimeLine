@@ -39,3 +39,6 @@ __pycache__/
 node_modules/
 dist/
 build/
+
+# ローカルに保存した投稿の画像
+backend/data/

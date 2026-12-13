@@ -37,6 +37,7 @@
 | ログインと権限 | Spring Security | パスワードのハッシュ化、JWTの検証、セキュリティヘッダーがそろっている |
 | アクセストークン | Spring SecurityのOAuth2 Resource Server（Nimbus JOSE + JWT） | JWT（HS256）の作成と検証を、Spring Securityの認証の流れのまま扱える |
 | DBの操作 | MyBatis（MyBatis Spring Boot Starter 4.1.0。Spring Bootの管理外のため版を`backend/build.gradle`で固定） | SQLをそのまま書けるため、一覧の続きの取得や件数の集計を、DB設計書の索引に合わせて書きやすい。SQLはMapperのXMLに書く。XMLは`src/main/resources/`の、インターフェースと同じパッケージの階層に同じ名前（例：`jp/raisetech/raisetimeline/post/PostMapper.xml`）で置き、`namespace`をインターフェースの完全修飾名にする。MyBatisがインターフェースと一緒に読むため、`mybatis.mapper-locations`は設定しない |
+| 写真の向きの読み取り | metadata-extractor 2.22.0（Spring Bootの管理外のため版を`backend/build.gradle`で固定） | JPEGのExifから向きを読める。画像の展開と書き直しはJava標準のImageIOで行う |
 | 表の作成と変更 | Flyway | 表の変更をSQLファイルで順番に管理できる |
 | APIのビルド | Gradle | 付属のWrapperでバージョンをそろえられる |
 | APIのテスト | JUnit、Testcontainers | 本番と同じ種類のDBで制約まで確かめられる |
@@ -116,7 +117,8 @@ flowchart LR
 - 保存と取得の処理をインターフェースに分け、ローカルではディレクトリに保存する。ディレクトリはGitの対象外にする。
 - 本番ではAmazon S3に保存する。インターフェースは変えず、実装だけを差し替える。
 - 画像は`/api/images/{id}`から返し、ログインしているかを毎回確かめる。保存先のURLは画面に渡さない。
-- 受け取った画像は、先に寸法だけを読んで画素数を確かめてから展開し、向きを直して保存し直す。これで付加情報が消える。メモリの使い過ぎを防ぐため、1枚ずつ処理する。
+- 受け取った画像は、先に寸法だけを読んで画素数を確かめてから展開し、向きを直して保存し直す。これで付加情報が消える（色の情報のICCプロファイルも消える）。JPEGは品質0.9で保存する。メモリの使い過ぎを防ぐため、展開から保存し直すまではアプリ全体で同時に1枚だけにする。
+- 保存先のファイル名はUUIDで作り、利用者のファイル名は使わない。ローカルの保存先は`app.images.local-dir`（既定は`backend/data/images`）。
 - 返すときは`Content-Type`をDBの値にし、`X-Content-Type-Options: nosniff`を付ける。
 
 ## APIの一覧
@@ -166,11 +168,14 @@ flowchart LR
 
 | API | リクエストの項目 | 応答の項目 |
 |---|---|---|
-| `POST /api/posts` | `multipart/form-data`の部品`body`（本文）。画像の部品は画像のAPIを作るときに受け付ける。それまではほかの部品が付くと400 | 投稿 |
+| `POST /api/posts` | `multipart/form-data`の部品`body`（本文）と、ファイルの部品`images`（画像、送った順に並べる）。ほかの部品と、ファイルでない`images`は400。ファイルを選ばなかったときにブラウザが送る、ファイル名が空で中身の無い`images`は無視する | 投稿 |
+| `GET /api/images/{id}` | - | 画像の本体 |
 | `GET /api/posts/{id}` | - | 投稿 |
 | `GET /api/posts` | `scope`（省略か`following`。それ以外は400）、`before`（投稿のid） | `items`（投稿の配列）、`hasMore`（続きがあるか） |
 
-投稿の項目は、今は`id`、`body`、`createdAt`（UTCのISO-8601）、`author`（`handle`、`displayName`）、`likeCount`、`liked`（自分がいいねしたか）、`commentCount`です。画像は画像のAPIを作るときに足します。項目を足すだけなので、今の項目を読む画面はそのまま動きます。
+投稿の項目は、`id`、`body`、`createdAt`（UTCのISO-8601）、`author`（`handle`、`displayName`）、`likeCount`、`liked`（自分がいいねしたか）、`commentCount`、`images`です。`images`は画像の`id`・`width`・`height`（向きを直した後の寸法）の配列で、並び順に並び、画像が無ければ空です。画像の本体は`/api/images/{id}`で取ります。一覧では、表示する投稿の画像を1回の問い合わせでまとめて取ります。
+
+画像は1枚ずつ、種類を中身の先頭のバイトで決め（JPEG・PNG以外は400）、寸法だけを読んで4,000万画素を超えれば展開せずに400、読めなければ400にします。1枚でも誤りがあれば投稿全体を保存しません。本文の誤りは画像を読む前に400にします。保存したファイルは、DBへの書き込みに失敗したら消します。DBに情報があるのにファイルが無い画像は404です。
 
 ### いいね・コメントのAPI
 
@@ -221,4 +226,3 @@ RaiseTechの前の課題のアプリ（5173・8080・5432と、5174・8081・330
 | 本番のサーバーをAWS（ALB・EC2・RDS）に置くか、費用、独自ドメインとHTTPSの証明書、本番の起動の手順 | アプリがローカルで動いた後 |
 | 画面のデータ取得とフォームのライブラリ、CSSの書き方、静的解析の道具 | アプリの土台を作るとき |
 | 画面の技術とライブラリのパッチ版 | 画面の土台を作るとき |
-| 写真の向きを読み取るライブラリ | 画像の添付を作るとき |

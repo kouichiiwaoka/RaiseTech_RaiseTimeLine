@@ -29,7 +29,8 @@ import org.springframework.jdbc.core.JdbcTemplate;
 class PostApiTest {
 
     static final AtomicInteger SEQ = new AtomicInteger();
-    static final Pattern ID = Pattern.compile("\"id\":(\\d+)");
+    /** 投稿のid。画像の"id"を拾わないよう、本文の前のものだけを取る。 */
+    static final Pattern ID = Pattern.compile("\"id\":(\\d+),\"body\"");
     static final String ISO_UTC = "\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d+)?Z";
 
     @LocalServerPort
@@ -117,7 +118,7 @@ class PostApiTest {
         long id = firstId(res.body());
         assertThat(res.body()).matches("\\{\"id\":" + id + ",\"body\":\"こんにちは\\\\n世界\",\"createdAt\":\"" + ISO_UTC
                 + "\",\"author\":\\{\"handle\":\"" + a.handle() + "\",\"displayName\":\"表示" + a.handle() + "\"},"
-                + "\"likeCount\":0,\"liked\":false,\"commentCount\":0}");
+                + "\"likeCount\":0,\"liked\":false,\"commentCount\":0,\"images\":\\[]}");
         assertThat(res.body()).doesNotContain("email").doesNotContain("@example.com");
         assertThat(jdbc.queryForObject("SELECT body FROM posts WHERE id = ?", String.class, id)).isEqualTo("こんにちは\n世界");
         assertThat(jdbc.queryForObject("SELECT user_id FROM posts WHERE id = ?", Long.class, id)).isEqualTo(a.id());
@@ -169,10 +170,15 @@ class PostApiTest {
         Account a = signedUp();
         List<Long> before = counts();
 
+        // 画像の部品はファイルで送る。ファイルでない画像の部品や、知らない部品は400
         HttpResponse<String> image = a.browser().postMultipart("/api/posts", List.of(Part.text("body", "本文"),
-                new Part("images", "a.png", "image/png", new byte[] {1, 2, 3})));
+                Part.text("images", "文字")));
         assertThat(image.statusCode()).isEqualTo(400);
-        assertThat(image.body()).contains("{\"field\":\"images\",\"message\":\"本文のほかは送れません\"}");
+        assertThat(image.body()).contains("{\"field\":\"images\",\"message\":\"画像はファイルで送ってください\"}");
+        HttpResponse<String> other = a.browser().postMultipart("/api/posts", List.of(Part.text("body", "本文"),
+                new Part("photo", "a.png", "image/png", new byte[] {1, 2, 3})));
+        assertThat(other.statusCode()).isEqualTo(400);
+        assertThat(other.body()).contains("{\"field\":\"photo\",\"message\":\"本文と画像のほかは送れません\"}");
 
         HttpResponse<String> two = a.browser().postMultipart("/api/posts", List.of(Part.text("body", "1"), Part.text("body", "2")));
         assertThat(two.statusCode()).isEqualTo(400);
