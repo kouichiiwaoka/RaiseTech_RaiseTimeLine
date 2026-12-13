@@ -28,7 +28,7 @@ export function ProfileRoute() {
 
 /**
  * SCR-05 プロフィール（docs/screen-design.md、F-13・F-14・F-15）。プロフィールと最初の20件をそろえて読み、
- * 続きはタイムラインと同じく一覧の下の目印が見えたら読む。フォロー中・フォロワーの数のリンクはSCR-08を作るときに足す。
+ * 続きはタイムラインと同じく一覧の下の目印が見えたら読む。フォロー中・フォロワーの数はSCR-08へのリンクにする。
  */
 function ProfilePage({ handle }: { handle: string }) {
   const { user, authedRequest, updateUser } = useAuth();
@@ -229,8 +229,8 @@ function ProfilePage({ handle }: { handle: string }) {
                 <span>投稿 {profile.postCount}</span>
               </p>
               <p className="profile-meta">
-                <span>フォロー中 {profile.followingCount}</span>
-                <span>フォロワー {profile.followerCount}</span>
+                <Link to={`/users/${encodeURIComponent(profile.handle)}/following`}>{`フォロー中 ${profile.followingCount}`}</Link>
+                <Link to={`/users/${encodeURIComponent(profile.handle)}/followers`}>{`フォロワー ${profile.followerCount}`}</Link>
               </p>
             </section>
             {items.length === 0 && !hasMore && <p className="section center muted">まだ投稿がありません</p>}

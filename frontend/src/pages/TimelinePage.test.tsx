@@ -149,8 +149,10 @@ describe('SCR-03 一覧', () => {
     const user = userEvent.setup();
     renderAt('/');
     expect(await screen.findByText('まだ投稿がありません。最初の投稿をしてみましょう')).toBeInTheDocument();
+    expect(within(screen.getByRole('main')).queryByRole('link', { name: 'ユーザーを探す' })).not.toBeInTheDocument();
     await user.click(screen.getByRole('tab', { name: 'フォロー中' }));
     expect(await screen.findByText('フォロー中の人の投稿がここに出ます')).toBeInTheDocument();
+    expect(within(screen.getByRole('main')).getByRole('link', { name: 'ユーザーを探す' })).toHaveAttribute('href', '/search');
   });
 
   it('T-4 タブでURLとscopeが変わる。?tab=followingで開くとフォロー中、全員に戻すとtabが消え、不正な値は全員', async () => {
@@ -369,8 +371,12 @@ describe('SCR-03 更新と新着', () => {
     renderAt('/?tab=following');
     await screen.findByText('フォロー中の人の投稿がここに出ます');
     expect(screen.getByRole('banner')).toHaveTextContent('山田花子 @hanako');
+    // フォロー中が空のときだけ、本文に検索へのリンクを出す（ヘッダーの虫眼鏡とは別）
+    expect(within(screen.getByRole('main')).getByRole('link', { name: 'ユーザーを探す' })).toHaveAttribute('href', '/search');
+    expect(within(screen.getByRole('banner')).getByRole('link', { name: 'ユーザーを探す' })).toHaveAttribute('href', '/search');
     await user.click(screen.getByRole('link', { name: 'RaiseTimeLine' }));
     await waitFor(() => expect(cardTexts()).toEqual(['投稿5']));
+    expect(within(screen.getByRole('main')).queryByRole('link', { name: 'ユーザーを探す' })).not.toBeInTheDocument();
     await user.click(screen.getByRole('link', { name: 'RaiseTimeLine' }));
     await waitFor(() => expect(cardTexts()).toEqual(['投稿6', '投稿5']));
     expect(keys(calls)).toEqual(['GET /api/posts?scope=following', 'GET /api/posts', 'GET /api/posts']);

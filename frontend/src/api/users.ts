@@ -37,6 +37,34 @@ export function updateMe(send: Send, body: ProfileInput): Promise<Profile> {
   return send<Profile>('/api/users/me', { method: 'PUT', body });
 }
 
+/** 検索の結果とフォローの一覧の1人。followIdはフォローの一覧だけにあり、続きを取るときのbeforeに渡す。 */
+export interface UserSummary {
+  handle: string;
+  displayName: string;
+  bio: string;
+  following: boolean;
+  followId?: number;
+}
+
+export interface UserPage {
+  items: UserSummary[];
+  hasMore: boolean;
+}
+
+export type FollowTab = 'following' | 'followers';
+
+/** ユーザーIDの先頭で探す。afterには前の結果の最後のユーザーIDを渡す。 */
+export function searchUsers(send: Send, handlePrefix: string, after?: string): Promise<UserPage> {
+  const params = new URLSearchParams({ handlePrefix });
+  if (after !== undefined) params.set('after', after);
+  return send<UserPage>(`/api/users?${params}`, { method: 'GET' });
+}
+
+export function listFollows(send: Send, handle: string, tab: FollowTab, before?: number): Promise<UserPage> {
+  const query = before === undefined ? '' : `?before=${before}`;
+  return send<UserPage>(`${path(handle)}/${tab}${query}`, { method: 'GET' });
+}
+
 /** followingがtrueならフォローし、falseなら解除する。どちらも今の状態と相手のフォロワーの数が返る。 */
 export function setFollow(send: Send, handle: string, following: boolean): Promise<FollowState> {
   return send<FollowState>(`${path(handle)}/follow`, { method: following ? 'PUT' : 'DELETE' });

@@ -139,8 +139,8 @@ describe('SCR-05 表示', () => {
     expect(screen.getByText(/Javaを勉強中です。/).textContent).toBe('Javaを勉強中です。\n2行目');
     expect(screen.getByText('2026年12月に登録')).toBeInTheDocument();
     expect(screen.getByText('投稿 24')).toBeInTheDocument();
-    expect(screen.getByText('フォロー中 8')).toBeInTheDocument();
-    expect(screen.getByText('フォロワー 12')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'フォロー中 8' })).toHaveAttribute('href', '/users/taro/following');
+    expect(screen.getByRole('link', { name: 'フォロワー 12' })).toHaveAttribute('href', '/users/taro/followers');
     expect(followButton()).toHaveTextContent('フォローする');
     expect(screen.queryByRole('button', { name: '編集' })).not.toBeInTheDocument();
     expect(screen.getByText('まだ投稿がありません')).toBeInTheDocument();
