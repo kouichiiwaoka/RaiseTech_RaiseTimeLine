@@ -4,7 +4,7 @@ import { fullTime, relativeTime } from '../lib/time';
 
 /**
  * 投稿カード（docs/screen-design.md「投稿カード」）。linkedなら本文とコメントの数を詳細（SCR-04）へのリンクにする。
- * 画像と表示名のリンク（SCR-05）は、それぞれの画面を作るときに足す。
+ * 表示名とユーザーIDはプロフィール（SCR-05）へのリンクにする。画像は画像の表示を作るときに足す。
  */
 export function PostCard({
   post,
@@ -31,9 +31,9 @@ export function PostCard({
   return (
     <article className="card">
       <div className="card-head">
-        <span className="who">
+        <Link className="who" to={`/users/${post.author.handle}`}>
           <span className="name">{post.author.displayName}</span> <span className="muted">@{post.author.handle}</span>
-        </span>
+        </Link>
         <time className="time" dateTime={post.createdAt} title={fullTime(post.createdAt)}>
           {relativeTime(post.createdAt)}
         </time>

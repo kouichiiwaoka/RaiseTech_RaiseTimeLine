@@ -57,6 +57,23 @@ button, input, textarea { font: inherit; }
 .card-head { display: flex; align-items: center; gap: 6px; min-width: 0; }
 .card-head .who { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .card-head .name { font-weight: 700; }
+a.who { color: inherit; text-decoration: none; }
+a.who:hover .name { text-decoration: underline; }
+.header .me a { color: inherit; text-decoration: none; }
+.header .me a:hover { text-decoration: underline; }
+.profile-head { display: flex; align-items: flex-start; gap: 8px; }
+.profile-name { flex: 1; min-width: 0; margin: 0; font-size: 1.3em; overflow-wrap: anywhere; }
+.profile-handle { margin: 2px 0 6px; overflow-wrap: anywhere; }
+.profile-meta { display: flex; flex-wrap: wrap; gap: 16px; margin: 4px 0; }
+.page-title { font-size: 1.1em; margin: 0 0 8px; }
+.btn.follow { flex-shrink: 0; }
+.btn.follow.following { background: #fff; border-color: #1a73c8; color: #1a73c8; font-weight: 700; }
+.btn.follow[aria-disabled="true"] { cursor: wait; opacity: 0.6; }
+.modal-title { font-size: 1.1em; margin: 0 0 12px; }
+.modal textarea { width: 100%; padding: 8px; border: 1px solid #c4ccd3; border-radius: 6px; resize: vertical; }
+.modal textarea[aria-invalid="true"] { border-color: #c62828; }
+.modal .count { text-align: right; color: #536471; margin: 2px 0 0; font-size: 0.85em; }
+.modal .count.over { color: #c62828; font-weight: 700; }
 .card-head .time { color: #536471; flex-shrink: 0; }
 .card-head .del { margin-left: auto; flex-shrink: 0; }
 .body { white-space: pre-wrap; overflow-wrap: anywhere; margin: 4px 0; }

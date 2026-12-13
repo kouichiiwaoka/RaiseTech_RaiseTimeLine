@@ -122,7 +122,8 @@ describe('SCR-04 表示', () => {
     await open({}, post({ commentCount: 2 }), cpage(items));
     await waitFor(() => expect(commentTexts()).toEqual(['コメント1', '<b>太字</b>\n2行目']));
     expect(within(postCard()).getByText('コメント').parentElement).toHaveTextContent('2');
-    expect(within(postCard()).queryByRole('link')).not.toBeInTheDocument();
+    // 詳細では本文とコメントの数はリンクにせず、リンクは表示名からプロフィールへの1つだけ
+    expect(within(postCard()).getAllByRole('link').map((a) => a.getAttribute('href'))).toEqual(['/users/taro']);
     expect(likeButton()).toHaveTextContent('2');
   });
 
