@@ -7,14 +7,15 @@ import { Field } from '../components/Field';
 import { SEND_FAILED } from './SignupPage';
 
 const WRONG = 'メールアドレスかパスワードが違います';
+const EXPIRED = 'もう一度ログインしてください';
 
 /** SCR-02 ログイン（docs/screen-design.md）。失敗したらメールアドレスを残し、パスワードを空にする。 */
 export function LoginPage() {
-  const { signIn } = useAuth();
+  const { signIn, expired } = useAuth();
   const navigate = useNavigate();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
-  const [formError, setFormError] = useState('');
+  const [formError, setFormError] = useState(expired ? EXPIRED : '');
   const [sending, setSending] = useState(false);
   const passwordRef = useRef<HTMLInputElement>(null);
 

@@ -1,0 +1,282 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { useLocation, useSearchParams } from 'react-router';
+import { ApiError } from '../api/client';
+import { deletePost, listPosts, type Post, type Scope } from '../api/posts';
+import { useAuth } from '../auth/AuthContext';
+import { ConfirmDialog } from '../components/ConfirmDialog';
+import { Header } from '../components/Header';
+import { PostCard } from '../components/PostCard';
+import { Composer } from './Composer';
+
+export const CHECK_INTERVAL_MS = 60_000;
+const TOAST_MS = 5_000;
+const ACTION_FAILED = '操作できませんでした。もう一度お試しください';
+const DELETE_MESSAGE = 'この投稿を削除しますか？画像・いいね・コメントも削除され、元に戻せません';
+
+/** 同じidを2回出さないよう、足す側から既にあるidを除く。 */
+function merge(base: Post[], extra: Post[]): Post[] {
+  const seen = new Set(base.map((p) => p.id));
+  return [...base, ...extra.filter((p) => !seen.has(p.id))];
+}
+
+const maxId = (posts: Post[]) => posts.reduce((m, p) => Math.max(m, p.id), 0);
+
+/**
+ * SCR-03 タイムライン（docs/screen-design.md、F-04・F-05・F-07）。
+ * 一覧の取得には世代番号を付け、タブの切り替え・更新の後に遅れて届いた古い応答は捨てる。
+ */
+export function TimelinePage() {
+  const { user, authedRequest } = useAuth();
+  const me = user?.handle;
+  const location = useLocation();
+  const [params, setParams] = useSearchParams();
+  const scope: Scope = params.get('tab') === 'following' ? 'following' : 'all';
+
+  const [items, setItems] = useState<Post[]>([]);
+  const [hasMore, setHasMore] = useState(false);
+  const [status, setStatus] = useState<'loading' | 'ready' | 'failed'>('loading');
+  const [reloading, setReloading] = useState(false);
+  const [reloadFailed, setReloadFailed] = useState(false);
+  const [more, setMore] = useState<'idle' | 'loading' | 'failed'>('idle');
+  const [hasNew, setHasNew] = useState(false);
+  const [toast, setToast] = useState('');
+  const [deleting, setDeleting] = useState<{ post: Post; opener: HTMLButtonElement } | null>(null);
+  const [deleteBusy, setDeleteBusy] = useState(false);
+
+  const gen = useRef(0);
+  // 新着の基準。これまでに見た最大のid。削除しても下げない
+  const newestSeen = useRef(0);
+  const itemsRef = useRef(items);
+  itemsRef.current = items;
+  const scopeRef = useRef(scope);
+  scopeRef.current = scope;
+  const hasNewRef = useRef(hasNew);
+  hasNewRef.current = hasNew;
+  // この画面で投稿した投稿。読み込みの途中で投稿した分を、届いた一覧に残すために使う
+  const posted = useRef<Post[]>([]);
+  const heading = useRef<HTMLHeadingElement>(null);
+
+  /** 最新の20件を読む。clearならタブを開き直す扱いで一覧を空にしてから読む。 */
+  const load = useCallback(
+    async (clear: boolean) => {
+      const g = ++gen.current;
+      const target = scopeRef.current;
+      const postedBefore = posted.current.length;
+      const hadNew = hasNewRef.current;
+      setHasNew(false);
+      setMore('idle');
+      setReloadFailed(false);
+      if (clear) {
+        setItems([]);
+        setHasMore(false);
+        setStatus('loading');
+        newestSeen.current = 0;
+      } else {
+        setReloading(true);
+      }
+      try {
+        const page = await listPosts(authedRequest, target);
+        if (g !== gen.current) return;
+        // 読み込みの途中で投稿した分は、届いた一覧に無くても消さない（新しい順で先頭に置く）
+        const during = posted.current.slice(postedBefore).reverse();
+        const next = merge(during, page.items);
+        setItems(next);
+        setHasMore(page.hasMore);
+        setStatus('ready');
+        newestSeen.current = Math.max(clear ? 0 : newestSeen.current, maxId(next));
+      } catch {
+        if (g !== gen.current) return;
+        // 読み直しの失敗では、表示中の一覧と新着の案内を残す
+        if (clear) setStatus('failed');
+        else {
+          setReloadFailed(true);
+          setHasNew(hadNew);
+        }
+      } finally {
+        if (g === gen.current) setReloading(false);
+      }
+    },
+    [authedRequest],
+  );
+
+  // タブの切り替えとアプリ名の選択は、URLの移動（location.key）として届く
+  useEffect(() => {
+    load(true);
+  }, [location.key, load]);
+
+  useEffect(
+    () => () => {
+      gen.current++;
+    },
+    [],
+  );
+
+  const loadMore = useCallback(async () => {
+    const last = itemsRef.current[itemsRef.current.length - 1];
+    if (!last) return;
+    const g = gen.current;
+    setMore('loading');
+    try {
+      const page = await listPosts(authedRequest, scopeRef.current, last.id);
+      if (g !== gen.current) return;
+      const known = new Set(itemsRef.current.map((p) => p.id));
+      const added = page.items.some((p) => !known.has(p.id));
+      setItems((prev) => merge(prev, page.items));
+      // 新しい投稿が1件も無い応答で同じbeforeを読み続けないよう、続きは無いものとする
+      setHasMore(page.hasMore && added);
+      setMore('idle');
+    } catch {
+      if (g !== gen.current) return;
+      // 失敗の後は、目印が見えていても自動では取り直さない
+      setMore('failed');
+    }
+  }, [authedRequest]);
+
+  // 一覧の下の目印が見えたら続きを読む。読み終えても見えていれば、付け直した監視がまた知らせる
+  const sentinel = useRef<HTMLDivElement>(null);
+  const canLoadMore = status === 'ready' && hasMore && more === 'idle' && !reloading;
+  useEffect(() => {
+    const el = sentinel.current;
+    if (!canLoadMore || !el) return;
+    const observer = new IntersectionObserver((entries) => {
+      if (entries.some((e) => e.isIntersecting)) {
+        observer.disconnect();
+        loadMore();
+      }
+    });
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [canLoadMore, items, loadMore]);
+
+  // 60秒ごとに新しい投稿があるかを確かめる。画面が裏の間と、確かめの途中は送らない
+  const checking = useRef(false);
+  useEffect(() => {
+    const timer = setInterval(async () => {
+      if (document.visibilityState === 'hidden' || checking.current || status !== 'ready') return;
+      const g = gen.current;
+      checking.current = true;
+      try {
+        const page = await listPosts(authedRequest, scopeRef.current);
+        if (g !== gen.current) return;
+        if (page.items.some((p) => p.id > newestSeen.current && p.author.handle !== me)) setHasNew(true);
+      } catch {
+        // 失敗しても何も出さず、次の60秒後に確かめる
+      } finally {
+        checking.current = false;
+      }
+    }, CHECK_INTERVAL_MS);
+    return () => clearInterval(timer);
+  }, [authedRequest, status, me]);
+
+  useEffect(() => {
+    if (!toast) return;
+    const timer = setTimeout(() => setToast(''), TOAST_MS);
+    return () => clearTimeout(timer);
+  }, [toast]);
+
+  const onPosted = (post: Post) => {
+    posted.current.push(post);
+    setItems((prev) => merge([post], prev));
+    newestSeen.current = Math.max(newestSeen.current, post.id);
+  };
+
+  const closeDialog = () => {
+    const opener = deleting?.opener;
+    setDeleting(null);
+    // 削除して元のボタンが一覧から消えたときは、画面の見出しへ移す
+    requestAnimationFrame(() => {
+      if (opener?.isConnected) opener.focus();
+      else heading.current?.focus();
+    });
+  };
+
+  const onConfirmDelete = async () => {
+    if (!deleting || deleteBusy) return;
+    const { post } = deleting;
+    setDeleteBusy(true);
+    setToast('');
+    try {
+      await deletePost(authedRequest, post.id);
+      setItems((prev) => prev.filter((p) => p.id !== post.id));
+    } catch (err) {
+      // 404はもう消えているため、一覧からも消す
+      if (err instanceof ApiError && err.status === 404) setItems((prev) => prev.filter((p) => p.id !== post.id));
+      else setToast(ACTION_FAILED);
+    } finally {
+      setDeleteBusy(false);
+      closeDialog();
+    }
+  };
+
+  const selectTab = (next: Scope) => {
+    if (next === scope) return;
+    setParams(next === 'following' ? { tab: 'following' } : {});
+  };
+
+  return (
+    <>
+      <Header />
+      <main className="main">
+        <h1 ref={heading} className="visually-hidden" tabIndex={-1}>タイムライン</h1>
+        <Composer onPosted={onPosted} />
+        <div className="section tabs">
+          <div role="tablist" aria-label="表示する投稿">
+            <button className="tab" type="button" role="tab" aria-selected={scope === 'all'} onClick={() => selectTab('all')}>
+              全員
+            </button>
+            <button className="tab" type="button" role="tab" aria-selected={scope === 'following'} onClick={() => selectTab('following')}>
+              フォロー中
+            </button>
+          </div>
+          <span className="spacer" />
+          <button className="btn" type="button" onClick={() => load(false)} disabled={reloading || status !== 'ready'}>
+            更新
+          </button>
+        </div>
+        <div aria-live="polite">
+          {hasNew && (
+            <div className="section center">
+              <button className="btn primary" type="button" onClick={() => load(false)}>
+                新しい投稿があります
+              </button>
+            </div>
+          )}
+        </div>
+        {reloadFailed && <LoadFailed onRetry={() => load(false)} />}
+        {status === 'loading' && <p className="section center muted">読み込み中です</p>}
+        {status === 'failed' && <LoadFailed onRetry={() => load(true)} />}
+        {status === 'ready' && items.length === 0 && (
+          <p className="section center muted">
+            {scope === 'following' ? 'フォロー中の人の投稿がここに出ます' : 'まだ投稿がありません。最初の投稿をしてみましょう'}
+          </p>
+        )}
+        {items.map((post) => (
+          <PostCard key={post.id} post={post} mine={post.author.handle === me} onDelete={(opener) => setDeleting({ post, opener })} />
+        ))}
+        <div aria-live="polite">
+          {status === 'ready' && hasMore && more !== 'failed' && (
+            <div ref={sentinel} className="section center muted">
+              {more === 'loading' ? '読み込み中…' : ''}
+            </div>
+          )}
+          {more === 'failed' && <LoadFailed onRetry={loadMore} />}
+        </div>
+      </main>
+      {deleting && <ConfirmDialog message={DELETE_MESSAGE} busy={deleteBusy} onConfirm={onConfirmDelete} onCancel={closeDialog} />}
+      <div className="toast" role="status">
+        {toast}
+      </div>
+    </>
+  );
+}
+
+function LoadFailed({ onRetry }: { onRetry: () => void }) {
+  return (
+    <div className="section center">
+      <p role="alert">読み込めませんでした</p>
+      <button className="btn" type="button" onClick={onRetry}>
+        もう一度読み込む
+      </button>
+    </div>
+  );
+}

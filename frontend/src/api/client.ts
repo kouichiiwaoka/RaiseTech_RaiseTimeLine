@@ -15,10 +15,20 @@ export class ApiError extends Error {
   }
 }
 
-/** JSONを送り、2xxなら本文（204ならundefined）を返す。それ以外はApiErrorを投げる。 */
-export async function request<T>(path: string, init: { method: string; body?: unknown; token?: string | null }): Promise<T> {
+export interface RequestOptions {
+  method: string;
+  body?: unknown;
+  token?: string | null;
+}
+
+/**
+ * JSONを送り、2xxなら本文（204ならundefined）を返す。それ以外はApiErrorを投げる。
+ * bodyがFormDataならmultipart/form-dataで送る（境界はブラウザが付けるため、Content-Typeは付けない）。
+ */
+export async function request<T>(path: string, init: RequestOptions): Promise<T> {
   const headers: Record<string, string> = {};
-  if (init.body !== undefined) headers['Content-Type'] = 'application/json';
+  const isForm = init.body instanceof FormData;
+  if (init.body !== undefined && !isForm) headers['Content-Type'] = 'application/json';
   if (init.token) headers.Authorization = `Bearer ${init.token}`;
 
   let res: Response;
@@ -26,7 +36,7 @@ export async function request<T>(path: string, init: { method: string; body?: un
     res = await fetch(path, {
       method: init.method,
       headers,
-      body: init.body === undefined ? undefined : JSON.stringify(init.body),
+      body: init.body === undefined ? undefined : isForm ? (init.body as FormData) : JSON.stringify(init.body),
       credentials: 'same-origin',
     });
   } catch {

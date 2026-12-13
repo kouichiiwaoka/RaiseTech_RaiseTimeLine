@@ -1,4 +1,4 @@
-/* 色と形はmock/styles.cssに合わせる。今は登録・ログインと仮の画面で使う分だけ置く */
+/* 色と形はmock/styles.cssに合わせる。今は登録・ログインとタイムラインで使う分だけ置く */
 *,
 *::before,
 *::after {
@@ -28,3 +28,43 @@ body {
 .field .hint { font-size: 0.85em; color: #536471; margin: 2px 0 4px; }
 .field input { width: 100%; padding: 8px; border: 1px solid #c4ccd3; border-radius: 6px; font: inherit; }
 .field input[aria-invalid="true"] { border-color: #c62828; }
+
+/* タイムライン（SCR-03）。mock/styles.cssの同じ名前の部品に合わせる */
+button, input, textarea { font: inherit; }
+:focus-visible { outline: 3px solid #f0a500; outline-offset: 2px; }
+.visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.muted { color: #536471; }
+.center { text-align: center; }
+.section { padding: 12px; border-bottom: 1px solid #dde3e8; }
+
+.header { position: sticky; top: 0; z-index: 10; display: flex; align-items: center; gap: 8px; padding: 8px 12px; background: #fff; border-bottom: 1px solid #dde3e8; }
+.header .app-name { font-weight: 700; color: #0f1419; text-decoration: none; flex-shrink: 0; }
+.header .me { flex: 1; min-width: 0; text-align: right; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.main { max-width: 600px; margin: 0 auto; background: #fff; min-height: calc(100vh - 50px); border-left: 1px solid #dde3e8; border-right: 1px solid #dde3e8; }
+
+.composer textarea { width: 100%; border: none; resize: none; font-size: 1.1em; min-height: 60px; overflow: hidden; }
+.composer textarea[aria-invalid="true"] { outline: 1px solid #c62828; }
+.composer-bar { display: flex; align-items: center; gap: 8px; }
+.composer-bar .count { margin-left: auto; color: #536471; }
+.composer-bar .count.over { color: #c62828; font-weight: 700; }
+
+.tabs { display: flex; align-items: center; gap: 4px; }
+.tab { border: none; background: none; padding: 6px 12px; border-bottom: 3px solid transparent; cursor: pointer; }
+.tab[aria-selected="true"] { border-bottom-color: #1a73c8; font-weight: 700; }
+.tabs .spacer { flex: 1; }
+
+.card { padding: 12px; border-bottom: 1px solid #dde3e8; }
+.card-head { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.card-head .who { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.card-head .name { font-weight: 700; }
+.card-head .time { color: #536471; flex-shrink: 0; }
+.card-head .del { margin-left: auto; flex-shrink: 0; }
+.body { white-space: pre-wrap; overflow-wrap: anywhere; margin: 4px 0; }
+
+.btn.danger { background: #c62828; border-color: #c62828; color: #fff; }
+.modal-backdrop { position: fixed; inset: 0; background: rgba(0,0,0,0.5); display: flex; align-items: center; justify-content: center; z-index: 50; padding: 16px; }
+.modal { background: #fff; border-radius: 12px; padding: 20px; max-width: 440px; width: 100%; }
+.modal .buttons { display: flex; gap: 8px; justify-content: flex-end; margin-top: 16px; }
+
+.toast { position: fixed; left: 50%; bottom: 16px; transform: translateX(-50%); background: #0f1419; color: #fff; padding: 8px 16px; border-radius: 8px; z-index: 60; max-width: calc(100% - 32px); }
+.toast:empty { display: none; }
