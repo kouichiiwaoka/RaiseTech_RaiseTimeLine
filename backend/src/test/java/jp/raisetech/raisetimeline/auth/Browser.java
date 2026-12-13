@@ -1,5 +1,6 @@
 package jp.raisetech.raisetimeline.auth;
 
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.net.URI;
 import java.net.http.HttpClient;
@@ -14,7 +15,7 @@ import java.util.regex.Pattern;
  * テスト用の1台のブラウザ（画面）。画面と同じく、アクセストークンをメモリに持ってAuthorizationヘッダーで送り、
  * リフレッシュトークンのCookieはPathのとおり/api/auth/refreshにだけ送る。
  */
-class Browser {
+public class Browser {
 
     private static final Pattern ACCESS_TOKEN = Pattern.compile("\"accessToken\":\"([^\"]+)\"");
 
@@ -26,8 +27,49 @@ class Browser {
     private final HttpClient client = HttpClient.newHttpClient();
     private final int port;
 
-    Browser(int port) {
+    public Browser(int port) {
         this.port = port;
+    }
+
+    /** multipart/form-dataの1つの部品。filenameがnullなら文字の項目。 */
+    public record Part(String name, String filename, String contentType, byte[] content) {
+
+        public static Part text(String name, String value) {
+            return new Part(name, null, null, value.getBytes(StandardCharsets.UTF_8));
+        }
+    }
+
+    /** multipart/form-dataで送る（投稿の作成）。 */
+    public HttpResponse<String> postMultipart(String path, List<Part> parts) throws IOException, InterruptedException {
+        String boundary = "testboundary" + System.nanoTime();
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        for (Part p : parts) {
+            StringBuilder head = new StringBuilder("--").append(boundary)
+                    .append("\r\nContent-Disposition: form-data; name=\"").append(p.name()).append('"');
+            if (p.filename() != null) {
+                head.append("; filename=\"").append(p.filename()).append('"');
+            }
+            if (p.contentType() != null) {
+                head.append("\r\nContent-Type: ").append(p.contentType());
+            }
+            head.append("\r\n\r\n");
+            out.write(head.toString().getBytes(StandardCharsets.UTF_8));
+            out.write(p.content());
+            out.write("\r\n".getBytes(StandardCharsets.UTF_8));
+        }
+        out.write(("--" + boundary + "--\r\n").getBytes(StandardCharsets.UTF_8));
+        return send(request(path).header("Content-Type", "multipart/form-data; boundary=" + boundary)
+                .POST(HttpRequest.BodyPublishers.ofByteArray(out.toByteArray())));
+    }
+
+    /** Content-Typeと本文をそのまま送る（壊れたリクエストを確かめる場合）。 */
+    public HttpResponse<String> postRaw(String path, String contentType, String body) throws IOException, InterruptedException {
+        return send(request(path).header("Content-Type", contentType)
+                .POST(HttpRequest.BodyPublishers.ofString(body, StandardCharsets.UTF_8)));
+    }
+
+    public HttpResponse<String> delete(String path) throws IOException, InterruptedException {
+        return send(request(path).DELETE());
     }
 
     /** 同じトークンを持つ別のブラウザ（ログアウト前のトークンを取っておく場合など）。 */
@@ -38,11 +80,11 @@ class Browser {
         return b;
     }
 
-    HttpResponse<String> get(String path) throws IOException, InterruptedException {
+    public HttpResponse<String> get(String path) throws IOException, InterruptedException {
         return send(request(path).GET());
     }
 
-    HttpResponse<String> post(String path, String json) throws IOException, InterruptedException {
+    public HttpResponse<String> post(String path, String json) throws IOException, InterruptedException {
         return send(request(path).header("Content-Type", "application/json")
                 .POST(HttpRequest.BodyPublishers.ofString(json, StandardCharsets.UTF_8)));
     }
