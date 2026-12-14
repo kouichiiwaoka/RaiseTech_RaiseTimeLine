@@ -2,7 +2,7 @@ import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Post } from '../api/posts';
-import { deferred, FAIL, ME, mockFetch, renderAt, SIGNED_IN, useFakeObserver, type Reply } from '../test/harness';
+import { deferred, FAIL, FakeObserver, keys, ME, mockFetch, renderAt, SIGNED_IN, useFakeObserver, type Reply } from '../test/harness';
 
 /** F-06（画像の添付）、投稿カードの画像、F-12・MDL-03（画像の拡大）の画面のテスト。 */
 
@@ -162,7 +162,9 @@ describe('投稿カードの画像とMDL-03', () => {
   async function openWith(ids: number[], replies?: Record<string, Reply[]>) {
     const routes: Record<string, Reply[]> = {};
     for (const id of ids) routes[`GET /api/images/${id}`] = [IMAGE];
-    return openTimeline({ ...routes, ...replies }, [post(5, ids)]);
+    const opened = await openTimeline({ ...routes, ...replies }, [post(5, ids)]);
+    FakeObserver.revealImages();
+    return opened;
   }
   const thumbs = () => screen.getAllByRole('button', { name: /佐藤太郎さんの投稿の画像/ });
 
@@ -229,6 +231,7 @@ describe('投稿カードの画像とMDL-03', () => {
 
   it('T-13 画像を取れなければ枠に文言を出し、拡大でも同じ文言を出す', async () => {
     const { user } = await openTimeline({ 'GET /api/images/11': [FAIL] }, [post(5, [11])]);
+    FakeObserver.revealImages();
     await waitFor(() => expect(thumbs()[0]).toHaveTextContent('画像を読み込めませんでした'));
     await user.click(thumbs()[0]);
     expect(within(screen.getByRole('dialog')).getByText('画像を読み込めませんでした')).toBeInTheDocument();
@@ -241,6 +244,7 @@ describe('投稿カードの画像とMDL-03', () => {
       { 'GET /api/images/11': [IMAGE], 'GET /api/images/12': [{ ...IMAGE, wait: wait.wait } as Reply] },
       [post(5, [11, 12])],
     );
+    FakeObserver.revealImages();
     await waitFor(() => expect(created).toEqual(['blob:1']));
     await user.click(screen.getByRole('link', { name: /佐藤太郎/ }));
     await waitFor(() => expect(revoked).toEqual(['blob:1']));
@@ -252,5 +256,58 @@ describe('投稿カードの画像とMDL-03', () => {
     });
     expect(created).toEqual(['blob:1']);
     expect(revoked).toEqual(['blob:1']);
+  });
+});
+
+describe('一覧の画像を画面に入るまで取らない（#48）', () => {
+  const imageCalls = (calls: { key: string }[]) => keys(calls).filter((k) => k.startsWith('GET /api/images/'));
+  // mockFetchが応答を取り出して減らすため、テストごとに作る
+  let routes: Record<string, Reply[]>;
+  beforeEach(() => {
+    routes = { 'GET /api/images/11': [IMAGE], 'GET /api/images/12': [IMAGE], 'GET /api/images/21': [IMAGE] };
+  });
+
+  it('T-15 枠が見える前と、見えていない通知では取らず、投稿ごとに1つ監視する', async () => {
+    const { calls } = await openTimeline(routes, [post(5, [11, 12]), post(6, [21]), post(7)]);
+    expect(FakeObserver.watchedImages()).toHaveLength(2);
+    expect(FakeObserver.watchedImages().map((o) => o.options?.rootMargin)).toEqual(['200px', '200px']);
+    FakeObserver.watchedImages()[0].notify(false);
+    await act(async () => {});
+    expect(imageCalls(calls)).toEqual([]);
+    expect(created).toEqual([]);
+  });
+
+  it('T-16 見えた投稿の画像だけを全部取り、見えていない投稿の画像は取らない', async () => {
+    const { calls } = await openTimeline(routes, [post(5, [11, 12]), post(6, [21])]);
+    const card = screen.getByText('投稿5', { exact: true }).closest('article');
+    const first = FakeObserver.watchedImages().find((o) => card?.contains(o.target))!;
+    first.notify();
+    await waitFor(() => expect(screen.getAllByRole('img', { name: /佐藤太郎さんの投稿の画像/ })).toHaveLength(2));
+    expect(imageCalls(calls).sort()).toEqual(['GET /api/images/11', 'GET /api/images/12']);
+  });
+
+  it('T-17 見えた後は監視をやめ、もう一度見えても取り直さない', async () => {
+    const { calls } = await openTimeline(routes, [post(5, [11])]);
+    const [o] = FakeObserver.watchedImages();
+    o.notify();
+    await waitFor(() => expect(created).toEqual(['blob:1']));
+    expect(o.active).toBe(false);
+    o.notify();
+    await act(async () => {});
+    expect(imageCalls(calls)).toEqual(['GET /api/images/11']);
+  });
+
+  it('T-18 見える前に外れたら監視をやめ、取らない', async () => {
+    const { calls, user } = await openTimeline(routes, [post(5, [11])]);
+    const [o] = FakeObserver.watchedImages();
+    await user.click(screen.getByRole('link', { name: /佐藤太郎/ }));
+    await waitFor(() => expect(o.active).toBe(false));
+    expect(imageCalls(calls)).toEqual([]);
+  });
+
+  it('T-19 IntersectionObserverが無ければすぐ取る', async () => {
+    vi.stubGlobal('IntersectionObserver', undefined);
+    await openTimeline(routes, [post(5, [11])]);
+    await waitFor(() => expect(screen.getByRole('img', { name: '佐藤太郎さんの投稿の画像1' })).toHaveAttribute('src', 'blob:1'));
   });
 });

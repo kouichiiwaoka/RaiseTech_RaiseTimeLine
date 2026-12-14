@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { type RefObject, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router';
 import type { Post } from '../api/posts';
 import { fullTime, relativeTime } from '../lib/time';
@@ -6,11 +6,40 @@ import { useImageUrls } from '../lib/useImageUrl';
 import { IMAGE_FAILED, ImageViewer } from './ImageViewer';
 
 /**
+ * 要素が画面に入った（手前200pxまで近づいた）らtrueにし、以後は監視をやめてtrueのままにする。
+ * スクロールで空の枠を見せないよう少し手前から取る。IntersectionObserverが無ければすぐtrueにする。
+ */
+function useShown(ref: RefObject<HTMLElement | null>) {
+  const [shown, setShown] = useState(() => typeof IntersectionObserver === 'undefined');
+  useEffect(() => {
+    const el = ref.current;
+    if (shown || !el) return;
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((e) => e.isIntersecting)) {
+          observer.disconnect();
+          setShown(true);
+        }
+      },
+      { rootMargin: '200px' },
+    );
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [ref, shown]);
+  return shown;
+}
+
+/**
  * 投稿の画像。1枚は幅いっぱい、2枚以上は2列に、切り抜いて大きさをそろえて並べる。
  * 選ぶとMDL-03を開き、閉じたら選んだ画像のボタンへフォーカスを戻す。
  */
 function PostImages({ post }: { post: Post }) {
-  const states = useImageUrls(post.images.map((i) => i.id));
+  const frame = useRef<HTMLDivElement>(null);
+  const shown = useShown(frame);
+  const states = useImageUrls(
+    post.images.map((i) => i.id),
+    shown,
+  );
   const [open, setOpen] = useState<number | null>(null);
   const buttons = useRef<(HTMLButtonElement | null)[]>([]);
   const alts = post.images.map((_, i) => `${post.author.displayName}さんの投稿の画像${i + 1}`);
@@ -23,7 +52,7 @@ function PostImages({ post }: { post: Post }) {
 
   return (
     <>
-      <div className={post.images.length === 1 ? 'post-images single' : 'post-images'}>
+      <div ref={frame} data-lazy-images="" className={post.images.length === 1 ? 'post-images single' : 'post-images'}>
         {post.images.map((image, i) => {
           const state = states[i] ?? { status: 'loading' };
           return (
