@@ -27,6 +27,8 @@ dependencies {
     implementation 'org.mybatis.spring.boot:mybatis-spring-boot-starter:4.1.0'
     // 写真の向き（Exif）を読む（docs/technical-architecture.md「画像の保存」）
     implementation 'com.drewnoakes:metadata-extractor:2.22.0'
+    // API仕様書（OpenAPI）とSwagger UIをコントローラーから自動で作る（docs/technical-architecture.md「API仕様書」）
+    implementation 'org.springdoc:springdoc-openapi-starter-webmvc-ui:3.3.0'
     runtimeOnly 'org.flywaydb:flyway-database-postgresql'
     runtimeOnly 'org.postgresql:postgresql'
 
