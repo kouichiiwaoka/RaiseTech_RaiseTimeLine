@@ -40,31 +40,53 @@ export function deferred() {
   return { wait, release };
 }
 
-/** jsdomに無いIntersectionObserverの代わり。reveal()で最後に監視を始めた目印が見えたことにする。 */
+/**
+ * jsdomに無いIntersectionObserverの代わり。reveal()で最後に監視を始めた一覧の目印が見えたことにする。
+ * 投稿カードの画像の枠（data-lazy-images）の監視は目印と分けて持ち、revealImages()で見えたことにする。
+ */
 export class FakeObserver {
   static last: FakeObserver | null = null;
+  static images: FakeObserver[] = [];
   active = false;
-  constructor(readonly callback: IntersectionObserverCallback) {}
-  observe() {
+  target: Element | null = null;
+  constructor(
+    readonly callback: IntersectionObserverCallback,
+    readonly options?: IntersectionObserverInit,
+  ) {}
+  observe(el: Element) {
     this.active = true;
-    FakeObserver.last = this;
+    this.target = el;
+    if (el.hasAttribute('data-lazy-images')) FakeObserver.images.push(this);
+    else FakeObserver.last = this;
   }
   disconnect() {
     this.active = false;
   }
+  notify(isIntersecting = true) {
+    act(() => this.callback([{ isIntersecting } as IntersectionObserverEntry], this as unknown as IntersectionObserver));
+  }
   static reveal() {
     const o = FakeObserver.last;
     if (!o?.active) throw new Error('目印を監視していません');
-    act(() => o.callback([{ isIntersecting: true } as IntersectionObserverEntry], o as unknown as IntersectionObserver));
+    o.notify();
   }
   static watching() {
     return FakeObserver.last?.active ?? false;
+  }
+  /** 監視中の画像の枠。 */
+  static watchedImages() {
+    return FakeObserver.images.filter((o) => o.active);
+  }
+  /** 監視中の画像の枠をすべて見えたことにする。 */
+  static revealImages() {
+    for (const o of FakeObserver.watchedImages()) o.notify();
   }
 }
 
 export function useFakeObserver() {
   beforeEach(() => {
     FakeObserver.last = null;
+    FakeObserver.images = [];
     vi.stubGlobal('IntersectionObserver', FakeObserver);
   });
   afterEach(() => vi.unstubAllGlobals());

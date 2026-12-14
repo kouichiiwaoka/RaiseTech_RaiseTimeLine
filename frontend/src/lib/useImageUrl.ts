@@ -8,13 +8,15 @@ export type ImageState = { status: 'loading' } | { status: 'ready'; url: string 
  * 投稿の画像を/api/images/{id}からアクセストークンを付けて取り、表示用のURLにする
  * （docs/technical-architecture.md「ログインの方式」の<img>の扱い）。投稿カードと拡大表示で同じURLを使い、
  * 二重に取らない。外れたら、または画像が変わったらURLを解放する。外れた後に届いた画像はURLにしない。
+ * enabledがfalseの間は取らない（一覧で画面に入るまで遅らせるため）。
  */
-export function useImageUrls(ids: number[]): ImageState[] {
+export function useImageUrls(ids: number[], enabled = true): ImageState[] {
   const { authedRequest } = useAuth();
   const key = ids.join(',');
   const [states, setStates] = useState<ImageState[]>(() => ids.map(() => ({ status: 'loading' })));
 
   useEffect(() => {
+    if (!enabled) return;
     let active = true;
     const urls: string[] = [];
     const list = key ? key.split(',').map(Number) : [];
@@ -35,7 +37,7 @@ export function useImageUrls(ids: number[]): ImageState[] {
       active = false;
       urls.forEach((url) => URL.revokeObjectURL(url));
     };
-  }, [authedRequest, key]);
+  }, [authedRequest, key, enabled]);
 
   return states;
 }
