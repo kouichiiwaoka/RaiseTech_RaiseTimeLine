@@ -86,7 +86,7 @@ describe('SCR-08 フォローの一覧', () => {
     });
     await screen.findByText('名前u0');
     await waitFor(() => expect(FakeObserver.watching()).toBe(true));
-    FakeObserver.reveal();
+    await FakeObserver.reveal();
     await userEvent.click(await screen.findByRole('button', { name: 'もう一度読み込む' }));
     expect(await screen.findByText('名前last')).toBeInTheDocument();
     expect(rows()).toHaveLength(21);

@@ -30,6 +30,8 @@ interface AuthValue {
   token: string | null;
   /** 期限切れでログイン画面へ移ったか。ログイン画面で「もう一度ログインしてください」を出す */
   expired: boolean;
+  /** 自分でログアウトしたか。ログイン画面へ移るときに、戻る先（?next=）を付けない */
+  signedOutByUser: boolean;
   signIn: (res: api.AuthResponse) => void;
   signOut: () => Promise<void>;
   /** プロフィールの編集の後に、ヘッダーに出す自分の表示名を変える */
@@ -45,6 +47,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [status, setStatus] = useState<Status>('checking');
   const [session, setSession] = useState<api.AuthResponse | null>(null);
   const [expired, setExpired] = useState(false);
+  const [signedOutByUser, setSignedOutByUser] = useState(false);
   // 送り直しでは、stateの反映を待たずに新しいトークンを使うため、refにも持つ
   const tokenRef = useRef<string | null>(null);
   // 自分でログアウトした後に届いた401では、refreshも期限切れの表示もしない
@@ -55,6 +58,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     tokenRef.current = res.accessToken;
     setSession(res);
     setExpired(false);
+    setSignedOutByUser(false);
     setStatus('signedIn');
   }, []);
 
@@ -103,6 +107,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     tokenRef.current = null;
     setSession(null);
     setExpired(false);
+    setSignedOutByUser(true);
     setStatus('signedOut');
   }, []);
 
@@ -134,8 +139,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   );
 
   const value = useMemo(
-    () => ({ status, user: session?.user ?? null, token, expired, signIn, signOut, updateUser, retry, authedRequest }),
-    [status, session, token, expired, signIn, signOut, updateUser, retry, authedRequest],
+    () => ({ status, user: session?.user ?? null, token, expired, signedOutByUser, signIn, signOut, updateUser, retry, authedRequest }),
+    [status, session, token, expired, signedOutByUser, signIn, signOut, updateUser, retry, authedRequest],
   );
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }

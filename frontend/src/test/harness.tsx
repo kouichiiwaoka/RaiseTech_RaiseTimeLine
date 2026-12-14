@@ -1,4 +1,4 @@
-import { act, render } from '@testing-library/react';
+import { act, render, waitFor } from '@testing-library/react';
 import { createMemoryRouter, RouterProvider } from 'react-router';
 import { afterEach, beforeEach, vi } from 'vitest';
 import { App } from '../App';
@@ -65,10 +65,12 @@ export class FakeObserver {
   notify(isIntersecting = true) {
     act(() => this.callback([{ isIntersecting } as IntersectionObserverEntry], this as unknown as IntersectionObserver));
   }
-  static reveal() {
-    const o = FakeObserver.last;
-    if (!o?.active) throw new Error('目印を監視していません');
-    o.notify();
+  /** 一覧が出ても、読み込み中の印が消えて監視が付くのは次の描画のため、監視が付くまで待つ。 */
+  static async reveal() {
+    await waitFor(() => {
+      if (!FakeObserver.last?.active) throw new Error('目印を監視していません');
+    });
+    FakeObserver.last!.notify();
   }
   static watching() {
     return FakeObserver.last?.active ?? false;

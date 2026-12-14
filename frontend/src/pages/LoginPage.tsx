@@ -1,5 +1,5 @@
 import { useRef, useState, type FormEvent } from 'react';
-import { Link, useNavigate } from 'react-router';
+import { Link } from 'react-router';
 import { login } from '../api/auth';
 import { ApiError } from '../api/client';
 import { useAuth } from '../auth/AuthContext';
@@ -12,7 +12,6 @@ const EXPIRED = 'もう一度ログインしてください';
 /** SCR-02 ログイン（docs/screen-design.md）。失敗したらメールアドレスを残し、パスワードを空にする。 */
 export function LoginPage() {
   const { signIn, expired } = useAuth();
-  const navigate = useNavigate();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [formError, setFormError] = useState(expired ? EXPIRED : '');
@@ -25,8 +24,8 @@ export function LoginPage() {
     setFormError('');
     setSending(true);
     try {
+      // 移る先（?next=）はログイン済みになったときにGate（App.tsx）が決める
       signIn(await login({ email: email.trim().toLowerCase(), password }));
-      navigate('/', { replace: true });
     } catch (err) {
       setSending(false);
       // 空の項目の400も、どちらが違うかを明かさない401と同じ文言にする

@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
-import { Navigate, Route, Routes } from 'react-router';
+import { Navigate, Route, Routes, useLocation } from 'react-router';
 import { useAuth } from './auth/AuthContext';
+import { loginPath, safeNext } from './auth/next';
 import { FollowListRoute } from './pages/FollowListPage';
 import { LoginPage } from './pages/LoginPage';
 import { SearchRoute } from './pages/SearchPage';
@@ -11,7 +12,8 @@ import { TimelinePage } from './pages/TimelinePage';
 
 /** ログインが要る画面は未ログインならログインへ、登録・ログインはログイン済みなら/へ移す。 */
 function Gate({ need, children }: { need: 'signedIn' | 'signedOut'; children: ReactNode }) {
-  const { status, retry } = useAuth();
+  const { status, retry, signedOutByUser } = useAuth();
+  const location = useLocation();
   if (status === 'checking') return <p className="page">読み込み中です</p>;
   if (status === 'failed') {
     return (
@@ -23,7 +25,11 @@ function Gate({ need, children }: { need: 'signedIn' | 'signedOut'; children: Re
       </div>
     );
   }
-  if (status !== need) return <Navigate to={need === 'signedIn' ? '/login' : '/'} replace />;
+  if (status !== need) {
+    // 自分でログアウトしたときは戻る先を付けない。ログインしたら?next=の画面へ進む
+    const to = need === 'signedIn' ? (signedOutByUser ? '/login' : loginPath(location.pathname, location.search)) : safeNext(location.search);
+    return <Navigate to={to} replace />;
+  }
   return children;
 }
 

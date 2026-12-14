@@ -75,9 +75,12 @@ class FakeObserver {
   disconnect() {
     this.active = false;
   }
-  static reveal() {
-    const o = FakeObserver.last;
-    if (!o?.active) throw new Error('目印を監視していません');
+  /** 一覧が出ても、読み込み中の印が消えて監視が付くのは次の描画のため、監視が付くまで待つ。 */
+  static async reveal() {
+    await waitFor(() => {
+      if (!FakeObserver.last?.active) throw new Error('目印を監視していません');
+    });
+    const o = FakeObserver.last!;
     act(() => o.callback([{ isIntersecting: true } as IntersectionObserverEntry], o as unknown as IntersectionObserver));
   }
 }
@@ -183,7 +186,7 @@ describe('SCR-04 コメントの続き', () => {
     const user = userEvent.setup();
     const { calls } = await open({ 'GET /api/posts/5/comments?after=20': [FAIL, cpage(comments(21, 3))] }, post(), cpage(comments(1, 20), true));
     await waitFor(() => expect(commentTexts()).toHaveLength(20));
-    FakeObserver.reveal();
+    await FakeObserver.reveal();
     await screen.findByText('読み込めませんでした');
     await user.click(screen.getByRole('button', { name: 'もう一度読み込む' }));
     await waitFor(() => expect(commentTexts()).toHaveLength(23));
@@ -352,7 +355,7 @@ describe('SCR-04 コメントの削除と続きの競合', () => {
       cpage([...comments(1, 19), comment(20, ME)], true),
     );
     await waitFor(() => expect(commentTexts()).toHaveLength(20));
-    FakeObserver.reveal();
+    await FakeObserver.reveal();
     await user.click(commentList().getByRole('button', { name: '削除' }));
     await user.click(screen.getByRole('button', { name: '削除する' }));
     await waitFor(() => expect(commentTexts()).toHaveLength(19));

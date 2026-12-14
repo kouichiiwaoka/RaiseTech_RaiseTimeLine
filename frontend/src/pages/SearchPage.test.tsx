@@ -132,7 +132,7 @@ describe('SCR-07 結果', () => {
     });
     await screen.findByText('名前h00');
     await waitFor(() => expect(FakeObserver.watching()).toBe(true));
-    FakeObserver.reveal();
+    await FakeObserver.reveal();
     expect(await screen.findByText('読み込めませんでした')).toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: 'もう一度読み込む' }));
     expect(await screen.findByText('名前h20')).toBeInTheDocument();
@@ -148,7 +148,7 @@ describe('SCR-07 結果', () => {
     });
     await screen.findByText('名前hb');
     await waitFor(() => expect(FakeObserver.watching()).toBe(true));
-    FakeObserver.reveal();
+    await FakeObserver.reveal();
     await waitFor(() => expect(keys(calls)).toHaveLength(2));
     // 応答を受けて描画し終えるまで待ってから、目印をもう監視していないことを確かめる
     await act(async () => {});

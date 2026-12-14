@@ -80,9 +80,12 @@ class FakeObserver {
   disconnect() {
     this.active = false;
   }
-  static reveal() {
-    const o = FakeObserver.last;
-    if (!o?.active) throw new Error('目印を監視していません');
+  /** 一覧が出ても、読み込み中の印が消えて監視が付くのは次の描画のため、監視が付くまで待つ。 */
+  static async reveal() {
+    await waitFor(() => {
+      if (!FakeObserver.last?.active) throw new Error('目印を監視していません');
+    });
+    const o = FakeObserver.last!;
     act(() => o.callback([{ isIntersecting: true } as IntersectionObserverEntry], o as unknown as IntersectionObserver));
   }
 }
@@ -185,7 +188,7 @@ describe('SCR-05 表示', () => {
       profile(),
       ppage(posts(100, 20), true),
     );
-    FakeObserver.reveal();
+    await FakeObserver.reveal();
     await userEvent.click(await screen.findByRole('button', { name: 'もう一度読み込む' }));
     await waitFor(() => expect(screen.getAllByRole('article')).toHaveLength(21));
     expect(keys(calls).filter((k) => k.includes('before'))).toHaveLength(2);
@@ -378,7 +381,7 @@ describe('投稿の削除とリンク', () => {
     });
     renderAt('/users/hanako');
     await screen.findByRole('heading', { level: 1, name: ME.displayName });
-    FakeObserver.reveal();
+    await FakeObserver.reveal();
     await userEvent.click(screen.getAllByRole('button', { name: '削除' })[0]);
     await userEvent.click(screen.getByRole('button', { name: '削除する' }));
     await waitFor(() => expect(screen.getByText('投稿 20')).toBeInTheDocument());
