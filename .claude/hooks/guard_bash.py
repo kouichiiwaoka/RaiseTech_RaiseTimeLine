@@ -67,7 +67,11 @@ NO_ARG_SCRIPTS = {"start-backend.sh", "stop-local.sh", "wait-backend.sh"}
 CURL_SAFE_FLAG = re.compile(r"^-[sSfi]+$")
 # クエリ（? と &）は含めない。引用符なしでは zsh がグロブ・別コマンドとして扱い、引用符付きでは allow に一致しないため
 CURL_LOCAL_API = re.compile(r"^http://127\.0\.0\.1:8082/[A-Za-z0-9_/%.:+-]*$")
-GLOB_OR_EXPANSION = re.compile(r"[$*?\[{~\\]")
+# 確認なしで許可する版の一覧の調べ先：Maven Central の maven-metadata.xml と npm の registry。クエリと別の宛先は含めない
+CURL_VERSION_LIST = re.compile(
+    r"^https://(repo1\.maven\.org/maven2/[A-Za-z0-9_./-]+/maven-metadata\.xml|registry\.npmjs\.org/(@[a-z0-9_.-]+/)?[a-z0-9_.-]+(/latest)?)$"
+)
+GLOB_OR_EXPANSION =re.compile(r"[$*?\[{~\\]")
 # リポジトリのルート（.claude/hooks/ の2つ上）。この中のファイルはシェルから書き換えず、Edit・Write で編集する（CLAUDE.md）
 REPO_ROOT = os.path.realpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
 
@@ -452,11 +456,12 @@ class Checker:
 
     def check_curl(self, args, redirects):
         """settings.json の curl の allow は先頭一致のため、後ろに付けた書き込み・ファイル出力・別の宛先を許可リストで止める。
-        -s・-S・-f・-i の組み合わせと 127.0.0.1:8082 の URL 1つだけの形でなければ確認にする。"""
+        -s・-S・-f・-i の組み合わせと、127.0.0.1:8082 か版の一覧（Maven Central・npm）の URL 1つだけの形でなければ確認にする。"""
         urls = [a for a in args if not a.startswith("-")]
         flags = [a for a in args if a.startswith("-")]
-        if redirects or len(urls) != 1 or not CURL_LOCAL_API.match(urls[0]) or not all(CURL_SAFE_FLAG.match(f) for f in flags):
-            self.ask("curl は 127.0.0.1:8082 への読み取り（-s・-S・-f・-i と URL 1つ）以外は確認が必要")
+        allowed = len(urls) == 1 and (CURL_LOCAL_API.match(urls[0]) or CURL_VERSION_LIST.match(urls[0]))
+        if redirects or not allowed or not all(CURL_SAFE_FLAG.match(f) for f in flags):
+            self.ask("curl は 127.0.0.1:8082 か版の一覧（Maven Central・npm）への読み取り（-s・-S・-f・-i と URL 1つ）以外は確認が必要")
 
     def check_container_command(self, args, depth, compose=False):
         i = 0

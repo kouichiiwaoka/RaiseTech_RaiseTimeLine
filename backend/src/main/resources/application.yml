@@ -27,6 +27,9 @@ app:
     # ローカルで画像を保存するディレクトリ（backendから見た場所）。Gitの対象外
     local-dir: data/images
 
+# API仕様書（/v3/api-docs）とSwagger UI（/swagger-ui.html）はspringdocの既定で有効。ローカル用で、
+# 本番の設定を作るときに springdoc.api-docs.enabled と springdoc.swagger-ui.enabled を false にする
+
 mybatis:
   configuration:
     map-underscore-to-camel-case: true

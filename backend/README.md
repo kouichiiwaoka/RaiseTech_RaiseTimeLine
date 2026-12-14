@@ -14,6 +14,7 @@ RaiseTimeLineのAPIです。使う技術と版は[技術構成書](../docs/techn
 - 上のAPIと`/api/health`のほかは、アクセストークンが無いか正しくなければ401を返す
 - 応答にXSS対策のヘッダー（`Content-Security-Policy`など）を付ける
 - エラーを[共通の形](#エラーの応答の形)で返す
+- 起動中は`http://127.0.0.1:8082/swagger-ui.html`でAPI仕様書（Swagger UI）を開ける（[API仕様書](../docs/technical-architecture.md#api仕様書)）。ログインせずに開ける。本番の設定はまだ無く、作るときに無効にする
 
 画像の保存先はローカルのディレクトリだけで、S3にはまだ保存できません。
 
@@ -96,7 +97,7 @@ backend/gradlew -p backend test --rerun
 
 | 場所 | 内容 |
 |---|---|
-| `src/main/java/jp/raisetech/raisetimeline/` | 機能ごとのパッケージ（今は`health`・`error`・`auth`（ログインとSpring Securityの設定）・`user`（usersのMyBatisのMapper）・`validation`） |
+| `src/main/java/jp/raisetech/raisetimeline/` | 機能ごとのパッケージ（今は`health`・`error`・`auth`（ログインとSpring Securityの設定）・`user`（usersのMyBatisのMapper）・`validation`・`openapi`（API仕様書の題名と認証の付け方）） |
 | `src/main/resources/application.yml` | ローカルの待ち受けとDBの接続先、アップロードの上限、トークンの期限と鍵の扱い（`app.jwt`）、MyBatisの設定 |
 | `src/main/resources/db/migration/` | Flywayのマイグレーション |
 | `src/test/java/` | テスト。`TestcontainersConfiguration`がテスト用のDBを用意する |

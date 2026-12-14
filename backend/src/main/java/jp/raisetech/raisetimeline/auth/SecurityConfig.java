@@ -7,6 +7,7 @@ import java.security.SecureRandom;
 import java.time.Clock;
 import java.time.Duration;
 import java.util.Base64;
+import java.util.List;
 import java.util.Set;
 import javax.crypto.SecretKey;
 import javax.crypto.spec.SecretKeySpec;
@@ -18,6 +19,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.core.annotation.Order;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.security.authentication.AuthenticationManager;
@@ -60,10 +62,9 @@ public class SecurityConfig {
     static final String UNAUTHORIZED_MESSAGE = "ログインしてください";
     static final String FORBIDDEN_MESSAGE = "この操作はできません";
 
-    /** ログインしていなくても使えるパス。 */
-    private static final String[] PUBLIC_PATHS = {
-        "/api/auth/signup", "/api/auth/login", "/api/auth/refresh", "/api/auth/logout", "/api/health", "/error"
-    };
+    /** ログインしていなくても使えるパス。API仕様書（OpenApiConfig）でも、これらには鍵を付けない。 */
+    public static final List<String> PUBLIC_PATHS = List.of(
+        "/api/auth/signup", "/api/auth/login", "/api/auth/refresh", "/api/auth/logout", "/api/health", "/error");
 
     /** アクセストークンを読まないパス。期限切れのトークンが付いていても、ログインや作り直し、ログアウトを止めないため。 */
     private static final Set<String> NO_BEARER_PATHS = Set.of(
@@ -72,11 +73,41 @@ public class SecurityConfig {
     /** APIはJSONと画像だけを返すため、画面の部品（スクリプトなど）の読み込みとフレームへの埋め込みをすべて禁じる。 */
     static final String CONTENT_SECURITY_POLICY = "default-src 'none'; frame-ancestors 'none'";
 
+    /** API仕様書とSwagger UIのパス（springdocの既定）。 */
+    static final String[] API_DOCS_PATHS = {"/v3/api-docs", "/v3/api-docs/**", "/v3/api-docs.yaml", "/swagger-ui.html", "/swagger-ui/**"};
+
+    /** Swagger UIは自分のオリジンのスクリプトと、インラインの書式・data:の画像を使うため、APIより緩める。埋め込みは禁じたまま。 */
+    static final String API_DOCS_CONTENT_SECURITY_POLICY =
+            "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'";
+
+    /**
+     * API仕様書とSwagger UI。ログインしていなくても開け、アクセストークンは読まない（不正なトークンが付いていても止めない）。
+     * 下のapiSecurityより先に判定する。
+     */
     @Bean
+    @Order(1)
+    SecurityFilterChain apiDocsSecurity(HttpSecurity http) throws Exception {
+        http
+                .securityMatcher(API_DOCS_PATHS)
+                .authorizeHttpRequests(a -> a.anyRequest().permitAll())
+                .csrf(c -> c.disable())
+                .sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
+                .headers(h -> h
+                        .contentSecurityPolicy(c -> c.policyDirectives(API_DOCS_CONTENT_SECURITY_POLICY))
+                        .referrerPolicy(r -> r.policy(ReferrerPolicyHeaderWriter.ReferrerPolicy.NO_REFERRER)))
+                .logout(l -> l.disable())
+                .formLogin(f -> f.disable())
+                .httpBasic(b -> b.disable())
+                .requestCache(r -> r.disable());
+        return http.build();
+    }
+
+    @Bean
+    @Order(2)
     SecurityFilterChain apiSecurity(HttpSecurity http, JwtDecoder jwtDecoder, JsonMapper json) throws Exception {
         http
                 .authorizeHttpRequests(a -> a
-                        .requestMatchers(PUBLIC_PATHS).permitAll()
+                        .requestMatchers(PUBLIC_PATHS.toArray(String[]::new)).permitAll()
                         .anyRequest().authenticated())
                 .csrf(c -> c.disable())
                 .sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))

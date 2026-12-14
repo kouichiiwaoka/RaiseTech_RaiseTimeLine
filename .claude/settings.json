@@ -76,6 +76,8 @@
       "Bash(scripts/stop-local.sh)",
       "Bash(scripts/wait-backend.sh)",
       "Bash(curl -s http://127.0.0.1:8082/:*)",
+      "Bash(curl -s https://repo1.maven.org/maven2/:*)",
+      "Bash(curl -s https://registry.npmjs.org/:*)",
       "Bash(lsof -nP -iTCP:5433 -sTCP:LISTEN)",
       "Bash(lsof -nP -iTCP:8082 -sTCP:LISTEN)",
       "Bash(lsof -nP -iTCP:5175 -sTCP:LISTEN)",

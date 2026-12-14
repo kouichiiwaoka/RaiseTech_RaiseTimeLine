@@ -37,6 +37,7 @@
 | ログインと権限 | Spring Security | パスワードのハッシュ化、JWTの検証、セキュリティヘッダーがそろっている |
 | アクセストークン | Spring SecurityのOAuth2 Resource Server（Nimbus JOSE + JWT） | JWT（HS256）の作成と検証を、Spring Securityの認証の流れのまま扱える |
 | DBの操作 | MyBatis（MyBatis Spring Boot Starter 4.1.0。Spring Bootの管理外のため版を`backend/build.gradle`で固定） | SQLをそのまま書けるため、一覧の続きの取得や件数の集計を、DB設計書の索引に合わせて書きやすい。SQLはMapperのXMLに書く。XMLは`src/main/resources/`の、インターフェースと同じパッケージの階層に同じ名前（例：`jp/raisetech/raisetimeline/post/PostMapper.xml`）で置き、`namespace`をインターフェースの完全修飾名にする。MyBatisがインターフェースと一緒に読むため、`mybatis.mapper-locations`は設定しない |
+| API仕様書 | springdoc-openapi 3.3.0（`springdoc-openapi-starter-webmvc-ui`。Spring Bootの管理外のため版を`backend/build.gradle`で固定） | コントローラーから仕様書（OpenAPI）とSwagger UIを自動で作れ、コードと仕様書がずれない。使い方は[API仕様書](#api仕様書) |
 | 写真の向きの読み取り | metadata-extractor 2.22.0（Spring Bootの管理外のため版を`backend/build.gradle`で固定） | JPEGのExifから向きを読める。画像の展開と書き直しはJava標準のImageIOで行う |
 | 表の作成と変更 | Flyway | 表の変更をSQLファイルで順番に管理できる |
 | APIのビルド | Gradle | 付属のWrapperでバージョンをそろえられる |
@@ -121,6 +122,16 @@ flowchart LR
 - 受け取った画像は、先に寸法だけを読んで画素数を確かめてから展開し、向きを直して保存し直す。これで付加情報が消える（色の情報のICCプロファイルも消える）。JPEGは品質0.9で保存する。メモリの使い過ぎを防ぐため、展開から保存し直すまではアプリ全体で同時に1枚だけにする。
 - 保存先のファイル名はUUIDで作り、利用者のファイル名は使わない。ローカルの保存先は`app.images.local-dir`（既定は`backend/data/images`）。
 - 返すときは`Content-Type`をDBの値にし、`X-Content-Type-Options: nosniff`を付ける。
+
+## API仕様書
+
+springdocが、起動中のAPIのコントローラーから仕様書を作ります。ローカルでは`http://127.0.0.1:8082/swagger-ui.html`でSwagger UIを、`/v3/api-docs`（JSON）・`/v3/api-docs.yaml`で仕様書を開けます。
+
+- 簡単に保つため、コントローラーやDTOに仕様書のためのアノテーション（`@Operation`・`@Tag`など）を付けません。説明の文は出ず、パス・パラメーター・要求と応答の形だけが出ます。各APIの意味は下の一覧を正本にします。
+- 題名と、アクセストークンの付け方（Bearer）だけを`OpenApiConfig`のBeanで足します。ログインしていなくても使えるパス（`SecurityConfig.PUBLIC_PATHS`）は、同じ一覧を使って仕様書でも鍵を付けません。Swagger UIの「Authorize」にアクセストークンを入れると、「Try it out」で送る要求に付きます。
+- 仕様書とSwagger UIのパスはログインしていなくても開け、アクセストークンを読みません。Swagger UIは自分のオリジンのスクリプトとインラインの書式を使うため、このパスだけCSPを`default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'`に緩めます。APIのCSPは変えません。
+- エラーの共通の形（[エラーの応答](#エラーの応答)）は、仕様書には出ません。
+- ローカル用です。本番の設定を作るときに`springdoc.api-docs.enabled`と`springdoc.swagger-ui.enabled`を`false`にし、外に出しません。
 
 ## APIの一覧
 
