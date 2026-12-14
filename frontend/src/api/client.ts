@@ -19,6 +19,8 @@ export interface RequestOptions {
   method: string;
   body?: unknown;
   token?: string | null;
+  /** 'blob'なら2xxの本文をBlobで返す（画像の取得に使う） */
+  responseType?: 'json' | 'blob';
 }
 
 /**
@@ -44,6 +46,13 @@ export async function request<T>(path: string, init: RequestOptions): Promise<T>
   }
 
   if (res.ok) {
+    if (init.responseType === 'blob') {
+      try {
+        return (await res.blob()) as T;
+      } catch {
+        throw new ApiError(0, '通信できませんでした');
+      }
+    }
     return (res.status === 204 ? undefined : await res.json()) as T;
   }
   let message = '';

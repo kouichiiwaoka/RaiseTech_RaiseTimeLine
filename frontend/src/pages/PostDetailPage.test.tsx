@@ -27,6 +27,7 @@ const post = (over: Partial<Post> = {}): Post => ({
   likeCount: 2,
   liked: false,
   commentCount: 0,
+  images: [],
   ...over,
 });
 const comment = (id: number, author = OTHER, body = `コメント${id}`): Comment => ({

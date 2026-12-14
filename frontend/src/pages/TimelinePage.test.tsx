@@ -29,6 +29,7 @@ const post = (id: number, author = OTHER, body = `投稿${id}`): Post => ({
   likeCount: 0,
   liked: false,
   commentCount: 0,
+  images: [],
 });
 /** idの大きい順にcount件。 */
 const posts = (from: number, count: number, author = OTHER) => Array.from({ length: count }, (_, i) => post(from - i, author));

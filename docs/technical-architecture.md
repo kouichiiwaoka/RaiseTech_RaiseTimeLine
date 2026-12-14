@@ -109,7 +109,7 @@ flowchart LR
 - Cookieで認証しないため、CSRFトークンは使わない。Cookieを使うrefreshは、`SameSite=Strict`で別のサイトからの送信を防ぐ。このため画面とAPIは同じサイトに置く。
 - パスワードはBCryptでハッシュにする。
 - XSS対策として、APIの応答に`Content-Security-Policy: default-src 'none'; frame-ancestors 'none'`と`Referrer-Policy: no-referrer`を付ける。`X-Content-Type-Options: nosniff`・`X-Frame-Options: DENY`・`Cache-Control: no-store`などはSpring Securityの既定で付く。画面（HTML）を返す側のCSPは、画面の配信を作るときに決める。
-- `<img>`はAuthorizationヘッダーを付けられないため、`/api/images/{id}`の画像を画面でどう読むか（JavaScriptで取得して表示するなど）は、画面を作るときに決める。
+- `<img>`はAuthorizationヘッダーを付けられないため、画面は`/api/images/{id}`をJavaScriptでアクセストークンを付けて取り、Blobから作ったURL（`URL.createObjectURL`）を`<img>`に渡す。投稿カードと拡大表示（MDL-03）は同じURLを使い、投稿カードが画面から外れたら解放する。表示する投稿の画像はすぐに取り、画面に入るまで遅らせる仕組みは無い。画面を返す側のCSPを決めるときは、`img-src`に`blob:`を含める。
 - 期限切れ・失効したリフレッシュトークンの行を消す仕組みはまだ無い。
 
 ## 画像の保存
