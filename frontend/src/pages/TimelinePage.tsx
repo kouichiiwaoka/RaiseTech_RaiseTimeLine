@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { useLocation, useSearchParams } from 'react-router';
+import { Link, useLocation, useSearchParams } from 'react-router';
 import { ApiError } from '../api/client';
 import { deletePost, listPosts, type Post, type Scope } from '../api/posts';
 import { useAuth } from '../auth/AuthContext';
@@ -258,7 +258,15 @@ export function TimelinePage() {
         {status === 'failed' && <LoadFailed onRetry={() => load(true)} />}
         {status === 'ready' && items.length === 0 && (
           <p className="section center muted">
-            {scope === 'following' ? 'フォロー中の人の投稿がここに出ます' : 'まだ投稿がありません。最初の投稿をしてみましょう'}
+            {scope === 'following' ? (
+              <>
+                フォロー中の人の投稿がここに出ます
+                <br />
+                <Link to="/search">ユーザーを探す</Link>
+              </>
+            ) : (
+              'まだ投稿がありません。最初の投稿をしてみましょう'
+            )}
           </p>
         )}
         {items.map((post) => (

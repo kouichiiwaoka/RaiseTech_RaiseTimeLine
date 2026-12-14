@@ -52,6 +52,18 @@ button, input, textarea { font: inherit; }
 .tab { border: none; background: none; padding: 6px 12px; border-bottom: 3px solid transparent; cursor: pointer; }
 .tab[aria-selected="true"] { border-bottom-color: #1a73c8; font-weight: 700; }
 .tabs .spacer { flex: 1; }
+a.tab { color: inherit; text-decoration: none; }
+a.tab[aria-current="page"] { border-bottom-color: #1a73c8; font-weight: 700; }
+.header .search-link { display: inline-flex; align-items: center; padding: 10px; color: #0f1419; flex-shrink: 0; }
+.search-bar { display: flex; gap: 8px; }
+.search-bar input { flex: 1; min-width: 0; padding: 8px; border: 1px solid #c4ccd3; border-radius: 6px; }
+.search-bar input[aria-invalid="true"] { border-color: #c62828; }
+.user-row { display: flex; align-items: flex-start; gap: 8px; }
+.user-link { flex: 1; min-width: 0; display: block; }
+.user-line { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.user-bio { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; white-space: pre-wrap; margin-top: 2px; }
+.list-head { display: flex; align-items: center; gap: 8px; min-width: 0; margin-bottom: 8px; }
+.list-owner { flex: 1; min-width: 0; margin: 0; font-size: 1.1em; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 
 .card { padding: 12px; border-bottom: 1px solid #dde3e8; }
 .card-head { display: flex; align-items: center; gap: 6px; min-width: 0; }
