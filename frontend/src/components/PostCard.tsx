@@ -1,10 +1,59 @@
+import { useRef, useState } from 'react';
 import { Link } from 'react-router';
 import type { Post } from '../api/posts';
 import { fullTime, relativeTime } from '../lib/time';
+import { useImageUrls } from '../lib/useImageUrl';
+import { IMAGE_FAILED, ImageViewer } from './ImageViewer';
+
+/**
+ * 投稿の画像。1枚は幅いっぱい、2枚以上は2列に、切り抜いて大きさをそろえて並べる。
+ * 選ぶとMDL-03を開き、閉じたら選んだ画像のボタンへフォーカスを戻す。
+ */
+function PostImages({ post }: { post: Post }) {
+  const states = useImageUrls(post.images.map((i) => i.id));
+  const [open, setOpen] = useState<number | null>(null);
+  const buttons = useRef<(HTMLButtonElement | null)[]>([]);
+  const alts = post.images.map((_, i) => `${post.author.displayName}さんの投稿の画像${i + 1}`);
+
+  const close = () => {
+    const opener = open;
+    setOpen(null);
+    if (opener !== null) buttons.current[opener]?.focus();
+  };
+
+  return (
+    <>
+      <div className={post.images.length === 1 ? 'post-images single' : 'post-images'}>
+        {post.images.map((image, i) => {
+          const state = states[i] ?? { status: 'loading' };
+          return (
+            <button
+              key={image.id}
+              ref={(el) => {
+                buttons.current[i] = el;
+              }}
+              className="post-image"
+              type="button"
+              aria-label={state.status === 'ready' ? undefined : alts[i]}
+              onClick={() => setOpen(i)}
+            >
+              {state.status === 'ready' ? (
+                <img src={state.url} alt={alts[i]} width={image.width} height={image.height} />
+              ) : (
+                <span className="post-image-message">{state.status === 'failed' ? IMAGE_FAILED : ''}</span>
+              )}
+            </button>
+          );
+        })}
+      </div>
+      {open !== null && <ImageViewer images={states} alts={alts} start={open} onClose={close} />}
+    </>
+  );
+}
 
 /**
  * 投稿カード（docs/screen-design.md「投稿カード」）。linkedなら本文とコメントの数を詳細（SCR-04）へのリンクにする。
- * 表示名とユーザーIDはプロフィール（SCR-05）へのリンクにする。画像は画像の表示を作るときに足す。
+ * 表示名とユーザーIDはプロフィール（SCR-05）へのリンクにする。
  */
 export function PostCard({
   post,
@@ -50,6 +99,7 @@ export function PostCard({
       ) : (
         <p className="body">{post.body}</p>
       )}
+      {post.images.length > 0 && <PostImages post={post} />}
       <div className="card-actions">
         {linked ? (
           <Link className="action" to={detail}>
