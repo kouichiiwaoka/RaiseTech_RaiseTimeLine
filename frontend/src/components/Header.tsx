@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Link, useNavigate } from 'react-router';
+import { Link } from 'react-router';
 import { useAuth } from '../auth/AuthContext';
 
 /**
@@ -8,13 +8,12 @@ import { useAuth } from '../auth/AuthContext';
  */
 export function Header() {
   const { user, signOut } = useAuth();
-  const navigate = useNavigate();
   const [sending, setSending] = useState(false);
 
   const onLogout = async () => {
     setSending(true);
+    // ログイン画面へはGate（App.tsx）が移す。自分でログアウトしたので戻る先は付かない
     await signOut();
-    navigate('/login', { replace: true });
   };
 
   return (

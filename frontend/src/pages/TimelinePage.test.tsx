@@ -74,9 +74,12 @@ class FakeObserver {
   disconnect() {
     this.active = false;
   }
-  static reveal() {
-    const o = FakeObserver.last;
-    if (!o?.active) throw new Error('目印を監視していません');
+  /** 一覧が出ても、読み込み中の印が消えて監視が付くのは次の描画のため、監視が付くまで待つ。 */
+  static async reveal() {
+    await waitFor(() => {
+      if (!FakeObserver.last?.active) throw new Error('目印を監視していません');
+    });
+    const o = FakeObserver.last!;
     act(() => o.callback([{ isIntersecting: true } as IntersectionObserverEntry], o as unknown as IntersectionObserver));
   }
   static watching() {
@@ -186,7 +189,7 @@ describe('SCR-03 続きの読み込み', () => {
     });
     renderAt('/');
     await waitFor(() => expect(cards()).toHaveLength(20));
-    FakeObserver.reveal();
+    await FakeObserver.reveal();
     expect(await screen.findByText('読み込み中…')).toBeInTheDocument();
     more.release();
     await waitFor(() => expect(cards()).toHaveLength(25));
@@ -205,7 +208,7 @@ describe('SCR-03 続きの読み込み', () => {
     const user = userEvent.setup();
     renderAt('/');
     await waitFor(() => expect(cards()).toHaveLength(20));
-    FakeObserver.reveal();
+    await FakeObserver.reveal();
     expect(await screen.findByText('読み込めませんでした')).toBeInTheDocument();
     expect(cards()).toHaveLength(20);
     expect(FakeObserver.watching()).toBe(false);
@@ -225,7 +228,7 @@ describe('SCR-03 続きの読み込み', () => {
     const user = userEvent.setup();
     renderAt('/');
     await waitFor(() => expect(cards()).toHaveLength(20));
-    FakeObserver.reveal();
+    await FakeObserver.reveal();
     await user.click(screen.getByRole('button', { name: '更新' }));
     expect(FakeObserver.watching()).toBe(false);
     more.release();

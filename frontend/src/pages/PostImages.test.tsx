@@ -54,6 +54,12 @@ async function openTimeline(routes: Record<string, Reply[]> = {}, items: Post[] 
   const user = userEvent.setup({ applyAccept: false });
   renderAt('/');
   await screen.findByText(items[0].body);
+  // 本文が出ても、画像の枠の監視は描画の後の効果で付くため、画像のある投稿の数だけ付くまで待つ
+  const withImages = items.filter((p) => p.images.length > 0).length;
+  // IntersectionObserverを外したテスト（T-19）では監視が付かず、すぐ取る
+  if (typeof IntersectionObserver !== 'undefined') {
+    await waitFor(() => expect(FakeObserver.watchedImages()).toHaveLength(withImages));
+  }
   return { calls, user };
 }
 
@@ -236,6 +242,28 @@ describe('投稿カードの画像とMDL-03', () => {
     await user.click(thumbs()[0]);
     expect(within(screen.getByRole('dialog')).getByText('画像を読み込めませんでした')).toBeInTheDocument();
     expect(created).toEqual([]);
+  });
+
+  it('T-20 画像の本文を読み取れなければ枠に文言を出し、URLを作らない', async () => {
+    vi.spyOn(Response.prototype, 'blob').mockRejectedValueOnce(new TypeError('読み取りの失敗'));
+    await openWith([11]);
+    await waitFor(() => expect(thumbs()[0]).toHaveTextContent('画像を読み込めませんでした'));
+    expect(created).toEqual([]);
+  });
+
+  it('T-21 画像が401ならrefreshして新しいトークンで送り直し、表示する', async () => {
+    const renewed = SIGNED_IN as { status: number; body: Record<string, unknown> };
+    const { calls } = await openTimeline(
+      {
+        'POST /api/auth/refresh': [SIGNED_IN, { status: 200, body: { ...renewed.body, accessToken: 'a2' } }],
+        'GET /api/images/11': [{ status: 401, body: { message: 'x', errors: [] } }, IMAGE],
+      },
+      [post(5, [11])],
+    );
+    FakeObserver.revealImages();
+    await waitFor(() => expect(screen.getByRole('img', { name: '佐藤太郎さんの投稿の画像1' })).toHaveAttribute('src', 'blob:1'));
+    const sent = calls.filter((c) => c.key === 'GET /api/images/11').map((c) => (c.init.headers as Record<string, string>).Authorization);
+    expect(sent).toEqual(['Bearer a1', 'Bearer a2']);
   });
 
   it('T-14 外れた後に届いた画像はURLにせず、表示中のURLは外れたときに解放する', async () => {
