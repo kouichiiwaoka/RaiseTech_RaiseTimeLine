@@ -2,7 +2,7 @@
 
 RaiseTimeLineで何を作るかを決める文書です。機能ごとの細かい動きは[機能仕様書](functional-specification.md)、合格の条件は[受入条件](acceptance-criteria.md)に書きます。
 
-ここに書く機能は、すべてこれから作る予定のものです。
+ここに書くのは目標とする機能です。今使える機能は[バックエンドのREADME](../backend/README.md#現在できること)と[画面のREADME](../frontend/README.md)にあります。
 
 ## 目的
 

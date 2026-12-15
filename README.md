@@ -18,6 +18,7 @@
 | [データベース設計書](docs/database-design.md) | ER図、テーブル定義、データの扱い方 |
 | [技術構成書](docs/technical-architecture.md) | 使う技術、全体の構造、APIの一覧 |
 | [受入条件](docs/acceptance-criteria.md) | 初期版が満たすべき条件 |
+| [バックエンドのテストの層と重なり](docs/backend-test-layers.md) | どの層のテストが何を確かめているか |
 
 ## 開発のルール
 
