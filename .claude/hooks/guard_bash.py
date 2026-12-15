@@ -67,9 +67,9 @@ NO_ARG_SCRIPTS = {"start-backend.sh", "stop-local.sh", "wait-backend.sh"}
 CURL_SAFE_FLAG = re.compile(r"^-[sSfi]+$")
 # クエリ（? と &）は含めない。引用符なしでは zsh がグロブ・別コマンドとして扱い、引用符付きでは allow に一致しないため
 CURL_LOCAL_API = re.compile(r"^http://127\.0\.0\.1:8082/[A-Za-z0-9_/%.:+-]*$")
-# 確認なしで許可する版の一覧の調べ先：Maven Central の maven-metadata.xml と npm の registry。クエリと別の宛先は含めない
+# 確認なしで許可する版の一覧の調べ先：Maven Central の maven-metadata.xml と .pom（依存の定義）、npm の registry。クエリと別の宛先は含めない
 CURL_VERSION_LIST = re.compile(
-    r"^https://(repo1\.maven\.org/maven2/[A-Za-z0-9_./-]+/maven-metadata\.xml|registry\.npmjs\.org/(@[a-z0-9_.-]+/)?[a-z0-9_.-]+(/latest)?)$"
+    r"^https://(repo1\.maven\.org/maven2/[A-Za-z0-9_./-]+(/maven-metadata\.xml|\.pom)|registry\.npmjs\.org/(@[a-z0-9_.-]+/)?[a-z0-9_.-]+(/latest)?)$"
 )
 GLOB_OR_EXPANSION =re.compile(r"[$*?\[{~\\]")
 # リポジトリのルート（.claude/hooks/ の2つ上）。この中のファイルはシェルから書き換えず、Edit・Write で編集する（CLAUDE.md）
