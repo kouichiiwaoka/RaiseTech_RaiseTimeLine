@@ -73,7 +73,7 @@ backend/gradlew -p backend test --rerun
 
 テストはTestcontainersで使い捨てのPostgreSQL（`postgres:18.7`）を起動して使い、ローカルのDB（5433番）にはつながりません。Docker Desktopが止まっていると失敗します。DBを使うテストは`@Transactional`で最後にロールバックします。ログインのAPIのテストは実際のサーバーに送るためコミットされますが、DBはテストが終わるとコンテナごと消えます。
 
-APIを通しで確かめる結合テストと、MyBatisのMapperだけを確かめるテスト（`*MapperTest`）があります。どの層で何を確かめているかは[バックエンドのテストの層と重なり](../docs/backend-test-layers.md)にあります。
+APIを通しで確かめる結合テストと、サービスの判断だけを確かめるテスト（`*ServiceTest`）、MyBatisのMapperだけを確かめるテスト（`*MapperTest`）があります。サービスのテストはDBを使わないため、`--tests '*ServiceTest'`を付けて絞れば、Docker Desktopを起動せずに実行できます。どの層で何を確かめているかは[バックエンドのテストの層と重なり](../docs/backend-test-layers.md)にあります。
 
 ## エラーの応答の形
 
