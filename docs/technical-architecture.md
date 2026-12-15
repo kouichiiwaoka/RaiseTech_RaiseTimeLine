@@ -1,6 +1,6 @@
 # 技術構成書
 
-使う技術と全体の構造を決める文書です。今はAPIの土台（`backend/`）と、画面（`frontend/`）の土台と登録・ログイン・タイムラインの画面があります。
+使う技術と全体の構造を決める文書です。今できることは、APIが[バックエンドのREADME](../backend/README.md#現在できること)、画面が[画面のREADME](../frontend/README.md)にあります。
 
 ## 採用する技術
 
@@ -42,7 +42,7 @@
 | 写真の向きの読み取り | metadata-extractor 2.22.0（Spring Bootの管理外のため版を`backend/build.gradle`で固定） | JPEGのExifから向きを読める。画像の展開と書き直しはJava標準のImageIOで行う |
 | 表の作成と変更 | Flyway | 表の変更をSQLファイルで順番に管理できる |
 | APIのビルド | Gradle | 付属のWrapperでバージョンをそろえられる |
-| APIのテスト | JUnit、Testcontainers | 本番と同じ種類のDBで制約まで確かめられる |
+| APIのテスト | JUnit、Testcontainers、MyBatis Spring Boot Starter Test 4.1.0（MyBatis本体のStarterと同じ版に固定） | 本番と同じ種類のDBで制約まで確かめられる。`@MybatisTest`でMapperだけを起動して確かめられる |
 | 画面のテスト | Vitest、React Testing Library | Viteの設定を共用でき、利用者の操作に近い形で確かめられる |
 | ローカルのDB | Docker Compose | バージョンとポートをファイルで固定できる |
 
