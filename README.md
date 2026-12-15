@@ -17,9 +17,12 @@
 | [画面設計書](docs/screen-design.md) | 画面一覧、画面遷移、表示する項目と文言 |
 | [データベース設計書](docs/database-design.md) | ER図、テーブル定義、データの扱い方 |
 | [技術構成書](docs/technical-architecture.md) | 使う技術、全体の構造、APIの一覧 |
+| [監視運用設計書](docs/monitoring-design.md) | 監視する項目と異常の条件、ログの設計と読み方、異常が起きたときの流れ |
 | [受入条件](docs/acceptance-criteria.md) | 初期版が満たすべき条件 |
-| [バックエンドのテストの層と重なり](docs/backend-test-layers.md) | どの層のテストが何を確かめているか |
-| [フロントエンドのテストの層と重なり](docs/frontend-test-layers.md) | 画面・フォーム・部品・フックのどのテストが何を確かめているか |
+| [テスト計画書](docs/test-plan.md) | テストの範囲、方針、種類と環境、取り入れていない手法 |
+| [テスト項目書](docs/testing/test-cases.md) | 受入条件ごとの確認項目、期待結果、対応する自動テスト、手動で行う総合テストの手順 |
+| [バックエンドのテストの層と重なり](docs/testing/backend-test-matrix.md) | どの層のテストが何を確かめているか |
+| [フロントエンドのテストの層と重なり](docs/testing/frontend-test-matrix.md) | 画面・フォーム・部品・フックのどのテストが何を確かめているか |
 
 ## 開発のルール
 

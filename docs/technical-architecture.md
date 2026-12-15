@@ -75,6 +75,8 @@ flowchart LR
 
 自動テストは、ローカルのDBとは別に、Testcontainersが使い捨てのPostgreSQLを立てて使います。
 
+監視の項目とログの設計は[監視運用設計書](monitoring-design.md)にあります。
+
 ## 本番の構成案（AWSで公開する場合）
 
 画像の保存先にAmazon S3を使うことは決定しています。サーバーをAWSに置くかは未決定で、次の図は、置く場合に考えているALB・EC2・RDSを前提にした案です。
