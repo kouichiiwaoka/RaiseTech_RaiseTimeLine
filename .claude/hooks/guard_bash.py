@@ -31,6 +31,10 @@ INTERPRETER = re.compile(r"^(python[0-9.]*|node|perl|ruby|osascript|awk|gawk|php
 DB_CLIENTS = {"psql", "mysql", "sqlite3"}
 GIT_OPTS_WITH_VALUE = {"-C", "-c", "--git-dir", "--work-tree", "--namespace", "--exec-path", "--config-env"}
 DANGEROUS_GIT_CONFIG = re.compile(r"^(alias\.|core\.(pager|sshcommand|fsmonitor|hookspath|editor|gitproxy)|.*\.(command|cmd)$)", re.I)
+# 取得の範囲や取得先を変える設定。include は別のファイルから同じ設定を読み込めるため含める
+FETCH_GIT_CONFIG = re.compile(r"^(remotes?|fetch|include|includeif)(\.|$)", re.I)
+# git clone が作る標準の取得の設定。origin/〜 の控えだけを更新する
+STANDARD_FETCH = "+refs/heads/*:refs/remotes/origin/*"
 SCRIPT_DELETE = re.compile(
     r"os\.(remove|unlink|rmdir|removedirs)|shutil\.rmtree|\.unlink\(|rmSync|unlinkSync|rmdirSync|"
     r"fs\.rm\b|File\.delete|FileUtils\.rm|\bunlink\b|\.rmdir\(|\bdelete\b.*\bfile\b"
@@ -88,9 +92,11 @@ def read_script(path):
 
 
 class Checker:
-    def __init__(self, cwd=None):
+    def __init__(self, cwd=None, whole=None):
         self.denies = []
         self.asks = []
+        # Bash に渡されたコマンドの全体。スクリプトファイルの中身を検査するときは None
+        self.whole = whole
         # 相対パスを解決する基準（Bash の作業ディレクトリ）。分からなければリポジトリのルート
         self.cwd = cwd or REPO_ROOT
 
@@ -555,7 +561,7 @@ class Checker:
         return True
 
     def check_trash(self, args):
-        """macOS 標準の trash（ゴミ箱へ移動）だけを、こうくんの確認つきで許可する。"""
+        """macOS 標準の trash（ゴミ箱へ移動）だけを、オーナーの確認つきで許可する。"""
         paths = [a for a in args if not a.startswith("-")]
         if any(a.startswith("-") for a in args):
             self.deny("trash のオプション指定は禁止（ファイルを1つずつ明示する）")
@@ -615,6 +621,32 @@ class Checker:
         except Exception:
             return ""
 
+    def fetch_config_problem(self):
+        """取得の設定が標準の形でなければ理由を返す。標準なら空文字。読めないときも理由を返す。"""
+        try:
+            res = subprocess.run(["git", "config", "--null", "--get-regexp", r"^(remote\.origin|remotes|fetch)\."],
+                                 capture_output=True, text=True, timeout=3, cwd=self.cwd)
+        except Exception:
+            return "取得の設定を読めない"
+        entries = [e.partition("\n")[::2] for e in res.stdout.split("\0") if e]
+        if [v for k, v in entries if k == "remote.origin.fetch"] != [STANDARD_FETCH]:
+            return "remote.origin.fetch が標準の形ではない"
+        for key, _ in entries:
+            if key in {"remote.origin.prunetags", "fetch.prunetags", "remote.origin.mirror", "remote.origin.tagopt", "remotes.origin"}:
+                return f"{key} が設定されている"
+        return ""
+
+    def check_git_config(self, positional, flags, L):
+        """取得の設定を変える git config を確認にする。読むだけの操作は対象外。"""
+        first = positional[0] if positional else ""
+        if first in {"get", "list"} or any(L(o) for o in ("--get", "--get-all", "--get-regexp", "--get-urlmatch", "--list")):
+            return
+        editing = first == "edit" or L("--edit") or "-e" in flags
+        writing = len(positional) >= 2 or any(
+            L(o) for o in ("--add", "--unset", "--unset-all", "--replace-all", "--rename-section", "--remove-section"))
+        if editing or writing and any(FETCH_GIT_CONFIG.match(p) or "$" in p or "`" in p for p in positional):
+            self.ask("git の取得の設定（remote.*・fetch.*・include）の変更は確認が必要。手元のブランチやタグが消える原因になる")
+
     def check_git(self, args):
         i = 0
         while i < len(args) and args[i].startswith("-"):
@@ -623,6 +655,10 @@ class Checker:
                 key = args[i + 1].split("=", 1)[0]
                 if DANGEROUS_GIT_CONFIG.match(key):
                     self.deny("git -c による alias・外部コマンド設定の注入は禁止")
+            if opt in {"-c", "--config-env"}:
+                setting = args[i].split("=", 1)[1] if "=" in args[i] else "".join(args[i + 1 : i + 2])
+                if FETCH_GIT_CONFIG.match(setting):
+                    self.ask("git -c による取得の設定（remote.*・fetch.*・include）の変更は確認が必要")
             if opt == "--exec-path" and "=" in args[i]:
                 self.deny("git --exec-path の変更は禁止")
             i += 2 if args[i] in GIT_OPTS_WITH_VALUE else 1
@@ -661,10 +697,19 @@ class Checker:
             self.deny("git rebase（履歴改変）は禁止")
         if sub == "pull" and (L("--rebase") or "r" in short):
             self.deny("git pull --rebase（履歴改変）は禁止")
-        # 許可は git fetch --prune origin と完全に一致する形だけ。refspec や -c の設定が付くと、手元のブランチやタグまで消えることがある
-        if (sub in {"pull", "fetch"} and (L("--prune") or L("--prune-tags") or "p" in short or "P" in short)
-                and args != ["fetch", "--prune", "origin"]):
-            self.deny("--prune は git fetch --prune origin の形だけ可。ほかの形は手元のブランチやタグを消すことがあるため禁止")
+        # 許可は git fetch --prune origin を単独で実行し、取得の設定が標準のときだけ。refspec や設定が変わると、手元のブランチやタグまで消えることがある。
+        # フックはコマンドの実行前に設定を調べるため、前に設定の変更をつなげた形も許可しない
+        if sub in {"pull", "fetch"} and (L("--prune") or L("--prune-tags") or "p" in short or "P" in short):
+            if (self.whole or "").split() != ["git", "fetch", "--prune", "origin"]:
+                self.deny("--prune は git fetch --prune origin を単独で実行する形だけ可。ほかの形は手元のブランチやタグを消すことがあるため禁止")
+            else:
+                problem = self.fetch_config_problem()
+                if problem:
+                    self.deny(f"{problem}ため、git fetch --prune origin を止めた。手元のブランチやタグが消えることがある。設定は直さずにオーナーへ報告する")
+        if sub == "config":
+            self.check_git_config(positional, flags, L)
+        if sub == "remote" and positional[:1] and positional[0] in {"add", "rename", "remove", "rm", "set-branches", "set-url"}:
+            self.ask("git remote による取得先の変更は確認が必要")
         if sub == "remote" and positional[:1] == ["prune"] or (sub == "remote" and positional[:1] == ["update"] and ("p" in short or L("--prune"))):
             self.deny("git remote prune は禁止")
         if sub in {"filter-branch", "filter-repo", "gc", "prune", "repack", "maintenance", "pack-refs", "replace"}:
@@ -751,7 +796,7 @@ def main():
             emit("ask", ["コマンドを取得できないため確認が必要"])
             return 0
         cwd = payload.get("cwd")
-        checker = Checker(cwd if isinstance(cwd, str) and os.path.isdir(cwd) else None)
+        checker = Checker(cwd if isinstance(cwd, str) and os.path.isdir(cwd) else None, command)
         checker.check_command(command)
     except Exception as exc:  # 想定外の失敗では素通りさせない
         emit("ask", [f"フックの判定に失敗したため確認が必要（{type(exc).__name__}）"])

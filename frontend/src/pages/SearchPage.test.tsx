@@ -42,7 +42,8 @@ describe('SCR-07 入力', () => {
   it('S-1 開くと入力欄にフォーカスし、検索前の文言を出す。空の間は検索を押せず、APIを呼ばない', async () => {
     const { calls } = open('/search');
     expect(await screen.findByText(BEFORE)).toBeInTheDocument();
-    expect(input()).toHaveFocus();
+    // フォーカスは描画の後のuseEffectで移るため、文言が出た直後はまだ移っていないことがある
+    await waitFor(() => expect(input()).toHaveFocus());
     expect(screen.getByRole('button', { name: '検索' })).toBeDisabled();
     await userEvent.type(input(), '   ');
     expect(screen.getByRole('button', { name: '検索' })).toBeDisabled();
