@@ -661,8 +661,10 @@ class Checker:
             self.deny("git rebase（履歴改変）は禁止")
         if sub == "pull" and (L("--rebase") or "r" in short):
             self.deny("git pull --rebase（履歴改変）は禁止")
-        if sub in {"pull", "fetch"} and (L("--prune") or L("--prune-tags") or "p" in short or "P" in short):
-            self.deny("--prune は復旧情報を除去するため禁止")
+        # 許可は git fetch --prune origin と完全に一致する形だけ。refspec や -c の設定が付くと、手元のブランチやタグまで消えることがある
+        if (sub in {"pull", "fetch"} and (L("--prune") or L("--prune-tags") or "p" in short or "P" in short)
+                and args != ["fetch", "--prune", "origin"]):
+            self.deny("--prune は git fetch --prune origin の形だけ可。ほかの形は手元のブランチやタグを消すことがあるため禁止")
         if sub == "remote" and positional[:1] == ["prune"] or (sub == "remote" and positional[:1] == ["update"] and ("p" in short or L("--prune"))):
             self.deny("git remote prune は禁止")
         if sub in {"filter-branch", "filter-repo", "gc", "prune", "repack", "maintenance", "pack-refs", "replace"}:
