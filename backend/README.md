@@ -73,7 +73,7 @@ backend/gradlew -p backend test --rerun
 
 テストはTestcontainersで使い捨てのPostgreSQL（`postgres:18.7`）を起動して使い、ローカルのDB（5433番）にはつながりません。Docker Desktopが止まっていると失敗します。DBを使うテストは`@Transactional`で最後にロールバックします。ログインのAPIのテストは実際のサーバーに送るためコミットされますが、DBはテストが終わるとコンテナごと消えます。
 
-APIを通しで確かめる結合テストと、サービスの判断だけを確かめるテスト（`*ServiceTest`）、MyBatisのMapperだけを確かめるテスト（`*MapperTest`）があります。サービスのテストはDBを使わないため、`--tests '*ServiceTest'`を付けて絞れば、Docker Desktopを起動せずに実行できます。どの層で何を確かめているかは[バックエンドのテストの層と重なり](../docs/backend-test-layers.md)にあります。
+APIを通しで確かめる結合テストと、コントローラーと例外の変換だけを確かめるテスト（`*UnitTest`）、サービスの判断だけを確かめるテスト（`*ServiceTest`）、MyBatisのMapperだけを確かめるテスト（`*MapperTest`）があります。コントローラーとサービスのテストはDBを使わないため、`--tests '*UnitTest' --tests '*ServiceTest'`を付けて絞れば、Docker Desktopを起動せずに実行できます。どの層で何を確かめているかは[バックエンドのテストの層と重なり](../docs/backend-test-layers.md)にあります。
 
 ## エラーの応答の形
 
@@ -102,4 +102,4 @@ APIを通しで確かめる結合テストと、サービスの判断だけを�
 | `src/main/java/jp/raisetech/raisetimeline/` | 機能ごとのパッケージ（`health`・`error`・`auth`（ログインとSpring Securityの設定）・`post`・`image`・`like`・`comment`・`user`（プロフィール・検索・フォロー）・`validation`・`openapi`（API仕様書の題名と認証の付け方）） |
 | `src/main/resources/application.yml` | ローカルの待ち受けとDBの接続先、アップロードの上限、トークンの期限と鍵の扱い（`app.jwt`）、MyBatisの設定 |
 | `src/main/resources/db/migration/` | Flywayのマイグレーション |
-| `src/test/java/` | テスト。`TestcontainersConfiguration`がテスト用のDBを用意し、`@MapperTest`がMapperだけのテストの設定をまとめる |
+| `src/test/java/` | テスト。`TestcontainersConfiguration`がテスト用のDBを用意し、`@MapperTest`がMapperだけ、`@ControllerTest`がコントローラーだけのテストの設定をまとめる |

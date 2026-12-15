@@ -14,6 +14,8 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.atomic.AtomicInteger;
 import javax.crypto.spec.SecretKeySpec;
+import javax.sql.DataSource;
+import jp.raisetech.raisetimeline.HeldTransaction;
 import jp.raisetech.raisetimeline.TestcontainersConfiguration;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
@@ -50,6 +52,9 @@ class AuthApiTest {
 
     @Autowired
     JdbcTemplate jdbc;
+
+    @Autowired
+    DataSource dataSource;
 
     @Autowired
     TestClock clock;
@@ -397,6 +402,47 @@ class AuthApiTest {
             Browser winner = b1.refreshToken != null ? b1 : b2;
             assertThat(winner.refresh().statusCode()).isEqualTo(401);
         }
+    }
+
+    // R-1
+    @Test
+    void refreshの途中でログアウトしても作り直したトークンまで失効する() throws Exception {
+        Account a = signedUp();
+        Browser refreshing = a.browser().copy();
+        // refreshは古いトークンの行をロックした後、新しい行の外部キーの確認でusersの行を待つ
+        var res = HeldTransaction.releaseAfterBothWait(dataSource,
+                "SELECT id FROM users WHERE id = ? FOR UPDATE", new Object[] {a.id()},
+                refreshing::refresh, a.browser()::logout);
+
+        assertThat(res.first().statusCode()).isEqualTo(200);
+        assertRefreshCookie(res.first());
+        assertThat(res.second().statusCode()).isEqualTo(204);
+        assertClearedCookie(res.second());
+        // 古い行と作り直した行の2つとも失効している
+        assertThat(countTokens(a.id())).isEqualTo(2);
+        assertThat(activeIn(refreshing.refreshToken)).isZero();
+        assertThat(refreshing.refresh().statusCode()).isEqualTo(401);
+    }
+
+    // R-2
+    @Test
+    void ログアウトの途中で届いたrefreshは401で新しいトークンを作らない() throws Exception {
+        Account a = signedUp();
+        Browser refreshing = a.browser().copy();
+        String token = refreshing.refreshToken;
+        var res = HeldTransaction.releaseAfterBothWait(dataSource,
+                "SELECT id FROM refresh_tokens WHERE token_hash = ? FOR UPDATE", new Object[] {RefreshTokenService.hash(token)},
+                a.browser()::logout, refreshing::refresh);
+
+        assertThat(res.first().statusCode()).isEqualTo(204);
+        assertThat(res.second().statusCode()).isEqualTo(401);
+        assertClearedCookie(res.second());
+        assertThat(countTokens(a.id())).isEqualTo(1);
+        assertThat(activeIn(token)).isZero();
+    }
+
+    long countTokens(long userId) {
+        return jdbc.queryForObject("SELECT count(*) FROM refresh_tokens WHERE user_id = ?", Long.class, userId);
     }
 
     static int refreshAfter(CountDownLatch start, Browser b) {

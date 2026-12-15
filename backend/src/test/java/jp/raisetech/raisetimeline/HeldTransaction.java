@@ -58,6 +58,49 @@ public final class HeldTransaction {
         }
     }
 
+    /** 2つのリクエストの応答。 */
+    public record Both<A, B>(A first, B second) {}
+
+    /**
+     * lockSqlでロックだけを持ち、firstがそれを待ち、secondがfirstを待つのを確かめてからロックを放し、両方の結果を返す。
+     * 2つのリクエストが重なる順番を決めて、どちらも本物の処理で動かす場合に使う。
+     */
+    public static <A, B> Both<A, B> releaseAfterBothWait(DataSource dataSource, String lockSql, Object[] args,
+            Callable<A> first, Callable<B> second) throws Exception {
+        ExecutorService pool = Executors.newFixedThreadPool(2);
+        try (Connection held = dataSource.getConnection(); Connection watcher = dataSource.getConnection()) {
+            held.setAutoCommit(false);
+            try {
+                try (PreparedStatement ps = held.prepareStatement(lockSql)) {
+                    for (int i = 0; i < args.length; i++) {
+                        ps.setObject(i + 1, args[i]);
+                    }
+                    try (ResultSet rs = ps.executeQuery()) {
+                        if (!rs.next()) {
+                            throw new AssertionError("ロックする行がありません");
+                        }
+                    }
+                }
+                Future<A> firstResult = pool.submit(first);
+                int firstPid = waitUntilBlockedBy(watcher, pid(held));
+                Future<B> secondResult = pool.submit(second);
+                waitUntilBlockedBy(watcher, firstPid);
+                held.rollback();
+                return new Both<>(firstResult.get(WAIT.toSeconds(), TimeUnit.SECONDS),
+                        secondResult.get(WAIT.toSeconds(), TimeUnit.SECONDS));
+            } finally {
+                held.rollback();
+                held.setAutoCommit(true);
+            }
+        } finally {
+            // 途中で失敗しても、ロックが放れたリクエストが終わるまで待つ
+            pool.shutdown();
+            if (!pool.awaitTermination(WAIT.toSeconds(), TimeUnit.SECONDS)) {
+                pool.shutdownNow();
+            }
+        }
+    }
+
     private static int pid(Connection c) throws SQLException {
         try (PreparedStatement ps = c.prepareStatement("SELECT pg_backend_pid()"); ResultSet rs = ps.executeQuery()) {
             rs.next();
@@ -65,16 +108,16 @@ public final class HeldTransaction {
         }
     }
 
-    private static void waitUntilBlockedBy(Connection watcher, int heldPid) throws Exception {
+    /** heldPidの接続を待つ接続が現れるまで待ち、その接続の番号を返す。 */
+    private static int waitUntilBlockedBy(Connection watcher, int heldPid) throws Exception {
         long deadline = System.nanoTime() + WAIT.toNanos();
-        String sql = "SELECT count(*) FROM pg_stat_activity WHERE ? = ANY (pg_blocking_pids(pid))";
+        String sql = "SELECT pid FROM pg_stat_activity WHERE ? = ANY (pg_blocking_pids(pid))";
         while (System.nanoTime() < deadline) {
             try (PreparedStatement ps = watcher.prepareStatement(sql)) {
                 ps.setInt(1, heldPid);
                 try (ResultSet rs = ps.executeQuery()) {
-                    rs.next();
-                    if (rs.getInt(1) > 0) {
-                        return;
+                    if (rs.next()) {
+                        return rs.getInt(1);
                     }
                 }
             }
