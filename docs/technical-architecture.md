@@ -17,6 +17,7 @@
 | TypeScript | 7.0.2 | `frontend/package.json` |
 | Vite | 8.4.2（`@vitejs/plugin-react` 6.3.1） | `frontend/package.json` |
 | Vitest | 5.1.2（jsdom 31.2.0、React Testing Library 16.3.3） | `frontend/package.json` |
+| カバレッジの道具 | JaCoCo 0.8.16（Gradleの`jacoco`プラグインで版を固定）、`@vitest/coverage-v8` 5.1.2（Vitestと同じ版） | `backend/build.gradle`、`frontend/package.json` |
 | Node.js | 26（手元は26.7.0。版の固定はしていない） | - |
 
 | 場所 | 技術 | 系列 | 根拠 |

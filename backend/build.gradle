@@ -1,5 +1,7 @@
 plugins {
     id 'java'
+    // テストのカバレッジを測る（operations/testing-rules.md 第3章）
+    id 'jacoco'
     id 'org.springframework.boot' version '4.2.0'
     id 'io.spring.dependency-management' version '1.1.7'
 }
@@ -38,6 +40,19 @@ dependencies {
     testImplementation 'org.testcontainers:testcontainers-junit-jupiter'
     testImplementation 'org.testcontainers:testcontainers-postgresql'
     testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+}
+
+// プラグインの既定の版は古くJava 25のクラスを読めないため、版を固定する
+jacoco {
+    toolVersion = '0.8.16'
+}
+
+// 報告は見るだけで、下限による失敗にはしない。testの後に自動では走らせない
+tasks.named('jacocoTestReport') {
+    reports {
+        xml.required = true
+        html.required = true
+    }
 }
 
 tasks.named('test') {
