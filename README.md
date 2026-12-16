@@ -32,4 +32,6 @@
 | [operations/git-workflow.md](operations/git-workflow.md) | Issue・ブランチ・コミット・PRの決まり |
 | [operations/documentation-rules.md](operations/documentation-rules.md) | 文書の置き場所と書き方 |
 | [operations/testing-rules.md](operations/testing-rules.md) | テストの計画・実行・報告の決まり |
+| [operations/claude-code-environment.md](operations/claude-code-environment.md) | Claude Codeの規則・フック・設定の置き場所と、スクリプトの登録手順 |
+| [operations/aws-operations.md](operations/aws-operations.md) | AWSとTerraformを操作するときの決まり |
 | [operations/improvement-log.md](operations/improvement-log.md) | 作業の進め方の改善案 |

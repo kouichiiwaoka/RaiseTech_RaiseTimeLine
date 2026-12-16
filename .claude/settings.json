@@ -82,6 +82,8 @@
       "Bash(lsof -nP -iTCP:8082 -sTCP:LISTEN)",
       "Bash(lsof -nP -iTCP:5175 -sTCP:LISTEN)",
       "Bash(docker compose ps)",
+      "Bash(terraform -chdir=* apply)",
+      "Bash(terraform -chdir=* apply *)",
       "mcp__claude-in-chrome__tabs_context_mcp",
       "mcp__claude-in-chrome__tabs_create_mcp",
       "mcp__claude-in-chrome__tabs_close_mcp",
