@@ -35,7 +35,7 @@
 | [画面のモック](../mock/README.md)（`mock/`） | HTML・CSS・JavaScriptだけで作った画面のモックと、その開き方・本物と違う点 | 仕様の正本（設計書を参照）、実装のコード |
 | [バックエンドのREADME](../backend/README.md) | APIの現在できること、ローカルでの起動・停止とテストの方法、エラーの応答の形、フォルダ構成 | APIの一覧の正本（技術構成書を参照）、作業履歴 |
 | [画面のREADME](../frontend/README.md) | 画面の現在できること、ローカルでの起動とテストの方法、利用上の制限、フォルダ構成 | 画面設計の正本（画面設計書を参照）、作業履歴 |
-| 学習メモ（`learning-notes/`） | 仕組み、技術の役割、具体例、初心者向けの説明。例：[認証の仕組み](../learning-notes/authentication.md)、[監視とログの仕組み](../learning-notes/monitoring.md) | 要件・設計の正本（各設計書を参照）、Issueごとの経緯 |
+| 学習メモ（`learning-notes/`） | 仕組み、技術の役割、具体例、初心者向けの説明。例：[認証の仕組み](../learning-notes/authentication.md)、[監視とログの仕組み](../learning-notes/monitoring.md)、[画面の描画方式](../learning-notes/rendering-methods.md) | 要件・設計の正本（各設計書を参照）、Issueごとの経緯 |
 | `operations/` | 作業のルール（Git・文書・テスト・AWSの操作・Claude Codeの環境構成）、手順書 | 要件・設計の内容 |
 | [改善案の記録](improvement-log.md) | `/review-session`で出た作業の進め方の改善案と回数、対応済み・昇格済みの記録 | ふり返りの文章そのもの（Issueのコメントに書く）、要件・設計の内容 |
 | Issue・PR | 作業範囲、判断理由、テスト計画・実施結果、未確認・失敗・省略理由 | 秘密情報、個人情報、不要なログ全文 |
