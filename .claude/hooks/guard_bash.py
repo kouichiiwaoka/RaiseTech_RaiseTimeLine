@@ -593,6 +593,12 @@ class Checker:
         nxt = next((a for a in after if not a.startswith("-")), "")
         if any(a.startswith("-target") for a in rest):
             self.ask("terraform の -target 指定は確認が必要")
+        # -chdir 付きの apply は settings.json の allow で通すため、削除・作り直し・確認の省略になる形だけをここで止める
+        flags = {"-" + a.lstrip("-").split("=", 1)[0] for a in after if a.startswith("-")}
+        if sub == "destroy":
+            self.ask("terraform destroy は AWS のリソースを削除するため確認が必要")
+        if sub == "apply" and flags & {"-destroy", "-auto-approve", "-replace", "-target"}:
+            self.ask("terraform apply の -destroy / -auto-approve / -replace / -target 指定は確認が必要")
         if sub == "state" and nxt in {"pull", "push", "rm", "mv", "replace-provider"}:
             self.ask(f"terraform state {nxt} は state の秘密の表示・直接変更になるため確認が必要")
         if sub in {"import", "force-unlock", "console", "taint", "untaint"}:
