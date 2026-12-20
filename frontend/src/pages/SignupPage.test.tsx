@@ -41,6 +41,7 @@ describe('SignupPage 入力の検証', () => {
     ['handle', 'ha', 'ユーザーIDは半角の英小文字・数字・_で3文字以上15文字までです'],
     ['displayName', 'あ'.repeat(31), '表示名は30文字までです'],
     ['displayName', ' 　 ', '表示名を入力してください'],
+    ['displayName', 'a\0b', '表示名に改行や使えない文字は使えません'],
   ])('SU-1・SU-6 %sだけが誤り（%s）なら、その項目に理由を出してフォーカスし、送らない', async (key, value, message) => {
     await submit({ [key]: value });
     expect(field(key)).toHaveAccessibleDescription(expect.stringContaining(message));

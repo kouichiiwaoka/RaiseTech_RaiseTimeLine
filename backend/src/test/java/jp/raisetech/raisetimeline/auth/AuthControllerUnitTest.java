@@ -150,6 +150,7 @@ class AuthControllerUnitTest {
         String password = "パスワードは半角の英字・数字・記号で8文字以上72文字までです";
         String handle = "ユーザーIDは半角の英小文字・数字・_で3文字以上15文字までです";
         String tooLongName = "表示名は30文字までです";
+        String badName = "表示名に改行や使えない文字は使えません";
         return Stream.of(
                 Arguments.of("email", "", "メールアドレスを入力してください"),
                 Arguments.of("email", email(255), "メールアドレスは254文字までです"),
@@ -168,7 +169,9 @@ class AuthControllerUnitTest {
                 Arguments.of("displayName", " 　\n", "表示名を入力してください"),
                 Arguments.of("displayName", "あ".repeat(31), tooLongName),
                 Arguments.of("displayName", "😀".repeat(31), tooLongName),
-                Arguments.of("displayName", "一行目\n二行目", "表示名に改行は使えません"));
+                Arguments.of("displayName", "一行目\n二行目", badName),
+                Arguments.of("displayName", "a\u0000b", badName),
+                Arguments.of("displayName", "花子\u0000", badName));
     }
 
     void assertRejected(ResultActions result, String field, String message) throws Exception {
@@ -243,6 +246,7 @@ class AuthControllerUnitTest {
                 Arguments.of("email", "", "メールアドレスを入力してください"),
                 Arguments.of("email", " ", "メールアドレスを入力してください"),
                 Arguments.of("email", email(255), "メールアドレスは254文字までです"),
+                Arguments.of("email", "hana\u0000ko@example.com", "メールアドレスの形式で入力してください"),
                 Arguments.of("password", null, "パスワードを入力してください"),
                 Arguments.of("password", "", "パスワードを入力してください"));
     }
@@ -250,7 +254,7 @@ class AuthControllerUnitTest {
     // A-6
     @ParameterizedTest
     @MethodSource("ログインできない値")
-    void ログインの入力が空か長すぎるメールアドレスなら400でサービスを呼ばない(String field, String value, String message)
+    void ログインの入力が空か長すぎるかNULを含むメールアドレスなら400でサービスを呼ばない(String field, String value, String message)
             throws Exception {
         assertRejected(send("/api/auth/login", with(LOGIN, field, value)), field, message);
     }
