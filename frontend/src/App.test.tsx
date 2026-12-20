@@ -141,14 +141,14 @@ describe('SCR-01 ユーザー登録', () => {
   it('T-3b 400ならAPIの理由をdisplayNameの項目にも出す', async () => {
     mockFetch({
       '/api/auth/refresh': [UNAUTHORIZED],
-      '/api/auth/signup': [{ status: 400, body: { message: '入力', errors: [{ field: 'displayName', message: '表示名に改行は使えません' }] } }],
+      '/api/auth/signup': [{ status: 400, body: { message: '入力', errors: [{ field: 'displayName', message: '表示名に改行や使えない文字は使えません' }] } }],
     });
     const user = userEvent.setup();
     renderAt('/signup');
     await screen.findByRole('heading', { name: 'ユーザー登録' });
     await fillSignup(user, { email: 'hanako@example.com', password: 'password123', handle: 'hanako', displayName: '花子' });
     await user.click(screen.getByRole('button', { name: '登録する' }));
-    expect(await screen.findByText('表示名に改行は使えません')).toBeInTheDocument();
+    expect(await screen.findByText('表示名に改行や使えない文字は使えません')).toBeInTheDocument();
     expect(screen.getByLabelText('表示名')).toHaveFocus();
   });
 

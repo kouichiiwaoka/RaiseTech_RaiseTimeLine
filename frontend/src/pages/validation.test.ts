@@ -31,6 +31,10 @@ describe('T-2 登録の入力ルールの境界', () => {
     expect(errorOf({ displayName: '😀'.repeat(31) }).displayName).toBe('表示名は30文字までです');
   });
 
+  it.each(['一行目\n二行目', '一行目\r二行目', 'a\0b', '\0'])('表示名に改行とNULは使えない（%j）', (displayName) => {
+    expect(errorOf({ displayName })).toEqual({ displayName: '表示名に改行や使えない文字は使えません' });
+  });
+
   it('メールアドレスは形式と254文字まで', () => {
     expect(errorOf({ email: 'abc' }).email).toBe('メールアドレスの形式で入力してください');
     expect(errorOf({ email: 'あ@example.com' }).email).toBe('メールアドレスの形式で入力してください');

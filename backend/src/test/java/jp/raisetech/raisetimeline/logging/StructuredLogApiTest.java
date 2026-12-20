@@ -18,7 +18,10 @@ import java.util.List;
 import java.util.Map;
 import java.util.stream.Stream;
 import jp.raisetech.raisetimeline.TestcontainersConfiguration;
+import jp.raisetech.raisetimeline.auth.AuthService;
 import jp.raisetech.raisetimeline.auth.Browser;
+import jp.raisetech.raisetimeline.auth.LoginRequest;
+import jp.raisetech.raisetimeline.auth.SignupRequest;
 import jp.raisetech.raisetimeline.image.TestImages;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -46,7 +49,7 @@ import tools.jackson.databind.json.JsonMapper;
  */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = "server.address=127.0.0.1")
 @Import({TestcontainersConfiguration.class, StructuredLogApiTest.BrokenFilterConfig.class,
-        StructuredLogApiTest.JsonController.class})
+        StructuredLogApiTest.JsonController.class, StructuredLogApiTest.DbFailureController.class})
 class StructuredLogApiTest {
 
     static final String PASSWORD = "Secret_pass_77";
@@ -78,6 +81,24 @@ class StructuredLogApiTest {
         List<String> json(@RequestParam int megabytes, @RequestParam long waitMillis) throws InterruptedException {
             Thread.sleep(waitMillis);
             return Collections.nCopies(megabytes, "x".repeat(1024 * 1024));
+        }
+    }
+
+    /** NULは入力検証が断り、本物のAPIからはDBまで届かない。入力検証を通さずにサービスへ渡し、DBの例外を起こす。 */
+    @RestController
+    static class DbFailureController {
+
+        @Autowired
+        AuthService auth;
+
+        @GetMapping("/api/test/db-failure/signup")
+        void signup() {
+            auth.signup(new SignupRequest("zzdb@example.com", "zzpass_77", "zzdb", "zz\u0000name"));
+        }
+
+        @GetMapping("/api/test/db-failure/login")
+        void login() {
+            auth.authenticate(new LoginRequest("zz\u0000mail", "zzpass_77"));
         }
     }
 
@@ -495,13 +516,22 @@ class StructuredLogApiTest {
         assertRefusedQuietly(exchange("GET /api/posts", "zz token", "application/json", null), 401, "ログインしてください");
     }
 
-    /** NULは入力検証を通り、DBが断る。ログインはSpring Securityが、登録はMyBatisの例外が、それぞれ包む。 */
+    /** PostgreSQLはNULを保存も検索もできないため、入力検証で断らないと500になり、監視の誤報になる。 */
     @ParameterizedTest
     @CsvSource(delimiter = '|', value = {
-            "/api/auth/signup | {\"email\":\"zzdb@example.com\",\"password\":\"zzpass_77\",\"handle\":\"zzdb\",\"displayName\":\"zz\\u0000name\"}",
+            "/api/auth/signup | {\"email\":\"zznul@example.com\",\"password\":\"zzpass_77\",\"handle\":\"zznul\",\"displayName\":\"zz\\u0000name\"}",
             "/api/auth/login  | {\"email\":\"zz\\u0000mail\",\"password\":\"zzpass_77\"}"})
-    void DBの例外のERRORに送った値を書かない(String path, String body) throws Exception {
-        String res = exchange("POST " + path, null, "application/json", body);
+    void NULを含む登録とログインは400にしてERRORも値もログに書かない(String path, String body) throws Exception {
+        assertRefusedQuietly(exchange("POST " + path, null, "application/json", body), 400, "入力内容を確かめてください");
+    }
+
+    /** ログインはSpring Securityが、登録はMyBatisの例外が、それぞれDBの例外を包む。 */
+    @ParameterizedTest
+    @ValueSource(strings = {"signup", "login"})
+    void DBの例外のERRORに渡した値を書かない(String action) throws Exception {
+        String token = signup("log_db_" + action).accessToken();
+        markStart();
+        String res = exchange("GET /api/test/db-failure/" + action, token, "application/json", null);
 
         assertThat(res).startsWith("HTTP/1.1 500").contains("{\"message\":\"サーバーでエラーが起きました\"");
         String id = res.lines().filter(l -> l.startsWith("X-Request-Id: ")).findFirst().orElseThrow().substring(14);

@@ -601,6 +601,17 @@ class AuthApiTest {
     }
 
     @Test
+    void 形式の違うメールアドレスとNULを含むパスワードでのログインは401() throws Exception {
+        Account a = signedUp();
+        String nulPassword = loginJson(a.email(), PASSWORD + "NUL").replace("NUL", "\\u0000");
+        for (String body : List.of(loginJson("not-an-email", PASSWORD), nulPassword)) {
+            HttpResponse<String> res = browser().post("/api/auth/login", body);
+            assertThat(res.statusCode()).isEqualTo(401);
+            assertThat(res.body()).isEqualTo(LOGIN_FAILED);
+        }
+    }
+
+    @Test
     void 長すぎるパスワードや全角のパスワードでのログインは401で空と欠けは400() throws Exception {
         Account a = signedUp();
         for (String password : List.of("a".repeat(73), "あ".repeat(25), "a".repeat(1000))) {
