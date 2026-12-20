@@ -1,5 +1,6 @@
 package jp.raisetech.raisetimeline.error;
 
+import jakarta.servlet.http.HttpServletResponse;
 import java.util.List;
 import org.apache.tomcat.util.http.InvalidParameterException;
 import org.slf4j.Logger;
@@ -62,9 +63,17 @@ public class ApiExceptionHandler {
      * Springが状態コードを決めている例外（無いパス、許されないメソッド、Content-Typeの違い、パラメーターの不足など）は
      * org.springframework.web.ErrorResponse を実装している。状態コードと、405のAllowなどのヘッダーはSpringの決めたものを使い、
      * 本文だけを共通の形にする。それ以外は想定外のエラーとして500を返す。
+     * 利用者側の切断は、ログに残さず応答も作らない（nullを返すと、Springは何も書かずに終える）。
      */
     @ExceptionHandler(Exception.class)
-    public ResponseEntity<ErrorResponse> handleOthers(Exception e) {
+    public ResponseEntity<ErrorResponse> handleOthers(Exception e, HttpServletResponse response) {
+        if (ClientDisconnect.isCauseOf(e)) {
+            if (!response.isCommitted()) {
+                // 誰にも届かないが、リクエストのログに200と残さないため
+                response.setStatus(HttpStatus.BAD_REQUEST.value());
+            }
+            return null;
+        }
         if (e instanceof org.springframework.web.ErrorResponse spring) {
             HttpStatusCode status = spring.getStatusCode();
             if (status.is5xxServerError()) {

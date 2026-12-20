@@ -8,19 +8,23 @@ import ch.qos.logback.classic.Level;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import jakarta.servlet.DispatcherType;
 import jakarta.servlet.FilterChain;
+import java.io.EOFException;
 import java.io.IOException;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.stream.Stream;
 import org.apache.catalina.connector.ClientAbortException;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.RegisterExtension;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.slf4j.MDC;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
+import org.springframework.web.context.request.async.AsyncRequestNotUsableException;
 import org.springframework.web.servlet.HandlerMapping;
 
 /** リクエストごとの記録の単体テスト（SpringとDBを使わない）。 */
@@ -119,15 +123,40 @@ class RequestLogFilterTest {
         assertThat(LogCapture.fields(logs.events().getLast())).containsEntry("status", 200);
     }
 
-    @Test
-    void 利用者側の切断はERRORにも500にもしない() {
-        ClientAbortException abort = new ClientAbortException(new IOException("Broken pipe"));
+    static Stream<IOException> disconnected() {
+        return Stream.of(new ClientAbortException(new IOException("Broken pipe")),
+                new AsyncRequestNotUsableException("応答を使えない"));
+    }
 
+    @ParameterizedTest
+    @MethodSource("disconnected")
+    void 利用者側の切断はERRORにも500にもしない(IOException abort) {
         assertThatThrownBy(() -> filter.doFilter(request, response, (req, res) -> {
             throw abort;
         })).isSameAs(abort);
         assertThat(onlyEvent().getLevel()).isEqualTo(Level.INFO);
+        assertThat(LogCapture.fields(onlyEvent())).containsEntry("status", 400);
+        assertThat(MDC.get("request_id")).isNull();
+    }
+
+    @Test
+    void 応答を送り始めた後の切断は送った状態コードを書く() {
+        assertThatThrownBy(() -> filter.doFilter(request, response, (req, res) -> {
+            res.flushBuffer();
+            throw new ClientAbortException();
+        })).isInstanceOf(ClientAbortException.class);
+        assertThat(onlyEvent().getLevel()).isEqualTo(Level.INFO);
         assertThat(LogCapture.fields(onlyEvent())).containsEntry("status", 200);
+    }
+
+    @Test
+    void 利用者との通信ではないEOFは切断とみなさずERRORに残す() throws Exception {
+        filter.doFilter(request, response, (req, res) -> {
+            throw new EOFException("別の通信");
+        });
+
+        assertThat(response.getStatus()).isEqualTo(500);
+        assertThat(logs.events()).extracting(ILoggingEvent::getLevel).containsExactly(Level.ERROR, Level.INFO);
     }
 
     @Test

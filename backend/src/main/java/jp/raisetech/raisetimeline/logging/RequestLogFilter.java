@@ -8,6 +8,7 @@ import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.util.UUID;
 import java.util.concurrent.TimeUnit;
+import jp.raisetech.raisetimeline.error.ClientDisconnect;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.slf4j.MDC;
@@ -17,7 +18,6 @@ import org.springframework.core.annotation.Order;
 import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
 import org.springframework.web.servlet.HandlerMapping;
-import org.springframework.web.util.DisconnectedClientHelper;
 
 /**
  * リクエストごとに番号を付け、終わるたびに1行を記録する（docs/monitoring-design.md「ログの設計」）。
@@ -76,9 +76,13 @@ public class RequestLogFilter extends OncePerRequestFilter {
             chain.doFilter(request, response);
             thrown = false;
         } catch (ServletException | IOException | RuntimeException e) {
-            if (DisconnectedClientHelper.isClientDisconnectedException(e)) {
+            if (ClientDisconnect.isCauseOf(e)) {
                 // 利用者側の切断はサーバーの異常ではないため、500として数えさせない
                 thrown = false;
+                if (!response.isCommitted()) {
+                    // 誰にも届かないが、200と残さないため（ApiExceptionHandlerと同じ）
+                    response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
+                }
                 throw e;
             }
             // ここで残さないと、Tomcatがフィルターの外で、番号の無いERRORを出す

@@ -14,10 +14,15 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.OffsetDateTime;
 import java.util.List;
+import java.util.Map;
+import java.util.stream.Stream;
 import jp.raisetech.raisetimeline.TestcontainersConfiguration;
 import jp.raisetech.raisetimeline.auth.Browser;
+import jp.raisetech.raisetimeline.image.TestImages;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -61,6 +66,9 @@ class StructuredLogApiTest {
 
     @Value("${logging.file.name}")
     Path file;
+
+    @Value("${app.images.local-dir}")
+    Path imageDir;
 
     @Autowired
     JsonMapper json;
@@ -248,6 +256,106 @@ class StructuredLogApiTest {
         completed(new Browser(port).get("/api/users/log_last"));
 
         assertThat(written()).doesNotContain("zzform", "\"level\":\"ERROR\"");
+    }
+
+    long userId(String handle) {
+        return jdbc.queryForObject("SELECT id FROM users WHERE handle = ?", Long.class, handle);
+    }
+
+    /** 応答を受け取らずに切断したリクエストの完了の行。応答の番号が分からないため、markStartの後のその人の行で選ぶ。 */
+    JsonNode completedBy(long userId) throws Exception {
+        for (int i = 0; i < 100; i++) {
+            List<JsonNode> lines = written().lines().filter(l -> l.contains("request_completed")).map(json::readTree)
+                    .filter(l -> l.path("user_id").asString("").equals(Long.toString(userId))).toList();
+            if (!lines.isEmpty()) {
+                assertThat(lines).hasSize(1);
+                // 完了の行の後に、/errorへの回し直しの中でERRORが出ることがある。それも見逃さないよう待つ
+                Thread.sleep(300);
+                return lines.getFirst();
+            }
+            Thread.sleep(50);
+        }
+        throw new AssertionError("完了の行が出ていません");
+    }
+
+    /** 本文の長さを実際より長く伝え、途中まで送って切る。resetがtrueなら、終わりを知らせずに接続を壊す（RST）。 */
+    void sendHalfAndCut(String requestLine, String contentType, Browser b, String body, boolean reset) throws Exception {
+        try (Socket socket = new Socket("127.0.0.1", port)) {
+            socket.getOutputStream().write((requestLine + " HTTP/1.1\r\nHost: 127.0.0.1\r\nAuthorization: Bearer " + b.accessToken()
+                    + "\r\nContent-Type: " + contentType + "\r\nContent-Length: 1000000\r\n\r\n" + body)
+                    .getBytes(StandardCharsets.UTF_8));
+            socket.getOutputStream().flush();
+            // サーバーが本文を読み始めてから切る
+            Thread.sleep(300);
+            if (reset) {
+                socket.setSoLinger(true, 0);
+            }
+        }
+    }
+
+    @Test
+    void 画像を返す途中で利用者が切断してもERRORにしない() throws Exception {
+        Browser b = signup("log_cut_get");
+        HttpResponse<String> posted = b.postMultipart("/api/posts", List.of(Browser.Part.text("body", "画像"),
+                new Browser.Part("images", "a.png", "image/png", TestImages.png(4, 4))));
+        assertThat(posted.statusCode()).isEqualTo(201);
+        completed(posted);
+        long userId = userId("log_cut_get");
+        Map<String, Object> image = jdbc.queryForMap("SELECT i.id, i.storage_key FROM post_images i"
+                + " JOIN posts p ON p.id = i.post_id WHERE p.user_id = ?", userId);
+        // 通信の緩衝に収まると、切断の前に送り終わってしまう
+        Path stored = imageDir.resolve((String) image.get("storage_key"));
+        Files.write(stored, new byte[30 * 1024 * 1024]);
+        markStart();
+
+        try (Socket socket = new Socket("127.0.0.1", port)) {
+            socket.getOutputStream().write(("GET /api/images/" + image.get("id") + " HTTP/1.1\r\nHost: 127.0.0.1\r\n"
+                    + "Authorization: Bearer " + b.accessToken() + "\r\n\r\n").getBytes(StandardCharsets.ISO_8859_1));
+            socket.getOutputStream().flush();
+            assertThat(new String(socket.getInputStream().readNBytes(12), StandardCharsets.ISO_8859_1)).isEqualTo("HTTP/1.1 200");
+        }
+
+        JsonNode line = completedBy(userId);
+        // 実行のたびに大きなファイルがたまらないよう、空にする
+        Files.write(stored, new byte[0]);
+        assertThat(line.get("status").asInt()).isEqualTo(200);
+        assertThat(line.get("path").asString()).isEqualTo("/api/images/{id}");
+        assertThat(written()).doesNotContain("\"level\":\"ERROR\"", "\"level\":\"WARN\"");
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void 画像を受け取る途中で利用者が切断してもERRORにせず投稿も残さない(boolean reset) throws Exception {
+        String handle = reset ? "log_cut_up_rst" : "log_cut_up";
+        Browser b = signup(handle);
+        long files = storedFiles();
+
+        sendHalfAndCut("POST /api/posts", "multipart/form-data; boundary=cut", b,
+                "--cut\r\nContent-Disposition: form-data; name=\"images\"; filename=\"a.png\"\r\n"
+                        + "Content-Type: image/png\r\n\r\n" + "x".repeat(100_000), reset);
+
+        assertThat(completedBy(userId(handle)).get("status").asInt()).isEqualTo(400);
+        assertThat(written()).doesNotContain("\"level\":\"ERROR\"", "\"level\":\"WARN\"");
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM posts WHERE user_id = ?", Long.class, userId(handle))).isZero();
+        assertThat(storedFiles()).isEqualTo(files);
+    }
+
+    long storedFiles() throws Exception {
+        try (Stream<Path> list = Files.list(imageDir)) {
+            return list.count();
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void JSONを受け取る途中で利用者が切断してもERRORにしない(boolean reset) throws Exception {
+        String handle = reset ? "log_cut_js_rst" : "log_cut_js";
+        Browser b = signup(handle);
+
+        sendHalfAndCut("PUT /api/users/me", "application/json", b, "{\"displayName\":\"x", reset);
+
+        assertThat(completedBy(userId(handle)).get("status").asInt()).isEqualTo(400);
+        assertThat(written()).doesNotContain("\"level\":\"ERROR\"", "\"level\":\"WARN\"");
     }
 
     @Test
