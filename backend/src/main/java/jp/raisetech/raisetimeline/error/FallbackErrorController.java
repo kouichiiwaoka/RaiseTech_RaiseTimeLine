@@ -20,6 +20,6 @@ public class FallbackErrorController implements ErrorController {
     public ResponseEntity<ErrorResponse> error(HttpServletRequest request) {
         Object code = request.getAttribute(RequestDispatcher.ERROR_STATUS_CODE);
         HttpStatusCode status = code instanceof Integer i ? HttpStatusCode.valueOf(i) : HttpStatus.INTERNAL_SERVER_ERROR;
-        return ResponseEntity.status(status).body(ErrorResponse.of(ApiExceptionHandler.messageFor(status)));
+        return ApiExceptionHandler.respond(status, ErrorResponse.of(ApiExceptionHandler.messageFor(status)));
     }
 }

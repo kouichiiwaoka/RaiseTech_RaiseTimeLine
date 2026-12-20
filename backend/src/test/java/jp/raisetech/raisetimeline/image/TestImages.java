@@ -65,6 +65,19 @@ public final class TestImages {
         return out.toByteArray();
     }
 
+    /** 寸法は読めるが画素データが壊れたPNG。文字のチャンクと画素データの両方に目印の文字を入れる。 */
+    public static byte[] brokenPngWithText(String marker) {
+        ByteBuffer ihdr = ByteBuffer.allocate(13).putInt(4).putInt(4).put((byte) 8).put((byte) 2).put((byte) 0)
+                .put((byte) 0).put((byte) 0);
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        out.writeBytes(new byte[] {(byte) 0x89, 'P', 'N', 'G', '\r', '\n', 0x1A, '\n'});
+        chunk(out, "IHDR", ihdr.array());
+        chunk(out, "tEXt", ("Comment\0" + marker).getBytes(StandardCharsets.US_ASCII));
+        chunk(out, "IDAT", marker.getBytes(StandardCharsets.US_ASCII));
+        chunk(out, "IEND", new byte[0]);
+        return out.toByteArray();
+    }
+
     private static void chunk(ByteArrayOutputStream out, String type, byte[] data) {
         byte[] t = type.getBytes(StandardCharsets.US_ASCII);
         out.writeBytes(ByteBuffer.allocate(4).putInt(data.length).array());
