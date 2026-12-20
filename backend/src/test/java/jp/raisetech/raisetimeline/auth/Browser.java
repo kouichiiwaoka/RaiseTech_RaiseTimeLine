@@ -84,11 +84,19 @@ public class Browser {
     }
 
     /** 同じトークンを持つ別のブラウザ（ログアウト前のトークンを取っておく場合など）。 */
-    Browser copy() {
+    public Browser copy() {
         Browser b = new Browser(port);
         b.accessToken = accessToken;
         b.refreshToken = refreshToken;
         return b;
+    }
+
+    public String accessToken() {
+        return accessToken;
+    }
+
+    public String refreshToken() {
+        return refreshToken;
     }
 
     public HttpResponse<String> get(String path) throws IOException, InterruptedException {

@@ -5,6 +5,10 @@ spring:
     # docker/compose.yaml のローカルDB。trust方式のためパスワードは無い
     url: jdbc:postgresql://127.0.0.1:5433/raisetimeline
     username: raisetimeline
+    hikari:
+      data-source-properties:
+        # DBのエラーの詳細には行の値（メールアドレスなど）が入り、例外と一緒にログに出るため、ドライバーに付けさせない
+        logServerErrorDetail: false
   servlet:
     multipart:
       # 画像は1枚5MBまで、リクエスト全体は25MBまで（docs/technical-architecture.md「エラーの応答」）
@@ -12,6 +16,11 @@ spring:
       max-request-size: 25MB
   jackson:
     default-property-inclusion: non_null
+  mvc:
+    formcontent:
+      filter:
+        # フォーム形式のPUT・DELETEは使わない。有効だと、値の%の書き方が壊れたものが415にならず500になる
+        enabled: false
 
 app:
   jwt:
@@ -29,6 +38,26 @@ app:
 
 # API仕様書（/v3/api-docs）とSwagger UI（/swagger-ui.html）はspringdocの既定で有効。ローカル用で、
 # 本番の設定を作るときに springdoc.api-docs.enabled と springdoc.swagger-ui.enabled を false にする
+
+# ログの設計はdocs/monitoring-design.md。画面には文章、ファイルには1件1行のJSONで出す
+logging:
+  file:
+    # backendから見た場所。Gitの対象外。日ごとと10MBごとに分け、分けた古いファイルを約7日分残す（Spring Bootの標準）
+    name: logs/raisetimeline.log
+  logback:
+    rollingpolicy:
+      # 標準では日数だけで消し、1日に大量に出ると増え続けるため、分けた古いファイルの合計に上限を付ける
+      total-size-cap: 100MB
+  structured:
+    format:
+      file: logstash
+  pattern:
+    # 画面の文章にも、method・path・statusなどの項目を添える
+    level: "%5p %kvp{NONE}"
+  level:
+    # 読めないリクエストのURLやCookieを、値のままINFOで出すため止める
+    org.apache.coyote.http11.Http11Processor: warn
+    org.apache.tomcat.util.http: warn
 
 mybatis:
   configuration:

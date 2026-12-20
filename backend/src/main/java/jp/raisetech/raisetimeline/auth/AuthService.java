@@ -8,6 +8,8 @@ import jp.raisetech.raisetimeline.error.ApiException;
 import jp.raisetech.raisetimeline.error.ErrorResponse;
 import jp.raisetech.raisetimeline.user.User;
 import jp.raisetech.raisetimeline.user.UserMapper;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.authentication.AuthenticationManager;
@@ -20,6 +22,8 @@ import org.springframework.stereotype.Service;
 /** 登録とログインの照合。ログインの状態の保存はAuthControllerが行う。 */
 @Service
 public class AuthService {
+
+    private static final Logger log = LoggerFactory.getLogger(AuthService.class);
 
     static final String LOGIN_FAILED_MESSAGE = "メールアドレスかパスワードが違います";
     static final ErrorResponse.FieldError EMAIL_TAKEN = new ErrorResponse.FieldError("email", "このメールアドレスは使えません");
@@ -88,7 +92,9 @@ public class AuthService {
         return new ApiException(HttpStatus.CONFLICT, "登録済みの項目があります", errors);
     }
 
+    /** 失敗を記録し、401の例外を作る。だれのログインかは、メールアドレスが個人情報のため書かない。 */
     private static ApiException loginFailed() {
+        log.atInfo().addKeyValue("event", "login_failed").log("ログインに失敗しました");
         return new ApiException(HttpStatus.UNAUTHORIZED, LOGIN_FAILED_MESSAGE);
     }
 

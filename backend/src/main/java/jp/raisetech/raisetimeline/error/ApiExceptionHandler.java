@@ -1,6 +1,7 @@
 package jp.raisetech.raisetimeline.error;
 
 import java.util.List;
+import org.apache.tomcat.util.http.InvalidParameterException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.TypeMismatchException;
@@ -36,8 +37,11 @@ public class ApiExceptionHandler {
         return ResponseEntity.badRequest().body(new ErrorResponse("入力内容を確かめてください", errors));
     }
 
-    /** JSONが読めない、パラメーターの型が違う（数値の所に文字など）。 */
-    @ExceptionHandler({HttpMessageNotReadableException.class, TypeMismatchException.class})
+    /**
+     * JSONが読めない、パラメーターの型が違う（数値の所に文字など）、パラメーターの%の書き方が壊れている（?q=%zzなど）。
+     * 例外の文言に送られた値が入るため、ログに残さない。
+     */
+    @ExceptionHandler({HttpMessageNotReadableException.class, TypeMismatchException.class, InvalidParameterException.class})
     public ResponseEntity<ErrorResponse> handleUnreadable(Exception e) {
         return ResponseEntity.badRequest().body(ErrorResponse.of("リクエストの形が正しくありません"));
     }

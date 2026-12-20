@@ -44,3 +44,6 @@ coverage/
 
 # ローカルに保存した投稿の画像
 backend/data/
+
+# ローカルのログ
+backend/logs/

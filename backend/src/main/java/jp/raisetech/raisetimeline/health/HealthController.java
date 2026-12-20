@@ -29,7 +29,7 @@ public class HealthController {
             jdbcTemplate.queryForObject("SELECT 1", Integer.class);
             return ResponseEntity.ok(new Health("ok", "ok"));
         } catch (RuntimeException e) {
-            log.warn("DBに問い合わせできません", e);
+            log.error("DBに問い合わせできません", e);
             return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE).body(new Health("ng", "ng"));
         }
     }

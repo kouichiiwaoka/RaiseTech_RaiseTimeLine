@@ -14,6 +14,7 @@ RaiseTimeLineのAPIです。使う技術と版は[技術構成書](../docs/techn
 - 上のAPIと`/api/health`のほかは、アクセストークンが無いか正しくなければ401を返す
 - 応答にXSS対策のヘッダー（`Content-Security-Policy`など）を付ける
 - エラーを[共通の形](#エラーの応答の形)で返す
+- リクエストごとに番号を付け、応答の`X-Request-Id`ヘッダーで返し、ログに残す（[ローカルのログ](#ローカルのログ)）
 - 起動中は`http://127.0.0.1:8082/swagger-ui.html`でAPI仕様書（Swagger UI）を開ける（[API仕様書](../docs/technical-architecture.md#api仕様書)）。ログインせずに開ける。本番の設定はまだ無く、作るときに無効にする
 
 画像の保存先はローカルのディレクトリだけで、S3にはまだ保存できません。
@@ -60,6 +61,16 @@ scripts/stop-local.sh
 
 ローカルのDBはパスワードを持たないtrust方式です。`.env`は要りません。このMacのほかのプロセスからは認証なしで入れるため、架空のデータだけを入れます。データはDockerのボリューム`raisetimeline_postgres-data`に残ります。パスワードの無いDBと`application.yml`の接続先はローカル用で、本番では使いません。
 
+## ローカルのログ
+
+起動した画面には文章で、`backend/logs/raisetimeline.log`には1件1行のJSONで出ます。1回の操作を調べるときは、応答の`X-Request-Id`の値で絞り込みます。
+
+```bash
+grep '<X-Request-Idの値>' backend/logs/raisetimeline.log
+```
+
+項目の意味、読み方、書いてはいけない情報は[監視運用設計書](../docs/monitoring-design.md#ログの設計)にあります。
+
 ## 本番での起動
 
 本番の置き場所（AWSかどうか）は未決定です（[技術構成書の未決定事項](../docs/technical-architecture.md#未決定事項)）。決まったら、起動・停止・設定の渡し方を`docs/deployment.md`にまとめ、ここからリンクします。
@@ -86,7 +97,7 @@ APIを通しで確かめる結合テストと、コントローラーと例外�
 | 起きたこと | 状態コード |
 |---|---|
 | `@Valid`の検証に失敗（`errors`に項目ごとの理由） | 400 |
-| JSONが読めない、パラメーターの不足や型の違い | 400 |
+| JSONが読めない、パラメーターの不足や型の違い、`%`の書き方の誤り | 400 |
 | アクセストークンが無い・期限切れ・正しくない、使えないリフレッシュトークン、ログインの失敗 | 401 |
 | 登録済みのメールアドレス・ユーザーID（`errors`に項目） | 409 |
 | 存在しないパス | 404。`/api`のパスは、ログインしていなければ401 |
@@ -99,7 +110,7 @@ APIを通しで確かめる結合テストと、コントローラーと例外�
 
 | 場所 | 内容 |
 |---|---|
-| `src/main/java/jp/raisetech/raisetimeline/` | 機能ごとのパッケージ（`health`・`error`・`auth`（ログインとSpring Securityの設定）・`post`・`image`・`like`・`comment`・`user`（プロフィール・検索・フォロー）・`validation`・`openapi`（API仕様書の題名と認証の付け方）） |
-| `src/main/resources/application.yml` | ローカルの待ち受けとDBの接続先、アップロードの上限、トークンの期限と鍵の扱い（`app.jwt`）、MyBatisの設定 |
+| `src/main/java/jp/raisetech/raisetimeline/` | 機能ごとのパッケージ（`health`・`error`・`auth`（ログインとSpring Securityの設定）・`post`・`image`・`like`・`comment`・`user`（プロフィール・検索・フォロー）・`validation`・`logging`（リクエストごとの記録）・`openapi`（API仕様書の題名と認証の付け方）） |
+| `src/main/resources/application.yml` | ローカルの待ち受けとDBの接続先、アップロードの上限、トークンの期限と鍵の扱い（`app.jwt`）、ログの出し方、MyBatisの設定 |
 | `src/main/resources/db/migration/` | Flywayのマイグレーション |
 | `src/test/java/` | テスト。`TestcontainersConfiguration`がテスト用のDBを用意し、`@MapperTest`がMapperだけ、`@ControllerTest`がコントローラーだけのテストの設定をまとめる |
