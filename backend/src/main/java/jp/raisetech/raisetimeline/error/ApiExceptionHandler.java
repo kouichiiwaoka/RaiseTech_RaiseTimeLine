@@ -1,6 +1,8 @@
 package jp.raisetech.raisetimeline.error;
 
+import jakarta.servlet.http.HttpServletResponse;
 import java.util.List;
+import org.apache.tomcat.util.http.InvalidParameterException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.TypeMismatchException;
@@ -36,8 +38,11 @@ public class ApiExceptionHandler {
         return ResponseEntity.badRequest().body(new ErrorResponse("入力内容を確かめてください", errors));
     }
 
-    /** JSONが読めない、パラメーターの型が違う（数値の所に文字など）。 */
-    @ExceptionHandler({HttpMessageNotReadableException.class, TypeMismatchException.class})
+    /**
+     * JSONが読めない、パラメーターの型が違う（数値の所に文字など）、パラメーターの%の書き方が壊れている（?q=%zzなど）。
+     * 例外の文言に送られた値が入るため、ログに残さない。
+     */
+    @ExceptionHandler({HttpMessageNotReadableException.class, TypeMismatchException.class, InvalidParameterException.class})
     public ResponseEntity<ErrorResponse> handleUnreadable(Exception e) {
         return ResponseEntity.badRequest().body(ErrorResponse.of("リクエストの形が正しくありません"));
     }
@@ -58,9 +63,17 @@ public class ApiExceptionHandler {
      * Springが状態コードを決めている例外（無いパス、許されないメソッド、Content-Typeの違い、パラメーターの不足など）は
      * org.springframework.web.ErrorResponse を実装している。状態コードと、405のAllowなどのヘッダーはSpringの決めたものを使い、
      * 本文だけを共通の形にする。それ以外は想定外のエラーとして500を返す。
+     * 利用者側の切断は、ログに残さず応答も作らない（nullを返すと、Springは何も書かずに終える）。
      */
     @ExceptionHandler(Exception.class)
-    public ResponseEntity<ErrorResponse> handleOthers(Exception e) {
+    public ResponseEntity<ErrorResponse> handleOthers(Exception e, HttpServletResponse response) {
+        if (ClientDisconnect.isCauseOf(e)) {
+            if (!response.isCommitted()) {
+                // 誰にも届かないが、リクエストのログに200と残さないため
+                response.setStatus(HttpStatus.BAD_REQUEST.value());
+            }
+            return null;
+        }
         if (e instanceof org.springframework.web.ErrorResponse spring) {
             HttpStatusCode status = spring.getStatusCode();
             if (status.is5xxServerError()) {

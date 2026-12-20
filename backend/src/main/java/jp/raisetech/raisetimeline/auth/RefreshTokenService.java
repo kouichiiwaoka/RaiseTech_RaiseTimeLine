@@ -9,6 +9,9 @@ import java.time.Instant;
 import java.util.Base64;
 import java.util.HexFormat;
 import java.util.UUID;
+import jp.raisetech.raisetimeline.logging.RequestLogFilter;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -22,6 +25,7 @@ public class RefreshTokenService {
     /** 発行したトークン。tokenは利用者に渡す値で、DBには保存しない。 */
     public record Issued(String token, long userId, UUID familyId) {}
 
+    private static final Logger log = LoggerFactory.getLogger(RefreshTokenService.class);
     private static final SecureRandom RANDOM = new SecureRandom();
 
     private final RefreshTokenMapper tokens;
@@ -57,6 +61,10 @@ public class RefreshTokenService {
         }
         if (row.usedAt() != null) {
             tokens.revokeFamily(row.familyId(), now);
+            // アクセストークンを読まないパスのため、user_idはここで付ける
+            log.atWarn().addKeyValue("event", "refresh_token_reused")
+                    .addKeyValue(RequestLogFilter.USER_ID, Long.toString(row.userId()))
+                    .log("使用済みのリフレッシュトークンが再び使われました");
             return null;
         }
         tokens.markUsed(row.id(), now);

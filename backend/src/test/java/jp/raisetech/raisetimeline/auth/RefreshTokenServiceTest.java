@@ -13,14 +13,18 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
+import ch.qos.logback.classic.Level;
 import java.math.BigInteger;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.Map;
 import java.util.UUID;
 import jp.raisetech.raisetimeline.auth.RefreshTokenService.Issued;
+import jp.raisetech.raisetimeline.logging.LogCapture;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.RegisterExtension;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.NullAndEmptySource;
 import org.mockito.InOrder;
@@ -33,6 +37,9 @@ class RefreshTokenServiceTest {
     static final UUID FAMILY = UUID.fromString("0f8fad5b-d9cb-469f-a165-70867728950e");
     static final Duration REFRESH_TTL = Duration.ofDays(7);
     static final String TOKEN = "old-token";
+
+    @RegisterExtension
+    final LogCapture logs = new LogCapture(RefreshTokenService.class);
 
     final RefreshTokenMapper tokens = mock(RefreshTokenMapper.class);
     final TestClock clock = new TestClock();
@@ -56,6 +63,7 @@ class RefreshTokenServiceTest {
         assertThat(service.rotate(TOKEN)).isNull();
         verify(tokens).findByHashForUpdate(sha256(TOKEN));
         verifyNoMoreInteractions(tokens);
+        assertThat(logs.events()).isEmpty();
     }
 
     @Test
@@ -121,10 +129,11 @@ class RefreshTokenServiceTest {
         order.verify(tokens).markUsed(ROW, now);
         order.verify(tokens).insert(USER, FAMILY.toString(), sha256(issued.token()), now.plus(REFRESH_TTL));
         order.verifyNoMoreInteractions();
+        assertThat(logs.events()).isEmpty();
     }
 
     @Test
-    void 使用済みのトークンが再び来たら系列を失効させてnull() throws Exception {
+    void 使用済みのトークンが再び来たら系列を失効させて記録しnull() throws Exception {
         stored(now.plusSeconds(1), now.minusSeconds(1), null);
 
         assertThat(service.rotate(TOKEN)).isNull();
@@ -132,6 +141,11 @@ class RefreshTokenServiceTest {
         verify(tokens).findByHashForUpdate(sha256(TOKEN));
         verify(tokens).revokeFamily(FAMILY.toString(), now);
         verifyNoMoreInteractions(tokens);
+        assertThat(logs.events()).singleElement().satisfies(e -> {
+            assertThat(e.getLevel()).isEqualTo(Level.WARN);
+            assertThat(e.getFormattedMessage()).isEqualTo("使用済みのリフレッシュトークンが再び使われました");
+            assertThat(LogCapture.fields(e)).isEqualTo(Map.of("event", "refresh_token_reused", "user_id", "11"));
+        });
     }
 
     // nullで返すとコミットされ、古いトークンが使用済みのまま残ってしまう

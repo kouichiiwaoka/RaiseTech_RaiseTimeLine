@@ -1,6 +1,10 @@
 package jp.raisetech.raisetimeline.auth;
 
 import com.nimbusds.jose.jwk.source.ImmutableSecret;
+import jakarta.servlet.FilterChain;
+import jakarta.servlet.ServletException;
+import jakarta.servlet.ServletRequest;
+import jakarta.servlet.ServletResponse;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.security.SecureRandom;
@@ -12,10 +16,12 @@ import java.util.Set;
 import javax.crypto.SecretKey;
 import javax.crypto.spec.SecretKeySpec;
 import jp.raisetech.raisetimeline.error.ErrorResponse;
+import jp.raisetech.raisetimeline.logging.RequestLogFilter;
 import jp.raisetech.raisetimeline.user.User;
 import jp.raisetech.raisetimeline.user.UserMapper;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.slf4j.MDC;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -27,6 +33,7 @@ import org.springframework.security.authentication.ProviderManager;
 import org.springframework.security.authentication.dao.DaoAuthenticationProvider;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.http.SessionCreationPolicy;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.core.userdetails.UserDetailsService;
 import org.springframework.security.core.userdetails.UsernameNotFoundException;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
@@ -42,8 +49,10 @@ import org.springframework.security.oauth2.jwt.JwtEncoder;
 import org.springframework.security.oauth2.jwt.JwtTimestampValidator;
 import org.springframework.security.oauth2.jwt.NimbusJwtDecoder;
 import org.springframework.security.oauth2.jwt.NimbusJwtEncoder;
+import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 import org.springframework.security.oauth2.server.resource.web.BearerTokenResolver;
 import org.springframework.security.oauth2.server.resource.web.DefaultBearerTokenResolver;
+import org.springframework.security.oauth2.server.resource.web.authentication.BearerTokenAuthenticationFilter;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.header.writers.ReferrerPolicyHeaderWriter;
 import tools.jackson.databind.json.JsonMapper;
@@ -115,6 +124,7 @@ public class SecurityConfig {
                         .bearerTokenResolver(bearerTokenResolver())
                         .jwt(j -> j.decoder(jwtDecoder))
                         .authenticationEntryPoint((req, res, ex) -> write(res, json, HttpStatus.UNAUTHORIZED, UNAUTHORIZED_MESSAGE)))
+                .addFilterAfter(SecurityConfig::putUserIdToLog, BearerTokenAuthenticationFilter.class)
                 // X-Content-Type-Options・X-Frame-Options・Cache-Controlなどは既定で付く。XSS対策としてCSPなどを足す
                 .headers(h -> h
                         .contentSecurityPolicy(c -> c.policyDirectives(CONTENT_SECURITY_POLICY))
@@ -132,6 +142,15 @@ public class SecurityConfig {
     private static BearerTokenResolver bearerTokenResolver() {
         DefaultBearerTokenResolver delegate = new DefaultBearerTokenResolver();
         return request -> NO_BEARER_PATHS.contains(request.getRequestURI()) ? null : delegate.resolve(request);
+    }
+
+    /** ログイン中なら、この後に出るログにユーザーの番号を付ける。消すのはRequestLogFilterが行う。 */
+    private static void putUserIdToLog(ServletRequest req, ServletResponse res, FilterChain chain)
+            throws IOException, ServletException {
+        if (SecurityContextHolder.getContext().getAuthentication() instanceof JwtAuthenticationToken token) {
+            MDC.put(RequestLogFilter.USER_ID, token.getToken().getSubject());
+        }
+        chain.doFilter(req, res);
     }
 
     private static void write(HttpServletResponse res, JsonMapper json, HttpStatus status, String message) throws IOException {

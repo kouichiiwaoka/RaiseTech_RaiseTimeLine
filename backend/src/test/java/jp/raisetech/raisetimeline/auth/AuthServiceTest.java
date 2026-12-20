@@ -9,14 +9,18 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import ch.qos.logback.classic.Level;
 import java.util.List;
+import java.util.Map;
 import java.util.stream.Stream;
 import jp.raisetech.raisetimeline.error.ApiException;
 import jp.raisetech.raisetimeline.error.ErrorResponse;
+import jp.raisetech.raisetimeline.logging.LogCapture;
 import jp.raisetech.raisetimeline.user.User;
 import jp.raisetech.raisetimeline.user.UserMapper;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.api.extension.RegisterExtension;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
@@ -41,6 +45,9 @@ class AuthServiceTest {
     static final ErrorResponse.FieldError EMAIL = new ErrorResponse.FieldError("email", "このメールアドレスは使えません");
     static final ErrorResponse.FieldError HANDLE = new ErrorResponse.FieldError("handle", "このユーザーIDは使えません");
 
+    @RegisterExtension
+    final LogCapture logs = new LogCapture(AuthService.class);
+
     @Mock
     UserMapper users;
     @Mock
@@ -62,6 +69,16 @@ class AuthServiceTest {
             assertThat(e.getStatus().value()).isEqualTo(401);
             assertThat(e.getErrors()).isEmpty();
         }).hasMessage("メールアドレスかパスワードが違います");
+    }
+
+    /** 記録が1件だけで、だれのログインかと入力した値を書いていない。 */
+    void assertLoginFailedLogged() {
+        assertThat(logs.events()).singleElement().satisfies(e -> {
+            assertThat(e.getLevel()).isEqualTo(Level.INFO);
+            assertThat(e.getFormattedMessage()).isEqualTo("ログインに失敗しました");
+            assertThat(LogCapture.fields(e)).isEqualTo(Map.of("event", "login_failed"));
+            assertThat(e.getThrowableProxy()).isNull();
+        });
     }
 
     // --- 登録（A-1〜A-3） ---
@@ -123,16 +140,18 @@ class AuthServiceTest {
                 UsernamePasswordAuthenticationToken.unauthenticated("taro@example.com", "pass_word1"))).thenReturn(ok);
 
         assertThat(service.authenticate(new LoginRequest("Taro@Example.COM", "pass_word1"))).isSameAs(ok);
+        assertThat(logs.events()).isEmpty();
     }
 
     @Test
-    void 照合に失敗したら401にしDBの障害は401にしない() {
+    void 照合に失敗したら401にして記録しDBの障害は401にも記録にもしない() {
         LoginRequest req = new LoginRequest("taro@example.com", "pass_word1");
         InternalAuthenticationServiceException down = new InternalAuthenticationServiceException("DBの障害");
         when(authenticationManager.authenticate(any())).thenThrow(new BadCredentialsException("違う")).thenThrow(down);
 
         assertLoginFailed(req);
         assertThatThrownBy(() -> service.authenticate(req)).isSameAs(down);
+        assertLoginFailedLogged();
     }
 
     static Stream<String> passwordsOf72Bytes() {
@@ -156,6 +175,7 @@ class AuthServiceTest {
     void 七十二バイトを超えるパスワードは照合せずに401(String password) {
         assertLoginFailed(new LoginRequest("taro@example.com", password));
         verifyNoInteractions(authenticationManager);
+        assertLoginFailedLogged();
     }
 
     @Test
