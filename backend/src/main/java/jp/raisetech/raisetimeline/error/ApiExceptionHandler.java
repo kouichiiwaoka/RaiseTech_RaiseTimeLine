@@ -8,6 +8,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.beans.TypeMismatchException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.HttpStatusCode;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
@@ -27,7 +28,15 @@ public class ApiExceptionHandler {
 
     @ExceptionHandler(ApiException.class)
     public ResponseEntity<ErrorResponse> handleApi(ApiException e) {
-        return ResponseEntity.status(e.getStatus()).body(new ErrorResponse(e.getMessage(), e.getErrors()));
+        return respond(e.getStatus(), new ErrorResponse(e.getMessage(), e.getErrors()));
+    }
+
+    /**
+     * エラーの応答を作る。リクエストのAcceptがJSONを受け付けなくても、JSONと決めて書く。
+     * 決めないと、書けずにSpringの標準の処理へ移り、元の例外の文言（送られたパスワードなど）がWARNで出る。状態コードも406に変わる。
+     */
+    static ResponseEntity<ErrorResponse> respond(HttpStatusCode status, ErrorResponse body) {
+        return ResponseEntity.status(status).contentType(MediaType.APPLICATION_JSON).body(body);
     }
 
     @ExceptionHandler(MethodArgumentNotValidException.class)
@@ -35,7 +44,7 @@ public class ApiExceptionHandler {
         List<ErrorResponse.FieldError> errors = e.getBindingResult().getFieldErrors().stream()
                 .map(f -> new ErrorResponse.FieldError(f.getField(), f.getDefaultMessage()))
                 .toList();
-        return ResponseEntity.badRequest().body(new ErrorResponse("入力内容を確かめてください", errors));
+        return respond(HttpStatus.BAD_REQUEST, new ErrorResponse("入力内容を確かめてください", errors));
     }
 
     /**
@@ -44,19 +53,18 @@ public class ApiExceptionHandler {
      */
     @ExceptionHandler({HttpMessageNotReadableException.class, TypeMismatchException.class, InvalidParameterException.class})
     public ResponseEntity<ErrorResponse> handleUnreadable(Exception e) {
-        return ResponseEntity.badRequest().body(ErrorResponse.of("リクエストの形が正しくありません"));
+        return respond(HttpStatus.BAD_REQUEST, ErrorResponse.of("リクエストの形が正しくありません"));
     }
 
     @ExceptionHandler(MaxUploadSizeExceededException.class)
     public ResponseEntity<ErrorResponse> handleTooLarge(MaxUploadSizeExceededException e) {
-        return ResponseEntity.status(HttpStatus.CONTENT_TOO_LARGE)
-                .body(ErrorResponse.of("画像は1枚5MBまで、全体で25MBまでです"));
+        return respond(HttpStatus.CONTENT_TOO_LARGE, ErrorResponse.of("画像は1枚5MBまで、全体で25MBまでです"));
     }
 
     /** multipartの形が壊れていて読めない（境界の欠落など）。上限超えは上のhandleTooLargeが先に受ける。 */
     @ExceptionHandler(MultipartException.class)
     public ResponseEntity<ErrorResponse> handleBrokenMultipart(MultipartException e) {
-        return ResponseEntity.badRequest().body(ErrorResponse.of("リクエストの形が正しくありません"));
+        return respond(HttpStatus.BAD_REQUEST, ErrorResponse.of("リクエストの形が正しくありません"));
     }
 
     /**
@@ -79,10 +87,11 @@ public class ApiExceptionHandler {
             if (status.is5xxServerError()) {
                 log.error("サーバーのエラー", e);
             }
-            return ResponseEntity.status(status).headers(spring.getHeaders()).body(ErrorResponse.of(messageFor(status)));
+            return ResponseEntity.status(status).headers(spring.getHeaders()).contentType(MediaType.APPLICATION_JSON)
+                    .body(ErrorResponse.of(messageFor(status)));
         }
         log.error("想定外のエラー", e);
-        return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(ErrorResponse.of(messageFor(HttpStatus.INTERNAL_SERVER_ERROR)));
+        return respond(HttpStatus.INTERNAL_SERVER_ERROR, ErrorResponse.of(messageFor(HttpStatus.INTERNAL_SERVER_ERROR)));
     }
 
     /** 状態コードごとの、画面に出せる短い説明。内部の詳細は含めない。 */
