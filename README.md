@@ -6,7 +6,7 @@
 
 ## ローカルでの起動
 
-ローカルでのAPIとDBの起動・停止、テストの方法は[backend/README.md](backend/README.md)、画面の起動とテストは[frontend/README.md](frontend/README.md)にあります。本番の置き場所と起動の方法は未決定です。
+ローカルでのAPIとDBの起動・停止、テストの方法は[backend/README.md](backend/README.md)、画面の起動とテスト、画面・API・DBをつないだE2Eテストは[frontend/README.md](frontend/README.md)にあります。本番の置き場所と起動の方法は未決定です。
 
 ## 設計書
 

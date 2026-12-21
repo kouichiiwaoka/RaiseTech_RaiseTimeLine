@@ -44,9 +44,26 @@ npm test --prefix frontend
 npm run --prefix frontend build
 ```
 
-`build`は型チェックをしてから`frontend/dist/`へ書き出します。
+`build`は、画面と、設定ファイル・E2Eテストの型チェックをしてから`frontend/dist/`へ書き出します。
 
 アプリ全体を描画する画面のテストと、フォーム・部品・フックを1つずつ確かめるテストがあります。どのテストが何を確かめているかは[フロントエンドのテストの層と重なり](../docs/testing/frontend-test-matrix.md)にあります。
+
+### E2Eテスト
+
+画面、API、DBをつないだ主な流れ（[手動で行う総合テスト](../docs/testing/test-cases.md#手動で行う総合テスト)のM-1からM-5）を、Playwrightで確かめます。Docker Desktopを起動してから、リポジトリのルートで実行します。
+
+```bash
+scripts/run-e2e.sh
+```
+
+1本に絞るときは`scripts/run-e2e.sh e2e/m1-auth.spec.ts`のようにファイルを渡します。
+
+- PostgreSQLのコンテナの中に使い捨てのDB`raisetimeline_e2e`を作り、終わったら（中断しても）消します。開発用のDBには書き込みません。
+- APIを8092番、画面を5185番で起動し、終わったら止めます。開発用の8082・5175番と同時に動かせます。8092・5185番が使用中なら実行しません。
+- ブラウザは、このMacのGoogle Chromeを使います。画像とログは一時ディレクトリに書きます。
+- `npx playwright test`を直接実行すると、DBの用意が無いため止まります。
+
+いつ実行するかは[テスト運用ルール](../operations/testing-rules.md#実行する回数)にあります。
 
 ## 利用上の制限
 
@@ -68,3 +85,6 @@ npm run --prefix frontend build
 | `src/components/` | 画面で共用する部品（ヘッダー、投稿カード、ユーザーの行、フォローのボタン、削除の確認、読み込みの失敗の表示） |
 | `src/lib/` | 本文の数え方、日時の表示、いいねとフォローの付け外し、ユーザーの一覧の読み込み |
 | `src/test/` | 画面のテストで共用するAPIの偽物と準備 |
+| `e2e/` | E2Eテスト（M-1からM-5）と共用の補助 |
+| `playwright.config.ts` | E2Eテストの設定。`scripts/run-e2e.sh`から使う |
+| `tsconfig.node.json` | 設定ファイルとE2Eテストの型チェックの設定 |

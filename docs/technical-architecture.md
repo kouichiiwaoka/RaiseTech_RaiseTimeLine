@@ -18,6 +18,8 @@
 | Vite | 8.4.2（`@vitejs/plugin-react` 6.3.1） | `frontend/package.json` |
 | Vitest | 5.1.2（jsdom 31.2.0、React Testing Library 16.3.3） | `frontend/package.json` |
 | カバレッジの道具 | JaCoCo 0.8.16（Gradleの`jacoco`プラグインで版を固定）、`@vitest/coverage-v8` 5.1.2（Vitestと同じ版） | `backend/build.gradle`、`frontend/package.json` |
+| Playwright | 1.66.1（`@playwright/test`。ブラウザはダウンロードせず、手元のGoogle Chromeを使う） | `frontend/package.json` |
+| Node.jsの型定義 | `@types/node` 26.6.12（設定ファイルとE2Eテストの型チェックだけに使う） | `frontend/package.json` |
 | Node.js | 26（手元は26.7.0。版の固定はしていない） | - |
 
 | 場所 | 技術 | 系列 | 根拠 |
@@ -44,6 +46,7 @@
 | APIのビルド | Gradle | 付属のWrapperでバージョンをそろえられる |
 | APIのテスト | JUnit、Testcontainers、MyBatis Spring Boot Starter Test 4.1.0（MyBatis本体のStarterと同じ版に固定） | 本番と同じ種類のDBで制約まで確かめられる。`@MybatisTest`でMapperだけを起動して確かめられる |
 | 画面のテスト | Vitest、React Testing Library | Viteの設定を共用でき、利用者の操作に近い形で確かめられる |
+| E2Eテスト | Playwright | 本物のブラウザで画面、API、DBをつないで確かめられる。画面とAPIの起動と停止、時計の操作、複数の利用者を分けたブラウザのコンテキストがそろっている |
 | ローカルのDB | Docker Compose | バージョンとポートをファイルで固定できる |
 
 ## 全体の構造
@@ -73,7 +76,7 @@ flowchart LR
 | 通信 | HTTP | HTTPS。Cookieに`Secure`を付ける |
 | 起動・停止の手順 | [backend/README.md](../backend/README.md#ローカルでの起動と停止) | 未決定。決まったら`docs/deployment.md`に書く |
 
-自動テストは、ローカルのDBとは別に、Testcontainersが使い捨てのPostgreSQLを立てて使います。
+自動テストは、ローカルのDBとは別に、Testcontainersが使い捨てのPostgreSQLを立てて使います。E2Eテストは、ローカルのPostgreSQLのコンテナの中に使い捨てのDB`raisetimeline_e2e`を作り、画面を127.0.0.1:5185、APIを127.0.0.1:8092で動かします（`scripts/run-e2e.sh`）。開発用のDB、画像、ログ、ポートとは分けています。
 
 監視の項目とログの設計は[監視運用設計書](monitoring-design.md)にあります。
 
