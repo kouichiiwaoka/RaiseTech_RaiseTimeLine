@@ -41,6 +41,10 @@ dist/
 build/
 # 画面のテストのカバレッジの報告
 coverage/
+# E2Eテスト（Playwright）の出力。トークンやCookieが入ることがある。scripts/run-e2e.shは一時ディレクトリへ出す
+playwright-report/
+test-results/
+blob-report/
 
 # ローカルに保存した投稿の画像
 backend/data/
