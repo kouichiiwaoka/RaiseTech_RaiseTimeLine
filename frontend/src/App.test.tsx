@@ -105,7 +105,7 @@ describe('SCR-01 ユーザー登録', () => {
     expect(calls.map((c) => c.path)).toEqual(['/api/auth/refresh']);
   });
 
-  it('T-4 成功すると、整えた値を送り、送信中を出してから仮の画面へ移る。Enterでも送れる', async () => {
+  it('T-4 成功すると、整えた値を送り、送信中を出してからタイムラインへ移る。Enterでも送れる', async () => {
     let release!: () => void;
     const wait = new Promise<void>((r) => (release = r));
     const calls = mockFetch({ '/api/auth/refresh': [UNAUTHORIZED], '/api/auth/signup': [{ status: 201, body: AUTH, wait }] });

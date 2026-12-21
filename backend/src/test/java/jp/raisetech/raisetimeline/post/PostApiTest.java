@@ -12,6 +12,8 @@ import jp.raisetech.raisetimeline.TestcontainersConfiguration;
 import jp.raisetech.raisetimeline.auth.Browser;
 import jp.raisetech.raisetimeline.auth.Browser.Part;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalServerPort;
@@ -325,16 +327,19 @@ class PostApiTest {
         assertThat(res.body()).contains("\"author\":{\"handle\":\"" + b.handle() + "\"");
     }
 
-    // T10
-    @Test
-    void 読み込みの間に投稿や削除があっても重複も飛ばしもしない() throws Exception {
+    // T10（全員の一覧はほかのテストの古い投稿も続くため、続きの先頭がこのテストの残りの投稿と一致することを見る）
+    @ParameterizedTest
+    @ValueSource(strings = {"following", "all"})
+    void 読み込みの間に投稿や削除があっても重複も飛ばしもしない(String scope) throws Exception {
+        // 全員の一覧はscopeを省略する
+        String list = scope.equals("following") ? "/api/posts?scope=following&" : "/api/posts?";
         Account a = signedUp();
         List<Long> created = new ArrayList<>();
         for (int i = 0; i < 25; i++) {
             created.add(createId(a.browser(), "続き" + i));
         }
         List<Long> newestFirst = created.reversed();
-        HttpResponse<String> first = a.browser().get("/api/posts?scope=following");
+        HttpResponse<String> first = a.browser().get(list);
         List<Long> page1 = ids(first.body());
         assertThat(page1).isEqualTo(newestFirst.subList(0, 20));
 
@@ -342,10 +347,30 @@ class PostApiTest {
         long removed = newestFirst.get(22);
         assertThat(a.browser().delete("/api/posts/" + removed).statusCode()).isEqualTo(204);
 
-        List<Long> page2 = ids(a.browser().get("/api/posts?scope=following&before=" + page1.get(19)).body());
+        List<Long> page2 = ids(a.browser().get(list + "before=" + page1.get(19)).body());
         List<Long> expected = new ArrayList<>(newestFirst.subList(20, 25));
         expected.remove(removed);
-        assertThat(page2).isEqualTo(expected).doesNotContain(added).doesNotContainAnyElementsOf(page1);
+        assertThat(page2.subList(0, expected.size())).isEqualTo(expected);
+        assertThat(page2).doesNotContain(added, removed).doesNotContainAnyElementsOf(page1)
+                .isSortedAccordingTo((p, q) -> Long.compare(q, p));
+        if (scope.equals("following")) {
+            assertThat(page2).isEqualTo(expected);
+        }
+    }
+
+    // ST-44-5（一覧と1件の応答に、投稿した人のメールアドレスを含めない）
+    @Test
+    void 投稿の一覧と1件の応答にメールアドレスを含めない() throws Exception {
+        Account a = signedUp();
+        long id = createId(a.browser(), "メールアドレスを出さない投稿");
+        for (String path : List.of("/api/posts", "/api/posts?scope=following", "/api/posts/" + id,
+                "/api/users/" + a.handle() + "/posts")) {
+            HttpResponse<String> res = a.browser().get(path);
+            assertThat(res.statusCode()).as(path).isEqualTo(200);
+            // 全員の一覧はほかのテストの本文も含むため、本文に出うる文字ではなく、項目名と自分のアドレスで確かめる
+            assertThat(res.body()).as(path).contains("\"handle\":\"" + a.handle() + "\"")
+                    .doesNotContain("\"email\"").doesNotContain(a.handle() + "@example.com");
+        }
     }
 
     // T11

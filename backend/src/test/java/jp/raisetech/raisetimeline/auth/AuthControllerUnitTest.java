@@ -42,7 +42,10 @@ import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.ResultMatcher;
 import tools.jackson.databind.json.JsonMapper;
 
-/** 登録・ログイン・refresh・ログアウト・自分の情報のコントローラーの単体テスト（DBを使わず、サービスはモック）。 */
+/**
+ * 登録・ログイン・refresh・ログアウト・自分の情報のコントローラーの単体テスト（DBを使わず、サービスはモック）。
+ * コメントのC-1からC-10は、このクラスの中だけのテストの番号で、受入条件のID（A-01など）とは別のもの。
+ */
 @ControllerTest(AuthController.class)
 class AuthControllerUnitTest {
 
@@ -110,7 +113,7 @@ class AuthControllerUnitTest {
 
     static final int SEVEN_DAYS = 604_800;
 
-    // A-1
+    // C-1
     @Test
     void 登録すると201でトークンと自分の情報とCookieを返し表示名は空白を除いて渡す() throws Exception {
         when(auth.signup(new SignupRequest("hanako@example.com", PASSWORD, "hanako", "花子"))).thenReturn(HANAKO);
@@ -133,7 +136,7 @@ class AuthControllerUnitTest {
                 Arguments.of("displayName", "😀".repeat(30)));
     }
 
-    // A-2
+    // C-2
     @ParameterizedTest
     @MethodSource("登録できる境界の値")
     void 登録の入力は上限と下限ちょうどまで受け付ける(String field, String value) throws Exception {
@@ -181,7 +184,7 @@ class AuthControllerUnitTest {
         verifyNoInteractions(auth, refreshTokens, jwtService);
     }
 
-    // A-3
+    // C-3
     @ParameterizedTest
     @MethodSource("登録できない値")
     void 登録の入力がルールに合わなければ400で項目と理由を返しサービスを呼ばない(String field, String value, String message)
@@ -189,7 +192,7 @@ class AuthControllerUnitTest {
         assertRejected(send("/api/auth/signup", with(SIGNUP, field, value)), field, message);
     }
 
-    // A-3
+    // C-3
     @Test
     void 登録の項目がすべて無ければ4項目の理由を返す() throws Exception {
         send("/api/auth/signup", Map.of())
@@ -198,7 +201,7 @@ class AuthControllerUnitTest {
         verifyNoInteractions(auth);
     }
 
-    // A-4
+    // C-4
     @Test
     void 登録済みなら409と項目を返しトークンもCookieも作らない() throws Exception {
         when(auth.signup(any())).thenThrow(
@@ -217,7 +220,7 @@ class AuthControllerUnitTest {
                 UsernamePasswordAuthenticationToken.authenticated(new LoginUser(USER, "hanako", null), null, List.of()));
     }
 
-    // A-5
+    // C-5
     @Test
     void ログインすると200で照合した人のトークンとCookieを返す() throws Exception {
         authenticated();
@@ -230,7 +233,7 @@ class AuthControllerUnitTest {
                 .andExpect(refreshCookie("new-refresh", SEVEN_DAYS));
     }
 
-    // A-5
+    // C-5
     @Test
     void 照合の後に人が消えていたらログインは401でトークンを作らない() throws Exception {
         authenticated();
@@ -251,7 +254,7 @@ class AuthControllerUnitTest {
                 Arguments.of("password", "", "パスワードを入力してください"));
     }
 
-    // A-6
+    // C-6
     @ParameterizedTest
     @MethodSource("ログインできない値")
     void ログインの入力が空か長すぎるかNULを含むメールアドレスなら400でサービスを呼ばない(String field, String value, String message)
@@ -259,7 +262,7 @@ class AuthControllerUnitTest {
         assertRejected(send("/api/auth/login", with(LOGIN, field, value)), field, message);
     }
 
-    // A-6（長さや形の違いは400にせず、サービスの照合に任せる）
+    // C-6（長さや形の違いは400にせず、サービスの照合に任せる）
     @Test
     void ログインは254文字のメールアドレスと73文字のパスワードをサービスに渡す() throws Exception {
         LoginRequest request = new LoginRequest(email(254), "a".repeat(73));
@@ -271,7 +274,7 @@ class AuthControllerUnitTest {
                 .andExpect(cookie().doesNotExist("refresh_token"));
     }
 
-    // A-6
+    // C-6
     @ParameterizedTest
     @ValueSource(strings = {"/api/auth/signup", "/api/auth/login"})
     void 登録とログインのJSONが壊れていれば400(String path) throws Exception {
@@ -281,7 +284,7 @@ class AuthControllerUnitTest {
         verifyNoInteractions(auth);
     }
 
-    // A-7
+    // C-7
     @Test
     void refreshすると作り直したトークンとCookieを返す() throws Exception {
         when(refreshTokens.rotate("old-refresh")).thenReturn(ISSUED);
@@ -295,7 +298,7 @@ class AuthControllerUnitTest {
         verify(refreshTokens, never()).start(USER);
     }
 
-    // A-7
+    // C-7
     @Test
     void refreshのCookieが無ければ401でCookieを消す() throws Exception {
         mvc.perform(post("/api/auth/refresh"))
@@ -306,7 +309,7 @@ class AuthControllerUnitTest {
         verifyNoInteractions(auth, jwtService);
     }
 
-    // A-7
+    // C-7
     @Test
     void refreshのトークンが使えなければ401でCookieを消す() throws Exception {
         when(refreshTokens.rotate("unknown")).thenReturn(null);
@@ -319,7 +322,7 @@ class AuthControllerUnitTest {
         verifyNoInteractions(auth, jwtService);
     }
 
-    // A-7
+    // C-7
     @Test
     void refreshの人が消えていたら401でCookieを消す() throws Exception {
         when(refreshTokens.rotate("old-refresh")).thenReturn(ISSUED);
@@ -332,7 +335,7 @@ class AuthControllerUnitTest {
         verifyNoInteractions(jwtService);
     }
 
-    // A-8
+    // C-8
     @Test
     void ログアウトすると204でその系列を失効させCookieを消す() throws Exception {
         when(jwtService.familyIdIgnoringExpiry("my-access")).thenReturn(FAMILY);
@@ -344,7 +347,7 @@ class AuthControllerUnitTest {
         verify(refreshTokens).revoke(FAMILY);
     }
 
-    // A-8（何を読んでも系列が返る状態にして、Bearerでなければ読まないことを確かめる）
+    // C-8（何を読んでも系列が返る状態にして、Bearerでなければ読まないことを確かめる）
     @ParameterizedTest
     @ValueSource(strings = {"", "Basic dXNlcjpwYXNz", "Bearer"})
     void Bearerでないヘッダーのログアウトはトークンとして読まず401(String authorization) throws Exception {
@@ -356,7 +359,7 @@ class AuthControllerUnitTest {
         verifyNoInteractions(jwtService, refreshTokens);
     }
 
-    // A-8
+    // C-8
     @Test
     void ヘッダーが無いか読めないトークンのログアウトは401で失効させない() throws Exception {
         mvc.perform(post("/api/auth/logout")).andExpect(status().isUnauthorized());
@@ -369,7 +372,7 @@ class AuthControllerUnitTest {
         verifyNoInteractions(refreshTokens);
     }
 
-    // A-9
+    // C-9
     @Test
     void 自分の情報を返し人が消えていたら401() throws Exception {
         when(auth.findUser(USER)).thenReturn(HANAKO, (User) null);
@@ -383,7 +386,7 @@ class AuthControllerUnitTest {
                 .andExpect(content().string(UNAUTHORIZED));
     }
 
-    // A-10（本番の設定。作るときと消すときの両方に付ける）
+    // C-10（本番の設定。作るときと消すときの両方に付ける）
     @Test
     void cookieSecureがtrueならどのCookieにもSecureを付ける() {
         AuthController controller = new AuthController(auth, jwtService, refreshTokens,

@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { bearer, fillLogin, headerName, loginByApi, newUser, postByApi } from './helpers';
+import { bearer, expectNoUnbuiltFeatures, fillLogin, headerName, loginByApi, newUser, postByApi } from './helpers';
 
 /**
  * M-1 登録、ログインへの移動と元の画面への戻り、ログインの継続、アクセストークンの期限（docs/testing/test-cases.md）。
@@ -10,6 +10,8 @@ test('M-1 登録・ログイン・ログアウトと、トークンの期限', a
 
   // 1. 新しいユーザーを登録すると、タイムラインが開く。ログアウトする
   await page.goto('/signup');
+  await expect(page.getByRole('button', { name: '登録' })).toBeVisible();
+  await expectNoUnbuiltFeatures(page); // ST-45-1（登録）
   await page.getByLabel('メールアドレス').fill(user.email);
   await page.getByLabel('パスワード').fill(user.password);
   await page.getByLabel('ユーザーID').fill(user.handle);
@@ -20,6 +22,7 @@ test('M-1 登録・ログイン・ログアウトと、トークンの期限', a
   await expect(headerName(page)).toContainText(user.displayName);
   await page.getByRole('button', { name: 'ログアウト' }).click();
   await expect(page).toHaveURL(/\/login$/);
+  await expectNoUnbuiltFeatures(page); // ST-45-1（ログイン）
 
   // 2. 詳細・プロフィール・フォローの一覧のURLは、ログイン画面へ移り、ログインすると開こうとした画面が開く
   const postId = await postByApi(request, await loginByApi(request, user), 'M1の投稿');
