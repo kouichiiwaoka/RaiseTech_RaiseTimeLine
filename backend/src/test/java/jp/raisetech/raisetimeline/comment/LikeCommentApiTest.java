@@ -202,6 +202,37 @@ class LikeCommentApiTest {
         assertThat(all).contains("\"likeCount\":1,\"liked\":true,\"commentCount\":3");
     }
 
+    // ST-30-3
+    @Test
+    void コメントを削除した後に取り直すと投稿の1件と一覧の数が減っている() throws Exception {
+        Account a = signedUp();
+        long id = post(a, "コメントを消す投稿");
+        long first = firstId(comment(a, id, "消すコメント").body());
+        comment(a, id, "残すコメント");
+        assertThat(a.browser().get("/api/posts/" + id).body()).contains("\"commentCount\":2");
+
+        assertThat(a.browser().delete("/api/comments/" + first).statusCode()).isEqualTo(204);
+
+        assertThat(a.browser().get("/api/posts/" + id).body()).contains("\"commentCount\":1");
+        assertThat(a.browser().get("/api/posts?scope=following").body())
+                .contains("\"id\":" + id + ",").contains("\"commentCount\":1").doesNotContain("\"commentCount\":2");
+        assertThat(ids(a.browser().get("/api/posts/" + id + "/comments").body())).hasSize(1).doesNotContain(first);
+    }
+
+    // ST-44-5
+    @Test
+    void コメントの一覧の応答にメールアドレスを含めない() throws Exception {
+        Account a = signedUp();
+        Account b = signedUp();
+        long id = post(a, "コメントの一覧を見る投稿");
+        comment(b, id, "Bのコメント");
+
+        HttpResponse<String> res = a.browser().get("/api/posts/" + id + "/comments");
+        assertThat(res.statusCode()).isEqualTo(200);
+        assertThat(res.body()).contains("\"handle\":\"" + b.handle() + "\"")
+                .doesNotContain("email").doesNotContain("@example.com");
+    }
+
     // ---- コメント ----
 
     @Test

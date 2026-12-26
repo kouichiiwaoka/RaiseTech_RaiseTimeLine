@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { card, commentByApi, followByApi, headerName, newUser, openAs, postByApi, signupByApi } from './helpers';
+import { card, commentByApi, expectNoUnbuiltFeatures, followByApi, headerName, newUser, openAs, postByApi, signupByApi } from './helpers';
 
 /** M-5 検索とフォロー、数と一覧、解除の保持、フォロー中のタブ、表示名の変更（docs/testing/test-cases.md）。 */
 
@@ -32,24 +32,30 @@ test('M-5 検索してフォローし、数と一覧が合い、解除と表示�
   await page.getByRole('button', { name: '検索' }).click();
   await page.getByRole('button', { name: `${b.displayName}をフォローする` }).click();
   await expect(page.getByRole('button', { name: `${b.displayName}をフォロー中。押すと解除` })).toBeVisible();
+  await expectNoUnbuiltFeatures(page); // ST-45-1（検索）
   await page.goto('/');
   await page.getByRole('tab', { name: 'フォロー中' }).click();
   await expect(card(page, 'M5のAの投稿')).toBeVisible();
   await expect(card(page, 'M5のBの投稿')).toBeVisible();
   await expect(card(page, 'M5のフォローしない人の投稿')).toHaveCount(0);
+  await expectNoUnbuiltFeatures(page); // ST-45-1（タイムライン）
 
   // 2. Bのプロフィールのフォロー中とフォロワーの数が、それぞれの一覧の人数と一致する
   await page.goto(`/users/${b.handle}`);
   await expect(page.getByRole('link', { name: 'フォロー中 2' })).toBeVisible();
   await expect(page.getByRole('link', { name: 'フォロワー 3' })).toBeVisible();
+  await expectNoUnbuiltFeatures(page); // ST-45-1（プロフィール）
   await page.getByRole('link', { name: 'フォロー中 2' }).click();
   await expect(page.locator('article.user-row')).toHaveCount(2);
   await page.getByRole('navigation', { name: 'フォローの一覧' }).getByRole('link', { name: 'フォロワー' }).click();
   await expect(page.locator('article.user-row')).toHaveCount(3);
   await expect(page.locator('article.user-row', { hasText: `@${a.handle}` })).toHaveCount(1);
+  await expectNoUnbuiltFeatures(page); // ST-45-1（フォローの一覧）
 
   // 3. Bのコメントの表示名からプロフィールを開いて解除し、読み込み直すと、解除した状態のままで、フォロワーの数が1減っている
   await page.goto(`/posts/${bPost}`);
+  await expect(card(page, 'M5のBのコメント')).toBeVisible();
+  await expectNoUnbuiltFeatures(page); // ST-45-1（投稿の詳細）
   await card(page, 'M5のBのコメント').getByRole('link', { name: new RegExp(b.displayName) }).click();
   await expect(page).toHaveURL(`/users/${b.handle}`);
   await page.getByRole('button', { name: `${b.displayName}をフォロー中。押すと解除` }).click();
@@ -69,6 +75,7 @@ test('M-5 検索してフォローし、数と一覧が合い、解除と表示�
   const renamed = 'M5探す人の新しい名前';
   await page.goto(`/users/${a.handle}`);
   await page.getByRole('button', { name: '編集' }).click();
+  await expectNoUnbuiltFeatures(page); // ST-45-1（プロフィールの編集）
   await page.getByRole('dialog').getByLabel('表示名').fill(renamed);
   await page.getByRole('dialog').getByRole('button', { name: '保存する' }).click();
   await expect(page.getByRole('dialog')).toHaveCount(0);

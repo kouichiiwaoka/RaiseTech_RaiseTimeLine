@@ -77,5 +77,22 @@ export async function openAs(browser: Browser, user: TestUser): Promise<Page> {
 /** ヘッダーの自分の表示名。 */
 export const headerName = (page: Page) => page.locator('header .me');
 
+/** A-45で作らない機能の言葉。 */
+const NOT_BUILT = /インプレッション|リツイート|リポスト|retweet|repost|impression/i;
+
+/**
+ * ST-45-1：今の画面に、作らない機能（インプレッション数とリツイート）の表示も操作も無いことを確かめる。
+ * 見える文字に加え、ボタンやリンクの名前になるaria-label・title・altも見る。
+ */
+export async function expectNoUnbuiltFeatures(page: Page): Promise<void> {
+  const texts = await page.evaluate(() => {
+    const attrs = [...document.querySelectorAll('[aria-label], [title], [alt]')].flatMap((el) =>
+      ['aria-label', 'title', 'alt'].map((a) => el.getAttribute(a) ?? ''),
+    );
+    return [document.body.innerText, ...attrs];
+  });
+  expect(texts.filter((t) => NOT_BUILT.test(t)), `${page.url()}に作らない機能の言葉がある`).toEqual([]);
+}
+
 /** 本文で投稿カード（またはコメント）を選ぶ。 */
 export const card = (page: Page, body: string) => page.locator('article.card').filter({ has: page.locator('.body', { hasText: body }) });

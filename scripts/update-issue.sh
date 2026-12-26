@@ -2,14 +2,14 @@
 # Issueの更新をまとめて行う。本文は標準入力で gh に渡す。
 #
 # 使い方（リポジトリのルートで実行）:
-#   scripts/update-issue.sh check    <Issue番号> <項目の文言> [見出し（既定: 進み具合）]
+#   scripts/update-issue.sh check    <Issue番号> <項目の文言> <見出し>（例: 引き継ぎ、作業の順番）
 #       見出し「## <見出し>」の範囲で、「- [ ] <文言>」と完全一致する行にチェックを付ける
 #   scripts/update-issue.sh add-item <Issue番号> <項目の文言> [見出し（既定: 作業の順番）]
 #       見出し「## <見出し>」の範囲の最後のチェックリスト項目の次に「- [ ] <文言>」を追記する。
 #       項目が無ければ「なし」などの空欄と置き換え、空欄も無ければ範囲の最後に足す
 #   scripts/update-issue.sh comment  <Issue番号> <本文のファイル | ->
 #       コメントを追加する（- は標準入力）
-#   scripts/update-issue.sh comment-check <Issue番号> <本文のファイル> <項目の文言> [見出し（既定: 進み具合）]
+#   scripts/update-issue.sh comment-check <Issue番号> <本文のファイル> <項目の文言> <見出し>
 #       項目が見つかることを確かめてから、コメントを追加し、その項目にチェックを付ける
 #   scripts/update-issue.sh move-item <元のIssue番号> <項目の文言> <移す先のIssue番号>
 #       引き継ぎの未完了の項目を、元のIssueへのリンクを付けて移す。移す先に書けたことを確かめてから
@@ -201,14 +201,15 @@ case "$action" in
       *$'\n'*|*$'\r'*) echo "文言に改行は使えません" >&2; exit 64 ;;
     esac
     # 先に項目を探す（見つからなければコメントも送らない）
-    check_item "${5:-進み具合}"
+    [ "$#" -eq 5 ] || usage
+    check_item "$5"
     gh issue comment "$issue" --body-file "$file"
     printf '%s' "$out" | gh issue edit "$issue" --body-file -
     echo "#$issue の「${text}」にチェックを付けました"
     ;;
   check)
-    [ "$#" -le 4 ] || usage
-    check_item "${4:-進み具合}"
+    [ "$#" -eq 4 ] || usage
+    check_item "$4"
     printf '%s' "$out" | gh issue edit "$issue" --body-file -
     echo "#$issue の「${text}」にチェックを付けました"
     ;;

@@ -216,14 +216,20 @@ describe('フォローのボタン', () => {
   });
 
   it.each([
-    ['500', FAIL],
-    ['404', NOT_FOUND],
-    ['通信の失敗', 'network' as const],
-  ])('F-2 失敗（%s）したら状態と数を戻し、操作できなかったと出す', async (_, reply) => {
-    await openOther({ 'DELETE /api/users/taro/follow': [reply] }, profile({ following: true }));
+    ['解除', '500', FAIL],
+    ['解除', '404', NOT_FOUND],
+    ['解除', '通信の失敗', 'network' as const],
+    ['フォロー', '500', FAIL],
+    ['フォロー', '通信の失敗', 'network' as const],
+  ])('F-2 %sが失敗（%s）したら状態と数を戻し、操作できなかったと出す', async (kind, _, reply) => {
+    const unfollow = kind === '解除';
+    await openOther(
+      { [`${unfollow ? 'DELETE' : 'PUT'} /api/users/taro/follow`]: [reply] },
+      profile({ following: unfollow }),
+    );
     await userEvent.click(followButton());
     expect(await screen.findByText(ACTION_FAILED)).toBeInTheDocument();
-    expect(followButton()).toHaveTextContent('フォロー中');
+    expect(followButton()).toHaveTextContent(unfollow ? 'フォロー中' : 'フォローする');
     expect(screen.getByText('フォロワー 12')).toBeInTheDocument();
   });
 

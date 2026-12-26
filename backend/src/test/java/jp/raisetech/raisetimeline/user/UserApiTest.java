@@ -429,10 +429,24 @@ class UserApiTest {
         assertThat(handles(second)).containsExactly(followed.get(1).handle(), followed.get(0).handle());
         assertThat(second.get("hasMore").asBoolean()).isFalse();
 
+        // ST-51-1：フォロワーも全体が新しい順に並ぶ（followed.get(20)が最後にフォローした）
+        List<String> newestFollowers = new ArrayList<>();
+        for (int i = 20; i >= 0; i--) {
+            newestFollowers.add(followed.get(i).handle());
+        }
         JsonNode followers = json(viewer.browser().get("/api/users/" + target.handle() + "/followers"));
-        assertThat(handles(followers).get(0)).isEqualTo(followed.get(20).handle());
+        assertThat(handles(followers)).isEqualTo(newestFollowers.subList(0, 20));
         assertThat(followers.get("items").get(0).get("following").asBoolean()).isTrue();
         assertThat(followers.get("hasMore").asBoolean()).isTrue();
+        long lastFollower = followers.get("items").get(19).get("followId").asLong();
+        JsonNode followers2 = json(viewer.browser().get("/api/users/" + target.handle() + "/followers?before=" + lastFollower));
+        assertThat(handles(followers2)).isEqualTo(newestFollowers.subList(20, 21));
+        assertThat(followers2.get("hasMore").asBoolean()).isFalse();
+
+        // ST-51-3：続きまで読んだ人数が、プロフィールの数と一致する
+        JsonNode profile = json(viewer.browser().get("/api/users/" + target.handle()));
+        assertThat(profile.get("followingCount").asLong()).isEqualTo(got.size() + handles(second).size());
+        assertThat(profile.get("followerCount").asLong()).isEqualTo(handles(followers).size() + handles(followers2).size());
 
         assertThat(viewer.browser().get("/api/users/" + target.handle() + "/followers?before=x").statusCode())
                 .isEqualTo(400);

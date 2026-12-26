@@ -221,6 +221,12 @@ class ImageApiTest {
         assertThat(five.statusCode()).isEqualTo(400);
         assertThat(five.body()).contains("{\"field\":\"images\",\"message\":\"画像は4枚までです\"}");
 
+        // ST-22-1：拡張子と種類をJPEGにした文字のファイルも、中身で断る
+        HttpResponse<String> textJpeg = post(a, new Part("images", "a.jpg", "image/jpeg",
+                "画像ではない".getBytes(StandardCharsets.UTF_8)));
+        assertThat(textJpeg.statusCode()).isEqualTo(400);
+        assertThat(textJpeg.body()).contains("{\"field\":\"images\",\"message\":\"画像はJPEGかPNGにしてください\"}");
+
         HttpResponse<String> text = post(a, pngPart(ok), new Part("images", "a.png", "image/png",
                 "画像ではない".getBytes(StandardCharsets.UTF_8)));
         assertThat(text.statusCode()).isEqualTo(400);
