@@ -38,6 +38,8 @@ describe('T-2 登録の入力ルールの境界', () => {
   it('メールアドレスは形式と254文字まで', () => {
     expect(errorOf({ email: 'abc' }).email).toBe('メールアドレスの形式で入力してください');
     expect(errorOf({ email: 'あ@example.com' }).email).toBe('メールアドレスの形式で入力してください');
+    expect(errorOf({ email: 'a@b@example.com' }).email).toBe('メールアドレスの形式で入力してください');
+    expect(errorOf({ email: 'a@example.com@b' }).email).toBe('メールアドレスの形式で入力してください');
     const local = 'a'.repeat(254 - '@example.com'.length);
     expect(errorOf({ email: `${local}@example.com` }).email).toBeUndefined();
     expect(errorOf({ email: `a${local}@example.com` }).email).toBe('メールアドレスは254文字までです');

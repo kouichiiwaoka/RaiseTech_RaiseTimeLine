@@ -1,15 +1,21 @@
-import { render, screen, within } from '@testing-library/react';
+import { act, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Post } from '../api/posts';
 import { fullTime } from '../lib/time';
 import type { ImageState } from '../lib/useImageUrl';
+import { FakeObserver, useFakeObserver } from '../test/harness';
 import { PostCard } from './PostCard';
 
 /** 投稿カードだけを描画するテスト。画像の取得はPostImages.test.tsxで確かめるため、状態を直接渡す。 */
-const images = vi.hoisted(() => ({ states: [] as unknown[] }));
-vi.mock('../lib/useImageUrl', () => ({ useImageUrls: () => images.states }));
+const images = vi.hoisted(() => ({ states: [] as unknown[], enabled: false }));
+vi.mock('../lib/useImageUrl', () => ({
+  useImageUrls: (_ids: number[], enabled: boolean) => {
+    images.enabled = enabled;
+    return images.states;
+  },
+}));
 
 const post = (patch: Partial<Post> = {}): Post => ({
   id: 5,
@@ -84,7 +90,7 @@ describe('PostCard', () => {
     const { onLike } = show(post({ liked, likeCount }));
     const button = screen.getByRole('button', { name: label });
     expect(button).toHaveTextContent(`${mark}${likeCount}`);
-    expect(button.classList.contains('liked')).toBe(liked);
+    expect(button.className).toBe(liked ? 'action like liked' : 'action like');
     await userEvent.click(button);
     expect(onLike).toHaveBeenCalledTimes(1);
   });
@@ -113,6 +119,8 @@ describe('PostCard', () => {
     show(withImages(4));
     const buttons = [1, 2, 3, 4].map((n) => screen.getByRole('button', { name: `佐藤太郎さんの投稿の画像${n}` }));
     expect(within(buttons[0]).getByRole('img')).toHaveAttribute('src', 'blob:1');
+    // 取れた画像は、画像の代替テキストがボタンの名前になる
+    expect(buttons.map((b) => b.hasAttribute('aria-label'))).toEqual([false, true, true, true]);
     expect(buttons[1]).toHaveTextContent('画像を読み込めませんでした');
     expect(buttons[2]).toHaveTextContent(/^$/);
     expect(buttons[3]).toHaveTextContent(/^$/);
@@ -129,5 +137,21 @@ describe('PostCard', () => {
     await userEvent.click(within(dialog).getByRole('button', { name: '閉じる' }));
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     expect(second).toHaveFocus();
+  });
+});
+
+describe('PostCardの画像の枠の監視', () => {
+  useFakeObserver();
+
+  it('PC-8 見えていない通知と見えた通知が一度に届いたら、その場で監視をやめて画像を取り始める', () => {
+    show(withImages(1));
+    const [observer] = FakeObserver.watchedImages();
+    expect(images.enabled).toBe(false);
+    act(() => {
+      observer.deliver([false, true]);
+      // 描画が進むと後片付けでも監視が止まるため、その前に確かめる
+      expect(observer.active).toBe(false);
+    });
+    expect(images.enabled).toBe(true);
   });
 });

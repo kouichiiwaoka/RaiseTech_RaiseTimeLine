@@ -25,7 +25,9 @@ function useShown(ref: RefObject<HTMLElement | null>) {
     );
     observer.observe(el);
     return () => observer.disconnect();
-  }, [ref, shown]);
+  },
+  // Stryker disable next-line ArrayDeclaration: 見えたときにその場で監視をやめるため、効果が動き直さなくても変わらない
+  [ref, shown]);
   return shown;
 }
 
@@ -41,12 +43,14 @@ function PostImages({ post }: { post: Post }) {
     shown,
   );
   const [open, setOpen] = useState<number | null>(null);
+  // Stryker disable next-line ArrayDeclaration: 描画のときに画像の番号の場所へボタンを入れるため、最初の中身は使わない
   const buttons = useRef<(HTMLButtonElement | null)[]>([]);
   const alts = post.images.map((_, i) => `${post.author.displayName}さんの投稿の画像${i + 1}`);
 
   const close = () => {
     const opener = open;
     setOpen(null);
+    // Stryker disable next-line ConditionalExpression, OptionalChaining: 拡大は画像のボタンからだけ開くため、番号とボタンは必ずある
     if (opener !== null) buttons.current[opener]?.focus();
   };
 
@@ -54,6 +58,7 @@ function PostImages({ post }: { post: Post }) {
     <>
       <div ref={frame} data-lazy-images="" className={post.images.length === 1 ? 'post-images single' : 'post-images'}>
         {post.images.map((image, i) => {
+          // Stryker disable next-line ObjectLiteral, StringLiteral: 取れた・失敗のどちらでもなければ、同じ空の枠を出す
           const state = states[i] ?? { status: 'loading' };
           return (
             <button

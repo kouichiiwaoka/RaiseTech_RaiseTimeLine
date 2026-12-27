@@ -7,12 +7,17 @@ import java.awt.image.BufferedImage;
 import java.io.ByteArrayInputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.Semaphore;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import javax.imageio.ImageIO;
 import jp.raisetech.raisetimeline.error.ApiException;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.test.util.ReflectionTestUtils;
 
 /** 画像の確かめと書き直し、保存先の鍵の確かめ（DBを使わない単体テスト）。 */
 class ImageProcessorTest {
@@ -67,6 +72,60 @@ class ImageProcessorTest {
         BufferedImage read = ImageIO.read(new ByteArrayInputStream(p.data()));
         assertThat(read.getWidth()).isEqualTo(10);
         assertThat(read.getHeight()).isEqualTo(20);
+    }
+
+    // 向きの上限
+    @Test
+    void Exifの向き8のJPEGも縦横を入れ替える() {
+        ImageProcessor.Processed p = processor.process(TestImages.withExif(TestImages.jpeg(20, 10), 8, "x"));
+        assertThat(p.width()).isEqualTo(10);
+        assertThat(p.height()).isEqualTo(20);
+    }
+
+    @Test
+    void 付加情報を読めなければ向きは1とする() {
+        assertThat(ImageProcessor.orientation(new byte[] {1, 2, 3})).isEqualTo(1);
+    }
+
+    // 量子化表（DQT）の先頭は、標準の値16を品質に応じて縮めたもの。品質0.9なら3、ImageIOの既定の0.75なら8
+    @Test
+    void JPEGは決めた品質で書き出す() {
+        byte[] input = TestImages.jpeg(20, 10);
+        assertThat(firstQuantizer(input)).isEqualTo(8);
+        assertThat(firstQuantizer(processor.process(input).data())).isEqualTo(3);
+    }
+
+    /** DQTの印（FF DB）の後ろの、長さ2バイトと表の番号1バイトの次にある値。 */
+    static int firstQuantizer(byte[] jpeg) {
+        for (int i = 0; i + 5 < jpeg.length; i++) {
+            if (jpeg[i] == (byte) 0xFF && jpeg[i + 1] == (byte) 0xDB) {
+                return jpeg[i + 5] & 0xFF;
+            }
+        }
+        throw new IllegalStateException("DQTが見つかりません");
+    }
+
+    @Test
+    void 展開の途中のデータを一時ファイルに書かない設定にする() {
+        ImageIO.setUseCache(true);
+        new ImageProcessor();
+        assertThat(ImageIO.getUseCache()).isFalse();
+    }
+
+    // 展開した画像は大きいため、メモリを使い切らないよう1枚ずつ扱う
+    @Test
+    void ほかの画像を展開している間は待ち終わったら続ける() throws Exception {
+        Semaphore decoding = (Semaphore) ReflectionTestUtils.getField(processor, "decoding");
+        byte[] input = TestImages.jpeg(20, 10);
+        decoding.acquire();
+        CompletableFuture<ImageProcessor.Processed> waiting = CompletableFuture.supplyAsync(() -> processor.process(input));
+        try {
+            assertThatThrownBy(() -> waiting.get(500, TimeUnit.MILLISECONDS)).isInstanceOf(TimeoutException.class);
+        } finally {
+            decoding.release();
+        }
+        assertThat(waiting.get(10, TimeUnit.SECONDS).width()).isEqualTo(20);
+        assertThat(decoding.availablePermits()).isEqualTo(1);
     }
 
     // 範囲外の向きは直さない

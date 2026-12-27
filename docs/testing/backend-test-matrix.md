@@ -11,7 +11,7 @@
 | 例外の変換 | 例外と状態コードごとの説明、ログに残すかどうか | なし（Springもデータベースも使わない） | `ApiExceptionHandlerUnitTest` |
 | サービス | 入力の境界、権限や有無による分岐、失敗したときの後始末、Mapperや保存先を呼ぶ順番と渡す値 | なし（Springもデータベースも使わない。Mapperなどはモック） | `*ServiceTest` |
 | Mapper | SQLの条件、並び順、件数、列の対応 | MyBatisと使い捨てのPostgreSQL | `*MapperTest`（`@MapperTest`） |
-| 部品 | 画像の書き直し、文字数の数え方、リクエストごとの記録 | なし（Springもデータベースも使わない） | `ImageProcessorTest`、`CodePointSizeTest`、`RequestLogFilterTest` |
+| 部品 | 画像の書き直し、文字数の数え方、リクエストごとの記録、API仕様書の公開のパス、ログインの照合に使うユーザー | なし（Springもデータベースも使わない） | `ImageProcessorTest`、`CodePointSizeTest`、`RequestLogFilterTest`、`OpenApiConfigTest`、`LoginUserTest` |
 
 `RestartTest`は、アプリを起動し直して署名の鍵の扱いを確かめる結合テストです。`HealthControllerTest`と`ApiExceptionHandlerTest`も、アプリ全体とデータベースを起動する結合テストです。データベースを使わないものは、名前を`UnitTest`で終えて見分けます。
 
@@ -46,6 +46,7 @@ Mapperのテストは、準備のデータを`TestRows`で入れ、各テスト�
 | `Bearer`でない`Authorization`は、トークンとして読まない | × | ○ |
 | 自分の情報の人が消えていたら401 | ○ | ○ |
 | `cookie-secure`が`true`なら、作るCookieと消すCookieに`Secure`を付ける | × | ○ |
+| 権限が足りなければ、共通の形の403を返す（`SecurityConfig`） | × | ○ |
 
 ### 投稿（PostController）
 

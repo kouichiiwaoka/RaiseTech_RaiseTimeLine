@@ -51,6 +51,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   // 送り直しでは、stateの反映を待たずに新しいトークンを使うため、refにも持つ
   const tokenRef = useRef<string | null>(null);
   // 自分でログアウトした後に届いた401では、refreshも期限切れの表示もしない
+  // Stryker disable next-line BooleanLiteral: ログインするとfalseにするため、最初の値は使わない
   const loggedOutRef = useRef(false);
 
   const signIn = useCallback((res: api.AuthResponse) => {
@@ -76,19 +77,26 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     let active = true;
     refreshOnce()
       .then((res) => {
+        // 下のactiveの4か所：効果が2回動いても1本のrefreshを共用し、同じ結果を2回入れるだけになる。
+        // 読み直し（retry）は前のrefreshが終わった後にだけ押せ、画面が消えた後の状態の更新はReactが無視する
+        // Stryker disable next-line ConditionalExpression: 上の理由
         if (active) signIn(res);
       })
       .catch((err) => {
+        // Stryker disable next-line ConditionalExpression: 同上
         if (!active) return;
         setStatus((s) => (s === 'checking' ? (isUnauthorized(err) ? 'signedOut' : 'failed') : s));
       });
+    // Stryker disable next-line BlockStatement: 同上
     return () => {
+      // Stryker disable next-line BooleanLiteral: 同上
       active = false;
     };
   }, [signIn, attempt]);
 
   const retry = useCallback(() => {
     setStatus('checking');
+    // Stryker disable next-line ArithmeticOperator: 値が変わりさえすれば読み直す
     setAttempt((n) => n + 1);
   }, []);
 
@@ -135,6 +143,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         throw err;
       }
     },
+    // Stryker disable next-line ArrayDeclaration: どちらの関数も作り直されない
     [signIn, expire],
   );
 

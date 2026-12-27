@@ -22,11 +22,13 @@ export function ConfirmDialog({
   const dialogRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
+    // Stryker disable next-line OptionalChaining: 描画の後なので要素は必ずある
     cancelRef.current?.focus();
   }, []);
 
   // 押したボタンが押せなくなるとフォーカスが外へ出るため、送信中はダイアログに置き、Escを受け取れるようにする
   useEffect(() => {
+    // Stryker disable next-line OptionalChaining: 描画の後なので要素は必ずある
     if (busy) dialogRef.current?.focus();
   }, [busy]);
 

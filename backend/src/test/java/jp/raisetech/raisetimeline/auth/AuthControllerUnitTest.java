@@ -8,6 +8,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.authentication;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -35,6 +36,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
+import org.springframework.security.authentication.TestingAuthenticationToken;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
@@ -44,7 +46,7 @@ import tools.jackson.databind.json.JsonMapper;
 
 /**
  * 登録・ログイン・refresh・ログアウト・自分の情報のコントローラーの単体テスト（DBを使わず、サービスはモック）。
- * コメントのC-1からC-10は、このクラスの中だけのテストの番号で、受入条件のID（A-01など）とは別のもの。
+ * コメントのC-1からC-11は、このクラスの中だけのテストの番号で、受入条件のID（A-01など）とは別のもの。
  */
 @ControllerTest(AuthController.class)
 class AuthControllerUnitTest {
@@ -384,6 +386,16 @@ class AuthControllerUnitTest {
         mvc.perform(get("/api/auth/me").with(jwt().jwt(j -> j.subject("11"))))
                 .andExpect(status().isUnauthorized())
                 .andExpect(content().string(UNAUTHORIZED));
+    }
+
+    // C-11（今は権限の区別が無く、匿名の人は401になるため、匿名ではないが認証の済んでいない人で403を起こす）
+    @Test
+    void 権限が足りなければ共通の形の403() throws Exception {
+        mvc.perform(get("/api/auth/me").with(authentication(new TestingAuthenticationToken("hanako", "x"))))
+                .andExpect(status().isForbidden())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
+                .andExpect(content().string("{\"message\":\"この操作はできません\",\"errors\":[]}"));
+        verifyNoInteractions(auth);
     }
 
     // C-10（本番の設定。作るときと消すときの両方に付ける）

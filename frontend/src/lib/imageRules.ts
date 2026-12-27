@@ -11,6 +11,7 @@ export const WRONG_TYPE = 'JPEGかPNGの画像を選んでください';
 
 /** 画像の縦横を読む。読めなければnullを返し、判断はAPIに任せる。テストで差し替えられるよう外に出す。 */
 export async function readImageSize(file: File): Promise<{ width: number; height: number } | null> {
+  // Stryker disable next-line ConditionalExpression: 関数が無ければ下の呼び出しが例外になり、同じnullを返す
   if (typeof createImageBitmap !== 'function') return null;
   try {
     const bitmap = await createImageBitmap(file);

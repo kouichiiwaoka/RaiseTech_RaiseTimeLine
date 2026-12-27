@@ -61,7 +61,7 @@ Issue・PRまたは作業報告に、次の形で計画を残す。実施前は�
 
 仕上げの全件は次の4つを指す。E2Eテストだけは、画面かAPIの動きに関わるファイルか、E2Eテスト自身を変えたときに含める。動きに関わるファイルは、コード（`frontend/src`、`backend/src/main`）と、実行時の設定・依存・DB（`frontend`と`backend`の直下の設定ファイル、ロックファイル、Gradleの設定、`docker/compose.yaml`）を指す。E2Eテスト自身は`frontend/e2e`、`frontend/playwright.config.ts`、`scripts/run-e2e.sh`を指す。単体・結合のテストやほかのスクリプトだけの変更では含めない。
 
-1. `backend/gradlew -p backend build --rerun`（バックエンドのビルドとテスト）
+1. `backend/gradlew -p backend test --rerun build`（バックエンドのビルドとテスト。`build --rerun`では、変更が無いとテストが飛ばされる）
 2. `npm test --prefix frontend`（画面のテスト）
 3. `npm run --prefix frontend build`（画面とE2Eの型チェックとビルド）
 4. `scripts/run-e2e.sh`（E2Eテスト。上の条件のときだけ）
@@ -100,7 +100,7 @@ Issue・PRまたは作業報告に、次の形で計画を残す。実施前は�
 
 | 確認 | コマンド |
 |---|---|
-| バックエンドのビルドとテスト | `backend/gradlew -p backend build --rerun` |
+| バックエンドのビルドとテスト | `backend/gradlew -p backend test --rerun build` |
 | バックエンドのテストだけ | `backend/gradlew -p backend test --rerun` |
 | テストを名前で絞る | `backend/gradlew -p backend test --rerun --tests <クラスの完全名>` |
 | 画面のテスト | `npm test --prefix frontend` |
@@ -154,6 +154,57 @@ Issue・PRまたは作業報告に、次の形で計画を残す。実施前は�
 壊した内容のファイルは、対象を一時ディレクトリへ`cp <対象> <一時ディレクトリの絶対パス>`で写すか、Readで読んでWriteで書いてから、Editで壊す。大きいファイルは`cp`を使うと、全文を読み書きせずに済む。`sed ... > 一時ファイル`のように、シェルで内容を書き換えながら作らない。書き込み先に変数（`$S/...`など）があると、`.claude/hooks/guard_bash.py`は書き込み先がリポジトリの外か判定できず、確認になるため。パスは変数を使わず絶対パスで書く。
 
 結果は第1章の表の「実施結果」に「修正前は失敗・修正後は成功」「実装前は失敗・実装後は成功」「壊すと失敗・戻すと成功」のように残す。失敗しなかった場合はテストを強めてやり直し、強められない場合は理由と残るリスクを書く。
+
+### ミューテーションテスト
+
+実装を道具が少しずつ壊し（変異）、テストが失敗するかを調べる。テストが失敗すれば、その変異を「倒した」と数える。倒せずに生き残った所は、確認が弱い所の候補になる。バックエンドはPIT、画面はStrykerを使い、ローカルで手で実行する。CIと仕上げの全件には含めず、スコアの下限も設けない。
+
+| 確認 | コマンド |
+|---|---|
+| 画面を絞る | `npm run --prefix frontend test:mutation -- --mutate src/lib/useLike.ts`（カンマ区切りで複数） |
+| 画面の全体 | `npm run --prefix frontend test:mutation` |
+| 前回の結果を使わない | 上の2つの最後に`--force`を付ける（絞るときは`-- --mutate <ファイル> --force`、全体は`-- --force`） |
+| バックエンドを絞る | `backend/gradlew -p backend pitest -PpitestClasses=<クラスの完全名> -PpitestTests=<テストクラスの完全名>`（それぞれカンマ区切りで複数） |
+| バックエンドの全体 | `backend/gradlew -p backend pitest` |
+
+- 全体は1時間前後かかる。テストを補う間は変えた所に絞り、全体は最後に1回だけ実行する。
+- PITとStrykerを同時に実行しない。ほかのテストやビルドとも重ねない。負荷で画面の表示を待つテストが時間切れになり、倒していない変異まで倒したと数えるため。
+- 出力はログのファイルに全部書き、途中で進み具合を読めるようにする。
+- Docker Desktopは、バックエンドの全体と、DBを使うテストに絞るときに要る。
+
+#### 前回の結果の使い回し
+
+どちらも、変わっていない所は前回の結果を使い回す。画面は`frontend/reports/stryker-incremental.json`、バックエンドは`backend/build/pitHistory.txt`に残る（どちらもGitの対象外）。バックエンドの絞った実行では、全体の履歴を欠けさせないよう使わない。
+
+バックエンドは、コードもテストも変わっていなければGradleが`pitest`を実行せずに終える（`UP-TO-DATE`）。それでも動かしたいときは最後に`--rerun`を付ける。
+
+道具が変化を調べるのは、変異させるファイルとテストだけである。次を変えたら、使い回さずに取り直す。画面は`--force`を付け、バックエンドは`backend/build/pitHistory.txt`を別の場所へ移してから実行する。
+
+- テストの共通の準備（`src/test/`、テストファイルの先頭の補助、`TestRows`など）
+- 変異させるファイルが使う、ほかのファイル
+- 設定ファイル、依存の版、SQL（MapperのXML）
+
+#### 結果の読み方
+
+報告は、画面が`frontend/reports/mutation/index.html`、バックエンドが`backend/build/reports/pitest/index.html`に出る。
+
+| 画面 | バックエンド | 意味 | すること |
+|---|---|---|---|
+| Killed、Timeout | KILLED、TIMED_OUT | 倒した | なし |
+| - | MEMORY_ERROR | メモリ不足で止まった。スコアでは倒した数に入るが、テストが見つけたとは限らない | 関係する単体テストに絞って実行し直し、KILLEDになるかを見る |
+| Survived | SURVIVED | テストは通ったが、失敗しなかった | 確認を強めるか、意味の変わらない変異なら外す |
+| No coverage | NO_COVERAGE | 通るテストが無い | テストを足すか、通ることの無い所なら外す |
+| Ignored | - | 理由を書いて外した | なし |
+
+スコアは目標にしない。1件ずつ、壊れたら利用者や運用が困るかを考えて決める。倒すためだけに、実装の書き方をそのままなぞるテストは足さない。
+
+バックエンドの結合テストは、Springの起動を使い回す。起動のときに1回だけ動く処理（`@Bean`の中身、springdocが作る仕様書など）は、変異を入れても動き直さず、結合テストで確かめていても生き残ることがある。このときは、設定のクラスを直接呼ぶ単体テストを足す。
+
+#### 意味の変わらない変異を外す
+
+- 画面：対象の行の直前に`// Stryker disable next-line <変異の種類>: <理由>`を書く。その行の同じ種類の変異は、テストで倒せるものもまとめて外れるため、種類を必ず書き、`all`は使わない。条件の変異（`ConditionalExpression`）は、常に真と常に偽の両方が外れる。動きが変わる方をテストが見つけることを、手で壊して確かめてから外す。
+- 画面のフックの空の依存の配列（`useEffect(..., [])`など）は、`frontend/stryker-ignore-empty-deps.mjs`がまとめて外す。
+- バックエンド：PITには行ごとに外す仕組みが無い。理由をIssueに書き、報告には生き残りのまま残す。
 
 ## 4. 結果を報告する
 
