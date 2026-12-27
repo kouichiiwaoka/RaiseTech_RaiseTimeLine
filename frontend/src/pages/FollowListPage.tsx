@@ -18,6 +18,7 @@ const EMPTY: Record<FollowTab, string> = {
  * タブを切り替えたときは一覧だけを作り直す。見出しをちらつかせず、前のタブの遅い応答を新しいタブに混ぜないため。
  */
 export function FollowListRoute({ tab }: { tab: FollowTab }) {
+  // Stryker disable next-line StringLiteral: URLの形からユーザーIDは必ずある
   const { handle = '' } = useParams();
   return <FollowListPage key={handle} handle={handle} tab={tab} />;
 }
@@ -25,6 +26,7 @@ export function FollowListRoute({ tab }: { tab: FollowTab }) {
 function FollowListPage({ handle, tab }: { handle: string; tab: FollowTab }) {
   const { authedRequest } = useAuth();
   const [owner, setOwner] = useState<Profile | null>(null);
+  // Stryker disable next-line StringLiteral: 描画の直後に動くloadが同じ値を入れる
   const [status, setStatus] = useState<'loading' | 'ready' | 'notFound' | 'failed'>('loading');
   const gen = useRef(0);
 
@@ -40,14 +42,19 @@ function FollowListPage({ handle, tab }: { handle: string; tab: FollowTab }) {
       if (g !== gen.current) return;
       setStatus(err instanceof ApiError && err.status === 404 ? 'notFound' : 'failed');
     }
-  }, [authedRequest, handle]);
+  },
+  // Stryker disable next-line ArrayDeclaration: authedRequestは作り直されず、handleが変わると画面ごと作り直す
+  [authedRequest, handle]);
 
   useEffect(() => {
     load();
+    // Stryker disable next-line BlockStatement: 画面が消えた後の状態の更新はReactが無視し、番号は次の読み込みでも増える
     return () => {
       gen.current++;
     };
-  }, [load]);
+  },
+  // Stryker disable next-line ArrayDeclaration: loadは作り直されない
+  [load]);
 
   const base = `/users/${encodeURIComponent(owner?.handle ?? handle)}`;
 
@@ -58,7 +65,9 @@ function FollowListPage({ handle, tab }: { handle: string; tab: FollowTab }) {
         {status === 'loading' && <p className="section center muted">読み込み中です</p>}
         {status === 'failed' && <LoadFailed onRetry={load} />}
         {status === 'notFound' && <NotFound />}
-        {status === 'ready' && owner && (
+        {
+          // Stryker disable next-line ConditionalExpression, LogicalOperator: 持ち主とreadyは同時に入り、その後にreadyから変わらない
+          status === 'ready' && owner && (
           <>
             <div className="section">
               <div className="list-head">
@@ -101,11 +110,13 @@ function FollowList({ handle, tab }: { handle: string; tab: FollowTab }) {
   const onActionFailed = useCallback(() => setToast(ACTION_FAILED), []);
   const fetchPage = useCallback(
     (last?: UserSummary) => listFollows(authedRequest, handle, tab, last?.followId),
+    // Stryker disable next-line ArrayDeclaration: authedRequestは作り直されず、handleとtabが変わると一覧ごと作り直す
     [authedRequest, handle, tab],
   );
   const list = useUserList(authedRequest, fetchPage, onActionFailed);
 
   useEffect(() => {
+    // Stryker disable next-line ConditionalExpression: 空のときに時計を動かしても、空の文字を空にするだけになる
     if (!toast) return;
     const timer = setTimeout(() => setToast(''), TOAST_MS);
     return () => clearTimeout(timer);
@@ -131,6 +142,7 @@ function FollowList({ handle, tab }: { handle: string; tab: FollowTab }) {
           {/* フォローを外しても行は消さず、ボタンを「フォローする」に変える。押し間違えをその場で戻せるように */}
           <UserRows
             items={list.items}
+            // Stryker disable next-line OptionalChaining: ログインしている間だけ描画するため、ユーザーは必ずある
             me={user?.handle}
             hasMore={list.hasMore}
             more={list.more}

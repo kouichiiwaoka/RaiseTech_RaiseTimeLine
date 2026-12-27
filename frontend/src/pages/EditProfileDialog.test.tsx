@@ -41,6 +41,14 @@ describe('EditProfileDialog 入力の検証', () => {
     expect(screen.getByText('3/160')).toHaveAttribute('class', 'count');
   });
 
+  it('EP-8 開いた直後は失敗の文言が無い。自己紹介160文字では文字数の色を変えない', () => {
+    open();
+    expect(alert()).toBeEmptyDOMElement();
+    expect(screen.getByRole('dialog')).toHaveAttribute('tabindex', '-1');
+    set(bio(), 'い'.repeat(160));
+    expect(screen.getByText('160/160')).toHaveAttribute('class', 'count');
+  });
+
   it.each([
     ['表示名1文字', 'a', ''],
     ['表示名30文字', 'あ'.repeat(30), ''],
@@ -83,6 +91,20 @@ describe('EditProfileDialog 入力の検証', () => {
     expect(name()).toBeInvalid();
     expect(bio()).toBeInvalid();
     expect(name()).toHaveFocus();
+  });
+
+  it.each([
+    { label: '表示名', fix: name, gone: '表示名を入力してください', kept: '自己紹介は160文字までです' },
+    { label: '自己紹介', fix: bio, gone: '自己紹介は160文字までです', kept: '表示名を入力してください' },
+  ])('EP-12 両方が誤りのとき「$label」だけを直すと、その理由だけが消える', async ({ fix, gone, kept }) => {
+    const { user } = open();
+    set(name(), '');
+    set(bio(), 'い'.repeat(161));
+    await user.click(saveButton());
+    expect(screen.getByText(gone)).toBeInTheDocument();
+    set(fix(), '直した');
+    expect(screen.queryByText(gone)).not.toBeInTheDocument();
+    expect(screen.getByText(kept)).toBeInTheDocument();
   });
 });
 
@@ -127,6 +149,15 @@ describe('EditProfileDialog 保存と閉じる操作', () => {
     expect(save).toHaveBeenCalledTimes(2);
   });
 
+  it('EP-10 400で知らない項目だけなら、自己紹介の入力欄へフォーカスを移さない', async () => {
+    const { user } = open(failWith(new ApiError(400, 'x', [{ field: 'x', message: '知らない理由' }])));
+    await user.click(saveButton());
+    expect(alert()).toHaveTextContent(SAVE_FAILED);
+    // フォーカスの移動は次のフレームで行うため、1フレーム待つ
+    await act(() => new Promise<void>((r) => requestAnimationFrame(() => r())));
+    expect(screen.getByRole('dialog')).toHaveFocus();
+  });
+
   it('EP-6 送信中は閉じられず、再度送れず、入力は読み取り専用で、Tabは中を回る', async () => {
     const { save, onCancel, user } = open(vi.fn((_: ProfileInput) => new Promise<Profile>(() => {})));
     await user.click(saveButton());
@@ -158,5 +189,26 @@ describe('EditProfileDialog 保存と閉じる操作', () => {
     await user.click(screen.getByRole('button', { name: 'キャンセル' }));
     expect(onCancel).toHaveBeenCalledTimes(2);
     expect(save).not.toHaveBeenCalled();
+  });
+
+  it('EP-9 送信とEscで、ブラウザの既定の動きを止める', async () => {
+    open();
+    // 止めたときにfalseが返る
+    expect(fireEvent.keyDown(name(), { key: 'Escape' })).toBe(false);
+    expect(fireEvent.submit(screen.getByRole('dialog'))).toBe(false);
+    await act(async () => {});
+  });
+
+  it('EP-11 TabとShift+Tabは項目を1つずつ順に回り、端でだけ反対の端へ移る', async () => {
+    const { user } = open();
+    const cancel = () => screen.getByRole('button', { name: 'キャンセル' });
+    for (const next of [bio, cancel, saveButton, name]) {
+      await user.tab();
+      expect(next()).toHaveFocus();
+    }
+    for (const previous of [saveButton, cancel, bio, name]) {
+      await user.tab({ shift: true });
+      expect(previous()).toHaveFocus();
+    }
   });
 });
