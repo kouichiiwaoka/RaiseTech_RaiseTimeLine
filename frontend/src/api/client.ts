@@ -38,7 +38,9 @@ export async function request<T>(path: string, init: RequestOptions): Promise<T>
     res = await fetch(path, {
       method: init.method,
       headers,
-      body: init.body === undefined ? undefined : isForm ? (init.body as FormData) : JSON.stringify(init.body),
+      // Stryker disable next-line ConditionalExpression: undefinedはJSON.stringifyに渡してもundefinedになる
+      body: init.body === undefined ? undefined
+        : isForm ? (init.body as FormData) : JSON.stringify(init.body),
       credentials: 'same-origin',
     });
   } catch {
@@ -59,7 +61,9 @@ export async function request<T>(path: string, init: RequestOptions): Promise<T>
   let errors: FieldError[] = [];
   try {
     const data = await res.json();
+    // Stryker disable next-line OptionalChaining: 本文がnullなら例外になり、下のcatchで同じ空の値になる
     message = typeof data?.message === 'string' ? data.message : '';
+    // Stryker disable next-line OptionalChaining: 同上
     errors = Array.isArray(data?.errors) ? data.errors : [];
   } catch {
     // 本文がJSONでなければ、状態コードだけで扱う

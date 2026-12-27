@@ -18,6 +18,8 @@
 | Vite | 8.4.2（`@vitejs/plugin-react` 6.3.1） | `frontend/package.json` |
 | Vitest | 5.1.2（jsdom 31.2.0、React Testing Library 16.3.3） | `frontend/package.json` |
 | カバレッジの道具 | JaCoCo 0.8.16（Gradleの`jacoco`プラグインで版を固定）、`@vitest/coverage-v8` 5.1.2（Vitestと同じ版） | `backend/build.gradle`、`frontend/package.json` |
+| PIT | 1.31.1（Gradleの`info.solidsoft.pitest` 1.19.0、`pitest-junit5-plugin` 1.2.3、`pitest-history-plugin` 0.0.1） | `backend/build.gradle` |
+| Stryker | 10.2.0（`@stryker-mutator/core`と`@stryker-mutator/vitest-runner`） | `frontend/package.json` |
 | Playwright | 1.66.1（`@playwright/test`。ブラウザはダウンロードせず、手元のGoogle Chromeを使う） | `frontend/package.json` |
 | Node.jsの型定義 | `@types/node` 26.6.12（設定ファイルとE2Eテストの型チェックだけに使う） | `frontend/package.json` |
 | Node.js | 26（手元は26.7.0。版の固定はしていない） | - |
@@ -46,6 +48,7 @@
 | APIのビルド | Gradle | 付属のWrapperでバージョンをそろえられる |
 | APIのテスト | JUnit、Testcontainers、MyBatis Spring Boot Starter Test 4.1.0（MyBatis本体のStarterと同じ版に固定） | 本番と同じ種類のDBで制約まで確かめられる。`@MybatisTest`でMapperだけを起動して確かめられる |
 | 画面のテスト | Vitest、React Testing Library | Viteの設定を共用でき、利用者の操作に近い形で確かめられる |
+| テストの検出力の確認 | PIT、Stryker | 実装を少しずつ壊し、失敗しないテストを見つけられる。JUnitとVitestのテストをそのまま使え、前回の結果を使い回せる |
 | E2Eテスト | Playwright | 本物のブラウザで画面、API、DBをつないで確かめられる。画面とAPIの起動と停止、時計の操作、複数の利用者を分けたブラウザのコンテキストがそろっている |
 | ローカルのDB | Docker Compose | バージョンとポートをファイルで固定できる |
 

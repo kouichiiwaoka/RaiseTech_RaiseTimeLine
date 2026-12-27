@@ -49,10 +49,13 @@ export function useUserList(send: Send, fetchPage: (last?: UserSummary) => Promi
 
   useEffect(() => {
     load();
+    // Stryker disable next-line BlockStatement: 画面が消えた後の状態の更新はReactが無視し、番号は次の読み込みでも増える
     return () => {
       gen.current++;
     };
-  }, [load]);
+  },
+  // Stryker disable next-line ArrayDeclaration: loadは作り直されない
+  [load]);
 
   const loadMore = useCallback(async () => {
     const last = itemsRef.current[itemsRef.current.length - 1];

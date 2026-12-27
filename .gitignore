@@ -41,6 +41,9 @@ dist/
 build/
 # 画面のテストのカバレッジの報告
 coverage/
+# ミューテーションテスト（Stryker）の報告と作業用の写し
+frontend/reports/
+frontend/.stryker-tmp/
 # E2Eテスト（Playwright）の出力。トークンやCookieが入ることがある。scripts/run-e2e.shは一時ディレクトリへ出す
 playwright-report/
 test-results/

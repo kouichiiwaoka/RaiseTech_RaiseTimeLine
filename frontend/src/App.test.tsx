@@ -118,6 +118,7 @@ describe('SCR-01 ユーザー登録', () => {
     release();
     expect(await screen.findByRole('heading', { name: 'タイムライン' })).toBeInTheDocument();
     const sent = calls.find((c) => c.path === '/api/auth/signup')!;
+    expect(sent.init.method).toBe('POST');
     expect(bodyOf(sent)).toEqual({ email: 'hanako@example.com', password: 'password123', handle: 'hanako', displayName: '山田花子' });
   });
 
@@ -207,6 +208,7 @@ describe('SCR-02 ログイン', () => {
     await user.click(screen.getByRole('button', { name: 'ログアウト' }));
     expect(await screen.findByRole('heading', { name: 'ログイン' })).toBeInTheDocument();
     const logout = calls.find((c) => c.path === '/api/auth/logout')!;
+    expect(logout.init.method).toBe('POST');
     expect((logout.init.headers as Record<string, string>).Authorization).toBe('Bearer access-1');
   });
 

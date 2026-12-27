@@ -33,6 +33,14 @@ describe('safeNext', () => {
     ['?next=%2FLogin%2F', '/'],
     ['?next=%2Fsignup%3Fnext%3D%252F', '/'],
     ['?next=%2Fsearch&next=%2F%2Fevil.example', '/search'],
+    // 外部のURLにパスが付いても、パスだけを使わない
+    ['?next=%2F%09%2Fevil.example%2Fusers', '/'],
+    // URLとして読めない（タブが除かれて//[になる）
+    ['?next=%2F%09%2F%5B', '/'],
+    ['?next=%2Flogin%2F%2F', '/'],
+    // 断るのは先頭の//と/\だけ
+    ['?next=%2Fusers%2F%2F', '/users//'],
+    ['?next=%2Fusers%2F%5C', '/users//'],
   ])('T-11e %sは%sへ戻す', (search, expected) => {
     expect(safeNext(search)).toBe(expected);
   });

@@ -29,6 +29,7 @@ export function ImageViewer({
   const last = index === images.length - 1;
 
   useEffect(() => {
+    // Stryker disable next-line OptionalChaining: 描画の後なので要素は必ずある
     closeRef.current?.focus();
   }, []);
 
@@ -36,7 +37,9 @@ export function ImageViewer({
     if (to < 0 || to >= images.length) return;
     setIndex(to);
     // 端へ移ると押したボタンが押せなくなりフォーカスが外れるため、反対側のボタンへ移す
+    // Stryker disable next-line OptionalChaining: 「前へ」と「次へ」は必ず一緒に出る
     if (to === 0 && document.activeElement === prevRef.current) nextRef.current?.focus();
+    // Stryker disable next-line OptionalChaining: 同上
     if (to === images.length - 1 && document.activeElement === nextRef.current) prevRef.current?.focus();
   };
 

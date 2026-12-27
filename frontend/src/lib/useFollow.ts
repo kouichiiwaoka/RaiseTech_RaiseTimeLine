@@ -10,6 +10,7 @@ import { setFollow, type FollowState } from '../api/users';
 export function useFollow(send: Send, update: (handle: string, state: FollowState) => void, onFail: (err: unknown) => void) {
   const [busy, setBusy] = useState<ReadonlySet<string>>(new Set());
   const busyRef = useRef(new Set<string>());
+  // Stryker disable next-line BooleanLiteral: 描画の直後に下の効果がtrueにする
   const alive = useRef(true);
   useEffect(() => {
     alive.current = true;
@@ -34,6 +35,7 @@ export function useFollow(send: Send, update: (handle: string, state: FollowStat
         onFail(err);
       } finally {
         busyRef.current.delete(handle);
+        // Stryker disable next-line ConditionalExpression: 画面が消えた後の状態の更新はReactが無視する
         if (alive.current) setBusy(new Set(busyRef.current));
       }
     },

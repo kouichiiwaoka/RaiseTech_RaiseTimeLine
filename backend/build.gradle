@@ -2,6 +2,8 @@ plugins {
     id 'java'
     // テストのカバレッジを測る（operations/testing-rules.md 第3章）
     id 'jacoco'
+    // ミューテーションテスト（operations/testing-rules.md 第3章）。ローカルで手で実行する
+    id 'info.solidsoft.pitest' version '1.19.0'
     id 'org.springframework.boot' version '4.2.0'
     id 'io.spring.dependency-management' version '1.1.7'
 }
@@ -42,6 +44,9 @@ dependencies {
     testImplementation 'org.testcontainers:testcontainers-junit-jupiter'
     testImplementation 'org.testcontainers:testcontainers-postgresql'
     testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+
+    // PITの本体だけでは、前回の結果を使い回せない
+    pitest 'org.pitest:pitest-history-plugin:0.0.1'
 }
 
 // プラグインの既定の版は古くJava 25のクラスを読めないため、版を固定する
@@ -55,6 +60,24 @@ tasks.named('jacocoTestReport') {
         xml.required = true
         html.required = true
     }
+}
+
+// 報告は見るだけで、スコアの下限による失敗にはしない。buildやtestからは走らせない
+// -PpitestClasses=<クラス>で変異させるクラスを、-PpitestTests=<クラス>で動かすテストを絞る（カンマ区切り）
+def pitestClasses = providers.gradleProperty('pitestClasses').getOrNull()
+def pitestTests = providers.gradleProperty('pitestTests').getOrNull()
+pitest {
+    pitestVersion = '1.31.1'
+    junit5PluginVersion = '1.2.3'
+    targetClasses = pitestClasses ? pitestClasses.split(',').toList() : ['jp.raisetech.*']
+    targetTests = pitestTests ? pitestTests.split(',').toList() : ['jp.raisetech.*']
+    // 前回の結果をbuild/pitHistory.txtに残して使い回す。絞った実行では、全体の履歴を欠けさせないよう使わない
+    enableDefaultIncrementalAnalysis = !pitestClasses && !pitestTests
+    // 起動クラスは変異させても意味が無い
+    excludedClasses = ['jp.raisetech.*Application']
+    threads = 4
+    outputFormats = ['HTML', 'XML']
+    timestampedReports = false
 }
 
 tasks.named('test') {

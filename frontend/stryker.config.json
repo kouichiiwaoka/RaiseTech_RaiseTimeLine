@@ -1,0 +1,24 @@
+{
+  "$schema": "./node_modules/@stryker-mutator/core/schema/stryker-schema.json",
+  "_comment": "ミューテーションテスト（operations/testing-rules.md 第3章）。npm run --prefix frontend test:mutationで手で実行する。スコアの下限による失敗にはしない",
+  "testRunner": "vitest",
+  "vitest": { "configFile": "vite.config.ts" },
+  "mutate": [
+    "src/**/*.{ts,tsx}",
+    "!src/**/*.test.{ts,tsx}",
+    "!src/test/**",
+    "!src/main.tsx",
+    "!src/**/*.d.ts"
+  ],
+  "plugins": ["@stryker-mutator/*", "./stryker-ignore-empty-deps.mjs"],
+  "ignorers": ["empty-deps"],
+  "incremental": true,
+  "incrementalFile": "reports/stryker-incremental.json",
+  "checkers": [],
+  "reporters": ["html", "json", "clear-text", "progress"],
+  "htmlReporter": { "fileName": "reports/mutation/index.html" },
+  "jsonReporter": { "fileName": "reports/mutation/mutation.json" },
+  "thresholds": { "high": 80, "low": 60, "break": null },
+  "concurrency": 4,
+  "tempDirName": ".stryker-tmp"
+}

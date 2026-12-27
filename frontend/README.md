@@ -87,4 +87,5 @@ scripts/run-e2e.sh
 | `src/test/` | 画面のテストで共用するAPIの偽物と準備 |
 | `e2e/` | E2Eテスト（M-1からM-5）と共用の補助 |
 | `playwright.config.ts` | E2Eテストの設定。`scripts/run-e2e.sh`から使う |
+| `stryker.config.json`、`stryker-ignore-empty-deps.mjs` | ミューテーションテスト（[テスト運用ルール](../operations/testing-rules.md#ミューテーションテスト)）の設定と、除外の部品 |
 | `tsconfig.node.json` | 設定ファイルとE2Eテストの型チェックの設定 |

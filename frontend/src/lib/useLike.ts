@@ -8,6 +8,7 @@ import { setLike, type Post, type Send } from '../api/posts';
 export function useLike(send: Send, update: (id: number, patch: Partial<Post>) => void, onFail: (err: unknown) => void) {
   const [busy, setBusy] = useState<ReadonlySet<number>>(new Set());
   const busyRef = useRef(new Set<number>());
+  // Stryker disable next-line BooleanLiteral: 描画の直後に下の効果がtrueにする
   const alive = useRef(true);
   useEffect(() => {
     alive.current = true;
@@ -32,6 +33,7 @@ export function useLike(send: Send, update: (id: number, patch: Partial<Post>) =
         onFail(err);
       } finally {
         busyRef.current.delete(post.id);
+        // Stryker disable next-line ConditionalExpression: 画面が消えた後の状態の更新はReactが無視する
         if (alive.current) setBusy(new Set(busyRef.current));
       }
     },

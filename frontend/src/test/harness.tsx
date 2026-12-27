@@ -63,7 +63,14 @@ export class FakeObserver {
     this.active = false;
   }
   notify(isIntersecting = true) {
-    act(() => this.callback([{ isIntersecting } as IntersectionObserverEntry], this as unknown as IntersectionObserver));
+    act(() => this.deliver([isIntersecting]));
+  }
+  /** 見えたかどうかの変化を、1回の通知でまとめて届ける。呼ぶ側でactに包む。 */
+  deliver(changes: boolean[]) {
+    this.callback(
+      changes.map((isIntersecting) => ({ isIntersecting }) as IntersectionObserverEntry),
+      this as unknown as IntersectionObserver,
+    );
   }
   /** 一覧が出ても、読み込み中の印が消えて監視が付くのは次の描画のため、監視が付くまで待つ。 */
   static async reveal() {

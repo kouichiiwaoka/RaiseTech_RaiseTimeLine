@@ -13,11 +13,14 @@ function setup(kind: 'like' | 'follow') {
   const update = vi.fn();
   const onFail = vi.fn();
   const like = kind === 'like';
-  const { result, unmount } = renderHook(() => {
-    const likes = useLike(send as unknown as Send, update, onFail);
-    const follows = useFollow(send as unknown as Send, update, onFail);
-    return like ? likes : follows;
-  });
+  const { result, unmount, rerender } = renderHook(
+    (props: { update: typeof update }) => {
+      const likes = useLike(send as unknown as Send, props.update, onFail);
+      const follows = useFollow(send as unknown as Send, props.update, onFail);
+      return like ? likes : follows;
+    },
+    { initialProps: { update } },
+  );
   const target = (n: number) => (like ? n : `user${n}`);
   const state = (on: boolean, count: number) => (like ? { liked: on, likeCount: count } : { following: on, followerCount: count });
   const press = (n: number, on: boolean, count: number) =>
@@ -27,7 +30,7 @@ function setup(kind: 'like' | 'follow') {
     });
   const settle = (run: (reply: Reply) => void, i = 0) => act(async () => run(replies[i]));
   const busy = () => [...result.current.busy];
-  return { send, update, onFail, unmount, target, state, press, settle, busy };
+  return { send, update, onFail, unmount, rerender, target, state, press, settle, busy };
 }
 
 describe.each(['like', 'follow'] as const)('%sの付け外し', (kind) => {
@@ -81,5 +84,14 @@ describe.each(['like', 'follow'] as const)('%sの付け外し', (kind) => {
     await t.settle(run);
     expect(t.update).toHaveBeenCalledTimes(1);
     expect(t.onFail).not.toHaveBeenCalled();
+  });
+
+  it('HK-9 渡す関数が変わった後に押すと、新しい関数を呼ぶ', async () => {
+    const t = setup(kind);
+    const update = vi.fn();
+    t.rerender({ update });
+    await t.press(1, false, 4);
+    expect(update).toHaveBeenCalledWith(t.target(1), t.state(true, 5));
+    expect(t.update).not.toHaveBeenCalled();
   });
 });

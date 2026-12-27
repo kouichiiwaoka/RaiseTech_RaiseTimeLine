@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import type { ImageState } from '../lib/useImageUrl';
@@ -6,7 +6,7 @@ import { ImageViewer } from './ImageViewer';
 
 /** MDL-03（画像の拡大）だけを描画するテスト。 */
 const ready = (n: number): ImageState => ({ status: 'ready', url: `blob:${n}` });
-const alts = ['画像1', '画像2', '画像3'];
+const alts = ['画像1', '画像2', '画像3', '画像4'];
 
 function open(images: ImageState[], start = 0) {
   const onClose = vi.fn();
@@ -68,7 +68,11 @@ describe('ImageViewer', () => {
     expect(button('閉じる')).toHaveFocus();
     await user.tab({ shift: true });
     expect(button('次へ')).toHaveFocus();
+    await user.tab();
+    expect(button('閉じる')).toHaveFocus();
     const dialog = screen.getByRole('dialog', { name: '画像の拡大' });
+    // フォーカスは受け取れるが、Tabキーで移る先には入れない
+    expect(dialog).toHaveAttribute('tabindex', '-1');
     dialog.focus();
     await user.tab();
     expect(button('前へ')).toHaveFocus();
@@ -105,5 +109,37 @@ describe('ImageViewer', () => {
     change(three.slice(0, 2));
     expect(screen.getByText('2/2')).toBeInTheDocument();
     expect(screen.getByRole('img', { name: '画像2' })).toHaveAttribute('src', 'blob:2');
+  });
+
+  it('IV-8 矢印キーで端へ移っても、「閉じる」のフォーカスを動かさない', async () => {
+    const { user } = open(three, 1);
+    await user.keyboard('{ArrowLeft}');
+    expect(screen.getByText('1/3')).toBeInTheDocument();
+    expect(button('閉じる')).toHaveFocus();
+    await user.keyboard('{ArrowRight}{ArrowRight}');
+    expect(screen.getByText('3/3')).toBeInTheDocument();
+    expect(button('閉じる')).toHaveFocus();
+  });
+
+  it('IV-8 端でない画像へ移るときは、押したボタンのフォーカスを動かさない', async () => {
+    const { user } = open([...three, ready(4)], 2);
+    await user.click(button('前へ'));
+    expect(screen.getByText('2/4')).toBeInTheDocument();
+    expect(button('前へ')).toHaveFocus();
+    await user.click(button('次へ'));
+    expect(button('次へ')).toHaveFocus();
+  });
+
+  it('IV-9 最後で右の矢印キーを押した後に枚数が増えても、次の画像へ飛ばない', async () => {
+    const { user, change } = open(three, 2);
+    await user.keyboard('{ArrowRight}');
+    change([...three, ready(4)]);
+    expect(screen.getByText('3/4')).toBeInTheDocument();
+  });
+
+  it.each(['Escape', 'ArrowLeft', 'ArrowRight'])('IV-10 %sではブラウザの既定の動きを止める', (key) => {
+    open(three, 1);
+    // fireEventは、既定の動きが止められたらfalseを返す
+    expect(fireEvent.keyDown(button('閉じる'), { key })).toBe(false);
   });
 });

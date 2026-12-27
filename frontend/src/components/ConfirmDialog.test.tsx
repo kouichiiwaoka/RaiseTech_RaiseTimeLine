@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import { ConfirmDialog } from './ConfirmDialog';
@@ -58,5 +58,20 @@ describe('ConfirmDialog', () => {
     await user.click(screen.getByRole('button', { name: '送信中' }));
     expect(onConfirm).not.toHaveBeenCalled();
     expect(onCancel).not.toHaveBeenCalled();
+  });
+
+  it('CD-5 開いた後で送信中になったら、押せなくなったボタンからダイアログへフォーカスを移す', () => {
+    const view = (busy: boolean) => <ConfirmDialog message="削除しますか？" busy={busy} onConfirm={() => {}} onCancel={() => {}} />;
+    const { rerender } = render(view(false));
+    expect(cancel()).toHaveFocus();
+    rerender(view(true));
+    expect(screen.getByRole('dialog')).toHaveFocus();
+  });
+
+  it('CD-6 Escではブラウザの既定の動きを止め、ダイアログ自身はTabキーで移る先に入れない', () => {
+    open();
+    // fireEventは、既定の動きが止められたらfalseを返す
+    expect(fireEvent.keyDown(cancel(), { key: 'Escape' })).toBe(false);
+    expect(screen.getByRole('dialog')).toHaveAttribute('tabindex', '-1');
   });
 });
