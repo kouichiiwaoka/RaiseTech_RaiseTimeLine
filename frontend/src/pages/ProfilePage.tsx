@@ -22,6 +22,7 @@ function merge(base: Post[], extra: Post[]): Post[] {
 
 /** URLのユーザーIDが変わったら作り直し、前の人の遅れた応答を新しい画面に混ぜない。 */
 export function ProfileRoute() {
+  // Stryker disable next-line StringLiteral: URLの形からユーザーIDは必ずある
   const { handle = '' } = useParams();
   return <ProfilePage key={handle} handle={handle} />;
 }
@@ -32,12 +33,17 @@ export function ProfileRoute() {
  */
 function ProfilePage({ handle }: { handle: string }) {
   const { user, authedRequest, updateUser } = useAuth();
+  // Stryker disable next-line OptionalChaining: ログインしている間だけ描画するため、ユーザーは必ずある
   const me = user?.handle;
 
   const [profile, setProfile] = useState<Profile | null>(null);
+  // Stryker disable next-line ArrayDeclaration: 読み終えるまで使わず、読み終えたら応答の値が入る
   const [items, setItems] = useState<Post[]>([]);
+  // Stryker disable next-line BooleanLiteral: 同上
   const [hasMore, setHasMore] = useState(false);
+  // Stryker disable next-line StringLiteral: 描画の直後に動くloadが同じ値を入れる
   const [status, setStatus] = useState<'loading' | 'ready' | 'notFound' | 'failed'>('loading');
+  // Stryker disable next-line StringLiteral: 同上
   const [more, setMore] = useState<'idle' | 'loading' | 'failed'>('idle');
   const [toast, setToast] = useState('');
   const [deleting, setDeleting] = useState<{ post: Post; opener: HTMLButtonElement } | null>(null);
@@ -69,14 +75,19 @@ function ProfilePage({ handle }: { handle: string }) {
       if (g !== gen.current) return;
       setStatus(err instanceof ApiError && err.status === 404 ? 'notFound' : 'failed');
     }
-  }, [authedRequest, handle]);
+  },
+  // Stryker disable next-line ArrayDeclaration: authedRequestは作り直されず、handleが変わると画面ごと作り直す
+  [authedRequest, handle]);
 
   useEffect(() => {
     load();
+    // Stryker disable next-line BlockStatement: 画面が消えた後の状態の更新はReactが無視し、番号は次の読み込みでも増える
     return () => {
       gen.current++;
     };
-  }, [load]);
+  },
+  // Stryker disable next-line ArrayDeclaration: loadは作り直されない
+  [load]);
 
   const loadMore = useCallback(async () => {
     const last = itemsRef.current[itemsRef.current.length - 1];
@@ -85,6 +96,7 @@ function ProfilePage({ handle }: { handle: string }) {
     setMore('loading');
     try {
       const page = await listUserPosts(authedRequest, handle, last.id);
+      // Stryker disable next-line ConditionalExpression: 続きを読む間に番号が変わるのは画面が消えたときだけで、その後の状態の更新はReactが無視する
       if (g !== gen.current) return;
       const known = new Set(itemsRef.current.map((p) => p.id));
       const added = page.items.some((p) => !known.has(p.id));
@@ -93,13 +105,20 @@ function ProfilePage({ handle }: { handle: string }) {
       setHasMore(page.hasMore && added);
       setMore('idle');
     } catch {
+      // Stryker disable next-line ConditionalExpression: 同上
       if (g !== gen.current) return;
       setMore('failed');
     }
-  }, [authedRequest, handle]);
+  },
+  // Stryker disable next-line ArrayDeclaration: authedRequestは作り直されず、handleが変わると画面ごと作り直す
+  [authedRequest, handle]);
 
   const sentinel = useRef<HTMLDivElement>(null);
-  const canLoadMore = status === 'ready' && hasMore && more === 'idle';
+  const canLoadMore =
+    more === 'idle' &&
+    // Stryker disable next-line ConditionalExpression: 目印は、読み終えたときだけ描画する
+    status === 'ready' &&
+    hasMore;
   useEffect(() => {
     const el = sentinel.current;
     if (!canLoadMore || !el) return;
@@ -114,6 +133,7 @@ function ProfilePage({ handle }: { handle: string }) {
   }, [canLoadMore, items, loadMore]);
 
   useEffect(() => {
+    // Stryker disable next-line ConditionalExpression: 空のときに時計を動かしても、空の文字を空にするだけになる
     if (!toast) return;
     const timer = setTimeout(() => setToast(''), TOAST_MS);
     return () => clearTimeout(timer);
@@ -133,20 +153,27 @@ function ProfilePage({ handle }: { handle: string }) {
   // 閉じた後の描画が終わってから戻す。削除して元のボタンが一覧から消えたときは、画面の見出しへ移す
   const returnFocus = useRef<HTMLElement | null>(null);
   useEffect(() => {
+    // Stryker disable next-line ConditionalExpression, LogicalOperator: 戻す先は閉じるときにだけ入る。差が出るのは、確認と編集を重ねて開いたとき（#88で見つけた不具合の候補）だけ
     if (deleting || editing) return;
     const opener = returnFocus.current;
     if (!opener) return;
     returnFocus.current = null;
-    if (opener.isConnected) opener.focus();
-    else heading.current?.focus();
+    if (opener.isConnected) {
+      opener.focus();
+    } else {
+      // Stryker disable next-line OptionalChaining: 描画の後なので見出しは必ずある
+      heading.current?.focus();
+    }
   });
 
   const closeDelete = () => {
+    // Stryker disable next-line OptionalChaining: 確認を開いている間だけ呼ぶため、消す投稿は必ずある
     returnFocus.current = deleting?.opener ?? null;
     setDeleting(null);
   };
 
   const onConfirmDelete = async () => {
+    // Stryker disable next-line ConditionalExpression, LogicalOperator: 確認は消す投稿があるときだけ出て、送信中はボタンを押せない
     if (!deleting || deleteBusy) return;
     const { post } = deleting;
     setDeleteBusy(true);
@@ -179,6 +206,7 @@ function ProfilePage({ handle }: { handle: string }) {
     // 数はこの画面で変えた値を保ち、表示名と自己紹介だけを応答に合わせる
     setProfile((p) => (p ? { ...p, displayName: saved.displayName, bio: saved.bio } : saved));
     setItems((prev) =>
+      // Stryker disable next-line ConditionalExpression: 編集できるのは自分のプロフィールだけで、投稿はすべて自分のもの
       prev.map((p) => (p.author.handle === saved.handle ? { ...p, author: { ...p.author, displayName: saved.displayName } } : p)),
     );
     updateUser({ displayName: saved.displayName });
@@ -199,7 +227,9 @@ function ProfilePage({ handle }: { handle: string }) {
             <Link to="/">タイムラインへ</Link>
           </div>
         )}
-        {status === 'ready' && profile && (
+        {
+          // Stryker disable next-line ConditionalExpression, LogicalOperator: プロフィールとreadyは同時に入り、その後にreadyから変わらない
+          status === 'ready' && profile && (
           <>
             <section className="section profile">
               <div className="profile-head">

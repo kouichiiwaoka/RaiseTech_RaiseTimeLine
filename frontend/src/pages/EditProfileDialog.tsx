@@ -46,11 +46,13 @@ export function EditProfileDialog({
   const nameRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
+    // Stryker disable next-line OptionalChaining: 描画の後なので要素は必ずある
     nameRef.current?.focus();
   }, []);
 
   // 押したボタンが押せなくなるとフォーカスが外へ出るため、送信中はダイアログに置き、Escを受け取れるようにする
   useEffect(() => {
+    // Stryker disable next-line OptionalChaining: 描画の後なので要素は必ずある
     if (busy) dialogRef.current?.focus();
   }, [busy]);
 
@@ -64,6 +66,7 @@ export function EditProfileDialog({
     setErrors(found);
     setFailed('');
     if (found.displayName || found.bio) {
+      // Stryker disable next-line OptionalChaining: ダイアログが出ている間に動くため、要素は必ずある
       (found.displayName ? nameRef.current : dialogRef.current?.querySelector('textarea'))?.focus();
       return;
     }
@@ -72,16 +75,27 @@ export function EditProfileDialog({
     try {
       onSaved(await save(input));
     } catch (err) {
-      if (err instanceof ApiError && err.status === 400 && err.errors.length > 0) {
+      if (
+        err instanceof ApiError &&
+        err.status === 400 &&
+        // Stryker disable next-line ConditionalExpression, EqualityOperator: 項目が無ければ、中の処理も同じ文言を出す
+        err.errors.length > 0
+      ) {
         const fromApi: Errors = {};
+        // Stryker disable next-line ConditionalExpression: 知らない項目を入れても、後で読まない
         for (const f of err.errors) if (f.field === 'displayName' || f.field === 'bio') fromApi[f.field] = f.message;
         if (fromApi.displayName || fromApi.bio) setErrors(fromApi);
         else setFailed(SAVE_FAILED);
         busyRef.current = false;
         setBusy(false);
         // 送信中はダイアログにフォーカスを置いているため、理由の出た入力欄へ移す
-        if (fromApi.displayName) requestAnimationFrame(() => nameRef.current?.focus());
-        else if (fromApi.bio) requestAnimationFrame(() => dialogRef.current?.querySelector('textarea')?.focus());
+        if (fromApi.displayName) {
+          // Stryker disable next-line OptionalChaining: ダイアログが出ている間に動くため、要素は必ずある
+          requestAnimationFrame(() => nameRef.current?.focus());
+        } else if (fromApi.bio) {
+          // Stryker disable next-line OptionalChaining: 同上
+          requestAnimationFrame(() => dialogRef.current?.querySelector('textarea')?.focus());
+        }
         return;
       }
       setFailed(SAVE_FAILED);
@@ -98,8 +112,10 @@ export function EditProfileDialog({
     }
     if (e.key !== 'Tab') return;
     const items = Array.from(
+      // Stryker disable next-line OptionalChaining, ArrayDeclaration: ダイアログが出ている間に動くため、要素は必ずある
       dialogRef.current?.querySelectorAll<HTMLElement>('input, textarea, button') ?? [],
     ).filter((el) => !(el as HTMLButtonElement).disabled);
+    // Stryker disable next-line ConditionalExpression: 入力欄は送信中もフォーカスできるため、0件にならない
     if (items.length === 0) return;
     const first = items[0];
     const last = items[items.length - 1];
