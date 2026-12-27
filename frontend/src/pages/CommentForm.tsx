@@ -24,6 +24,7 @@ export function CommentForm({ send }: { send: (body: string) => Promise<void> })
   const grow = () => {
     const area = areaRef.current;
     if (!area) return;
+    // Stryker disable next-line StringLiteral: CSSにheightの指定が無く、空にしても自動の高さに戻る
     area.style.height = 'auto';
     area.style.height = `${area.scrollHeight}px`;
   };
