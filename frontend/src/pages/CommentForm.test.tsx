@@ -68,4 +68,39 @@ describe('CommentForm', () => {
     type('直した');
     expect(alert()).toBeEmptyDOMElement();
   });
+
+  it('CF-4 入力欄の高さを、入力、削ったとき、送って空にしたときの中身に合わせる', async () => {
+    // jsdomは大きさを計算しないため、1行20pxとし、ブラウザと同じく今の高さより小さくは返さない
+    vi.spyOn(HTMLTextAreaElement.prototype, 'scrollHeight', 'get').mockImplementation(function (this: HTMLTextAreaElement) {
+      return Math.max(this.value.split('\n').length * 20, Number.parseInt(this.style.height, 10) || 0);
+    });
+    open();
+    type('1\n2\n3');
+    expect(area()).toHaveStyle({ height: '60px' });
+    type('1\n2');
+    expect(area()).toHaveStyle({ height: '40px' });
+    await userEvent.click(button());
+    await waitFor(() => expect(area()).toHaveStyle({ height: '20px' }));
+  });
+
+  it('CF-5 描画が進む前に2回送っても1回だけ渡し、ブラウザの送信は止める', async () => {
+    const send = open(vi.fn((_: string) => new Promise<void>(() => {})));
+    type('本文');
+    const form = document.querySelector('form')!;
+    const events = [1, 2].map(() => new Event('submit', { bubbles: true, cancelable: true }));
+    act(() => events.forEach((e) => form.dispatchEvent(e)));
+    expect(send).toHaveBeenCalledTimes(1);
+    expect(events.map((e) => e.defaultPrevented)).toEqual([true, true]);
+  });
+
+  it('CF-6 失敗の後に送り直すと、応答を待つ間は前の理由を出さない', async () => {
+    const send = open(vi.fn((_: string) => new Promise<void>(() => {})));
+    send.mockRejectedValueOnce(new ApiError(500, 'x'));
+    type('本文');
+    await userEvent.click(button());
+    expect(alert()).toHaveTextContent(SAVE_FAILED);
+    await userEvent.click(button());
+    expect(button()).toHaveTextContent('送信中');
+    expect(alert()).toBeEmptyDOMElement();
+  });
 });

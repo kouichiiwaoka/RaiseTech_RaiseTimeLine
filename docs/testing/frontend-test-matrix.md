@@ -6,7 +6,7 @@
 
 | 層 | 確かめること | 描画するものとモック | 場所 |
 |---|---|---|---|
-| 画面 | URLを開いてから、操作、APIの呼び出し、表示が変わるまでの通しの動き、画面の移動 | アプリ全体。`fetch`だけをモックにする | `App.test.tsx`、`src/auth/next.test.tsx`、`src/pages/*Page.test.tsx`（`LoginPage`と`SignupPage`を除く）、`PostImages.test.tsx` |
+| 画面 | URLを開いてから、操作、APIの呼び出し、表示が変わるまでの通しの動き、画面の移動 | アプリ全体。`fetch`だけをモックにする | `App.test.tsx`、`src/auth/next.test.tsx`、`src/pages/*Page.test.tsx`（`LoginPage`と`SignupPage`を除く）、`PostImages.test.tsx`、`PostDetailState.test.tsx` |
 | フォーム | 入力の境界、送る値、失敗の種類ごとの文言とフォーカス、送信中の操作 | 対象のフォームだけ。APIとログインの状態をモックにする | `LoginPage`、`SignupPage`、`Composer`、`CommentForm`、`EditProfileDialog`の`.test.tsx` |
 | 部品 | 渡した値ごとの表示、押したときに呼ぶ関数、フォーカスとキーボードの操作 | 対象の部品だけ | `src/components/*.test.tsx` |
 | フック | 応答が届く順番による状態の違い、二重の操作、画面が消えた後の応答 | 対象のフックだけ。送る関数をモックにする（`AuthContext`は`fetch`をモックにする） | `src/lib/toggles.test.tsx`（`useLike`・`useFollow`）、`src/lib/useUserList.test.tsx`、`src/lib/useImageUrl.test.tsx`、`src/auth/AuthContext.test.tsx` |
@@ -157,6 +157,9 @@
 | 400の本文の理由と、500の文言。本文を残す | ○ | ○ |
 | 400でほかの項目なら、保存できなかったと出す | × | ○ |
 | 本文を直すと理由が消える | × | ○ |
+| 送り直すと、応答を待つ間は前の理由が消える | × | ○ |
+| 描画が進む前に2回送っても、1回だけ送る | × | ○ |
+| 入力欄の高さを中身に合わせる | × | ○ |
 | コメントを一覧の最後に足し、数を増やす | ○ | × |
 
 ### プロフィールの編集（EditProfileDialog）
@@ -201,3 +204,13 @@
 | トークンを作り直して送り直しても401なら期限切れにし、ほかの失敗ならログインを失わない | × | ○ |
 | トークンの作り直しを待つ間にログアウトしたら、送り直さない | × | ○ |
 | 起動時の確認を待つ間にログインしたら、遅れて届いた失敗でログインを消さない | × | ○ |
+
+## 画面だけで確かめること
+
+投稿の詳細（PostDetailPage）は、コメントの読み込みと続きをフックに分けず、画面の中に書いています。ほかの層では確かめていないため、応答の順番も画面のテスト（`PostDetailPage.test.tsx`、`PostDetailState.test.tsx`）で確かめます。
+
+- 投稿とコメントの読み込み中、失敗、読み直しの表示
+- 別の投稿へ移った後に届いた、前の投稿の応答を混ぜない（読み込み、いいねの成功、コメントの送信、コメントの削除の成功）
+- コメントの続きを、目印が見えたときに1回だけ読み、新しいコメントが無ければ止める
+- 書いたコメントを、続きを読み終えてから最後に足す
+- 失敗のトーストを5秒で消す

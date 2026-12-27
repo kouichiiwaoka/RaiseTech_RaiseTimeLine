@@ -29,18 +29,27 @@ type Deleting = { kind: 'post'; opener: HTMLButtonElement } | { kind: 'comment';
  */
 export function PostDetailPage() {
   const { user, authedRequest } = useAuth();
+  // Stryker disable next-line OptionalChaining: ログインしている間だけ描画するため、ユーザーは必ずある
   const me = user?.handle;
   const navigate = useNavigate();
   const { id: rawId } = useParams();
+  // Stryker disable next-line StringLiteral: URLの形からidは必ずある
   const postId = /^[1-9]\d*$/.test(rawId ?? '') ? Number(rawId) : null;
 
   const [post, setPost] = useState<Post | null>(null);
+  // 下のwaitingまでと、loadingMoreの最初の値は、描画の直後に動くloadが同じ値を入れる
+  // Stryker disable next-line StringLiteral: 上の理由
   const [status, setStatus] = useState<'loading' | 'ready' | 'notFound' | 'failed'>('loading');
+  // Stryker disable next-line ArrayDeclaration: 同上
   const [comments, setComments] = useState<Comment[]>([]);
+  // Stryker disable next-line BooleanLiteral: 同上
   const [hasMore, setHasMore] = useState(false);
+  // Stryker disable next-line StringLiteral: 同上
   const [cStatus, setCStatus] = useState<'loading' | 'ready' | 'failed'>('loading');
+  // Stryker disable next-line StringLiteral: 同上
   const [more, setMore] = useState<'idle' | 'loading' | 'failed'>('idle');
   // 書いたが、続きが残っているためまだ出していないコメント
+  // Stryker disable next-line ArrayDeclaration: 同上
   const [waiting, setWaiting] = useState<Comment[]>([]);
   const [toast, setToast] = useState('');
   const [deleting, setDeleting] = useState<Deleting | null>(null);
@@ -49,6 +58,7 @@ export function PostDetailPage() {
   const gen = useRef(0);
   const commentsRef = useRef(comments);
   commentsRef.current = comments;
+  // Stryker disable next-line BooleanLiteral: 描画の直後に動くloadが同じ値を入れる
   const loadingMore = useRef(false);
   const deleted = useRef(new Set<number>());
   const heading = useRef<HTMLHeadingElement>(null);
@@ -68,6 +78,7 @@ export function PostDetailPage() {
         else setCStatus('failed');
       }
     },
+    // Stryker disable next-line ArrayDeclaration: authedRequestは作り直されない
     [authedRequest],
   );
 
@@ -75,6 +86,7 @@ export function PostDetailPage() {
     const g = ++gen.current;
     setPost(null);
     setComments([]);
+    // Stryker disable next-line BooleanLiteral, CallExpression: コメントを読み終えるまで使わず、読み終えたら応答の値が入る
     setHasMore(false);
     setWaiting([]);
     setMore('idle');
@@ -84,6 +96,7 @@ export function PostDetailPage() {
       return;
     }
     setStatus('loading');
+    // Stryker disable next-line StringLiteral, CallExpression: 投稿が届くまで使わず、届いたらloadCommentsが同じ値を入れる
     setCStatus('loading');
     try {
       const found = await findPost(authedRequest, postId);
@@ -111,7 +124,13 @@ export function PostDetailPage() {
 
   const loadMore = useCallback(async () => {
     const last = commentsRef.current[commentsRef.current.length - 1];
-    if (!last || postId === null || loadingMore.current) return;
+    if (
+      !last ||
+      // Stryker disable next-line ConditionalExpression: idが無ければコメントも無く、上の条件で終わる
+      postId === null ||
+      loadingMore.current
+    )
+      return;
     const g = gen.current;
     loadingMore.current = true;
     setMore('loading');
@@ -145,11 +164,23 @@ export function PostDetailPage() {
 
   // 自分のコメントを待たせている間は、目印が見えなくても続きを読み進める
   useEffect(() => {
-    if (waiting.length > 0 && hasMore && more === 'idle' && cStatus === 'ready') loadMore();
+    if (
+      waiting.length > 0 &&
+      hasMore &&
+      more === 'idle' &&
+      // Stryker disable next-line ConditionalExpression: 続きありになるのは、コメントを読み終えたときだけ
+      cStatus === 'ready'
+    )
+      loadMore();
   }, [waiting, hasMore, more, cStatus, comments, loadMore]);
 
   const sentinel = useRef<HTMLDivElement>(null);
-  const canLoadMore = status === 'ready' && cStatus === 'ready' && hasMore && more === 'idle';
+  const canLoadMore =
+    status === 'ready' &&
+    // Stryker disable next-line ConditionalExpression: 続きありになるのは、コメントを読み終えたときだけ
+    cStatus === 'ready' &&
+    hasMore &&
+    more === 'idle';
   useEffect(() => {
     const el = sentinel.current;
     if (!canLoadMore || !el) return;
@@ -164,6 +195,7 @@ export function PostDetailPage() {
   }, [canLoadMore, comments, loadMore]);
 
   useEffect(() => {
+    // Stryker disable next-line ConditionalExpression: 空のときに時計を動かしても、空の文字を空にするだけになる
     if (!toast) return;
     const timer = setTimeout(() => setToast(''), TOAST_MS);
     return () => clearTimeout(timer);
@@ -181,6 +213,7 @@ export function PostDetailPage() {
   const addCommentCount = (diff: number) => setPost((prev) => (prev ? { ...prev, commentCount: Math.max(0, prev.commentCount + diff) } : prev));
 
   const sendComment = async (body: string) => {
+    // Stryker disable next-line ConditionalExpression: 入力欄は投稿を読めたときだけ出るため、idは必ずある
     if (postId === null) return;
     const g = gen.current;
     let created: Comment;
@@ -196,6 +229,7 @@ export function PostDetailPage() {
   };
 
   const closeDialog = () => {
+    // Stryker disable next-line OptionalChaining: 確認を開いている間だけ呼ぶため、消す対象は必ずある
     returnFocus.current = deleting?.opener ?? null;
     setDeleting(null);
   };
@@ -203,16 +237,20 @@ export function PostDetailPage() {
   // 閉じた後の描画が終わってから戻す。削除して元のボタンが消えたときは、画面の見出しへ移す
   const returnFocus = useRef<HTMLButtonElement | null>(null);
   useEffect(() => {
+    // Stryker disable next-line ConditionalExpression: 戻す先は閉じるときにだけ入るため、開いている間は下の条件で終わる
     if (deleting) return;
     const opener = returnFocus.current;
     if (!opener) return;
     returnFocus.current = null;
     if (opener.isConnected) opener.focus();
-    else heading.current?.focus();
+    else {
+      // Stryker disable next-line OptionalChaining: 描画の後なので見出しは必ずある
+      heading.current?.focus();
+    }
   });
 
   const onConfirmDelete = async () => {
-    if (!deleting || deleteBusy || !post) return;
+    if (!post || !deleting || deleteBusy) return;
     setDeleteBusy(true);
     setToast('');
     if (deleting.kind === 'post') {
@@ -298,15 +336,19 @@ export function PostDetailPage() {
                   key={c.id}
                   comment={c}
                   mine={c.author.handle === me}
+                  // Stryker disable next-line StringLiteral: 種類は'post'かどうかだけを見る
                   onDelete={(opener) => setDeleting({ kind: 'comment', comment: c, opener })}
                 />
               ))}
               <div aria-live="polite">
-                {cStatus === 'ready' && hasMore && more !== 'failed' && (
-                  <div ref={sentinel} className="section center muted">
-                    {more === 'loading' ? '読み込み中…' : ''}
-                  </div>
-                )}
+                {hasMore &&
+                  // Stryker disable next-line ConditionalExpression: 続きありになるのは、コメントを読み終えたときだけ
+                  cStatus === 'ready' &&
+                  more !== 'failed' && (
+                    <div ref={sentinel} className="section center muted">
+                      {more === 'loading' ? '読み込み中…' : ''}
+                    </div>
+                  )}
                 {more === 'failed' && <LoadFailed onRetry={loadMore} />}
               </div>
             </section>
