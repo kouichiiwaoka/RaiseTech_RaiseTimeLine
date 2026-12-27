@@ -32,6 +32,7 @@ export function LoginPage() {
       if (err instanceof ApiError && (err.status === 401 || err.status === 400)) {
         setFormError(WRONG);
         setPassword('');
+        // Stryker disable next-line OptionalChaining: 入力欄が無いのは画面を移った後だけで、フォーカスを移さなくても見た目は変わらない
         passwordRef.current?.focus();
       } else {
         setFormError(SEND_FAILED);

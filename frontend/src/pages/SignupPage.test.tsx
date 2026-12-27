@@ -61,7 +61,8 @@ describe('SignupPage 送信', () => {
   it('SU-2 整えた値を送り、応答をsignInへ渡してから/へ移り、履歴に登録画面を残さない', async () => {
     const response = { accessToken: 'a1' };
     mocks.signup.mockResolvedValue(response);
-    const router = await submit({ email: 'Hanako@Example.com', handle: ' hanako ', displayName: ' 山田花子 ' });
+    // 半角の空白はtype="email"の入力欄が先に除くため、入力欄が除かない全角の空白で確かめる
+    const router = await submit({ email: '　Hanako@Example.com　', handle: ' hanako ', displayName: ' 山田花子 ' });
     expect(await screen.findByText('移った')).toBeInTheDocument();
     expect(mocks.signup.mock.calls).toEqual([[VALID]]);
     expect(mocks.signIn.mock.calls).toEqual([[response]]);
@@ -122,5 +123,13 @@ describe('SignupPage 送信', () => {
     expect(screen.getByRole('button', { name: '送信中' })).toBeDisabled();
     fireEvent.submit(document.querySelector('form')!);
     expect(mocks.signup).toHaveBeenCalledTimes(2);
+  });
+
+  it('SU-8 開いたときは何も出さず、送信ではブラウザの既定の送信を止める', () => {
+    const router = createMemoryRouter([{ path: '/', element: <SignupPage /> }]);
+    render(<RouterProvider router={router} />);
+    expect(alert()).toBeEmptyDOMElement();
+    // fireEventは、既定の動きが止められるとfalseを返す
+    expect(fireEvent.submit(document.querySelector('form')!)).toBe(false);
   });
 });

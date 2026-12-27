@@ -25,6 +25,7 @@ export function SignupPage() {
 
   const focusFirst = (e: SignupErrors) => {
     const first = FIELDS.find((f) => e[f]);
+    // Stryker disable next-line ConditionalExpression, OptionalChaining: 理由があるときだけ呼ぶ。入力欄が無いのは画面を移った後だけで、見た目は変わらない
     if (first) refs.current[first]?.focus();
   };
 

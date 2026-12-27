@@ -38,9 +38,11 @@ const file = (name: string, mime = 'image/png', size = 1) => new File([new Uint8
 function open() {
   const onPosted = vi.fn();
   const user = userEvent.setup({ applyAccept: false });
-  const { unmount } = render(<Composer onPosted={onPosted} />);
+  const { unmount, rerender } = render(<Composer onPosted={onPosted} />);
   const pick = (...files: File[]) => user.upload(screen.getByTestId('post-images'), files);
-  return { onPosted, user, unmount, pick };
+  /** 親が描画し直したことにする。 */
+  const redraw = () => rerender(<Composer onPosted={vi.fn()} />);
+  return { onPosted, user, unmount, redraw, pick };
 }
 
 describe('Composer', () => {
@@ -106,7 +108,7 @@ describe('Composer', () => {
     type('本文');
     await user.click(button());
     expect(alert()).toHaveTextContent(message);
-    expect(area().hasAttribute('aria-invalid')).toBe(invalid);
+    expect(area().getAttribute('aria-invalid')).toBe(invalid ? 'true' : null);
     expect(area()).toHaveValue('本文');
     expect(screen.getByRole('img', { name: '選んだ画像1' })).toBeInTheDocument();
     expect(button()).toBeEnabled();
@@ -150,11 +152,13 @@ describe('Composer', () => {
   });
 
   it('CP-7 外れたら残っている画像のURLを解放し、確かめている途中の画像はURLにしない', async () => {
-    const { pick, unmount } = open();
+    const { pick, redraw, unmount } = open();
     await pick(file('a.png'));
     const wait = deferred();
     vi.stubGlobal('createImageBitmap', () => wait.wait.then(() => ({ width: 1, height: 1, close: () => {} })));
     await pick(file('b.png'));
+    // 描画し直しで待っている更新が無くなると、Reactは外れた後でも更新の関数をその場で呼び、URLが作られ得る
+    redraw();
     unmount();
     expect(revoked).toEqual(['blob:1']);
     wait.release();
@@ -170,5 +174,52 @@ describe('Composer', () => {
     await pick(file('a.gif', 'image/gif'), file('big.png', 'image/png', 5_242_881), file('ok.png'));
     expect(alert()).toHaveTextContent('JPEGかPNGの画像を選んでください');
     expect(screen.getAllByRole('img')).toHaveLength(1);
+  });
+
+  it('CP-9 入力欄の高さを、入力、削ったとき、送って空にしたときの中身に合わせる', async () => {
+    // jsdomは大きさを計算しないため、1行20pxとし、ブラウザと同じく今の高さより小さくは返さない
+    vi.spyOn(HTMLTextAreaElement.prototype, 'scrollHeight', 'get').mockImplementation(function (this: HTMLTextAreaElement) {
+      return Math.max(this.value.split('\n').length * 20, Number.parseInt(this.style.height, 10) || 0);
+    });
+    mocks.createPost.mockResolvedValue({ id: 9 });
+    const { user } = open();
+    type('1\n2\n3');
+    expect(area()).toHaveStyle({ height: '60px' });
+    type('1\n2');
+    expect(area()).toHaveStyle({ height: '40px' });
+    await user.click(button());
+    await waitFor(() => expect(area()).toHaveStyle({ height: '20px' }));
+  });
+
+  it('CP-10 「画像を追加」でファイルの選択を開き、隠した入力欄にはTabキーで止まらない', async () => {
+    const { user } = open();
+    const input = screen.getByTestId('post-images');
+    const clicked = vi.spyOn(input, 'click').mockImplementation(() => {});
+    await user.click(add());
+    expect(clicked).toHaveBeenCalledTimes(1);
+    expect(input).toHaveAttribute('tabindex', '-1');
+  });
+
+  it('CP-11 何も選ばずに選択を閉じたら、出ている理由を残す', async () => {
+    const { pick } = open();
+    await pick(file('a.gif', 'image/gif'));
+    expect(alert()).toHaveTextContent('JPEGかPNGの画像を選んでください');
+    fireEvent.change(screen.getByTestId('post-images'), { target: { files: [] } });
+    await act(async () => {});
+    expect(alert()).toHaveTextContent('JPEGかPNGの画像を選んでください');
+  });
+
+  it('CP-12 取り消した画像だけを消し、残りの画像はそのまま残す', async () => {
+    const { user, pick } = open();
+    await pick(file('a.png'), file('b.png'));
+    await user.click(screen.getByRole('button', { name: '画像1を取り消す' }));
+    expect(screen.getAllByRole('img').map((i) => i.getAttribute('src'))).toEqual(['blob:2']);
+    expect(revoked).toEqual(['blob:1']);
+  });
+
+  it('CP-13 送信では、ブラウザの既定の送信を止める', () => {
+    open();
+    // fireEventは、既定の動きが止められるとfalseを返す
+    expect(fireEvent.submit(document.querySelector('form')!)).toBe(false);
   });
 });

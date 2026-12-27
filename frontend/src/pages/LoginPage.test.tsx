@@ -34,11 +34,11 @@ async function submit(mail = 'hanako@example.com', pass = 'password123') {
 }
 
 describe('LoginPage', () => {
-  // メールアドレスの前後の空白は、type="email"の入力欄が値を渡す前に除くため、ここでは確かめられない
-  it('LG-1 メールアドレスを小文字にし、パスワードはそのまま送り、応答をsignInへ渡す', async () => {
+  // 半角の空白はtype="email"の入力欄が値を渡す前に除くため、入力欄が除かない全角の空白で確かめる
+  it('LG-1 メールアドレスの前後の空白を除いて小文字にし、パスワードはそのまま送り、応答をsignInへ渡す', async () => {
     const response = { accessToken: 'a1' };
     mocks.login.mockResolvedValue(response);
-    await submit('Hanako@Example.com', ' Pass word ');
+    await submit('　Hanako@Example.com　', ' Pass word ');
     expect(mocks.login.mock.calls).toEqual([[{ email: 'hanako@example.com', password: ' Pass word ' }]]);
     expect(mocks.signIn.mock.calls).toEqual([[response]]);
     expect(alert()).toBeEmptyDOMElement();
@@ -82,5 +82,17 @@ describe('LoginPage', () => {
     expect(screen.getByRole('button', { name: '送信中' })).toBeDisabled();
     fireEvent.submit(form);
     expect(mocks.login).toHaveBeenCalledTimes(1);
+  });
+
+  it('LG-6 期限切れでなければ何も出さずに開き、送信ではブラウザの既定の送信を止める', () => {
+    mocks.login.mockReturnValue(new Promise(() => {}));
+    render(
+      <MemoryRouter>
+        <LoginPage />
+      </MemoryRouter>,
+    );
+    expect(alert()).toBeEmptyDOMElement();
+    // fireEventは、既定の動きが止められるとfalseを返す
+    expect(fireEvent.submit(document.querySelector('form')!)).toBe(false);
   });
 });
