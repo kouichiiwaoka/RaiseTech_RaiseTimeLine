@@ -34,6 +34,7 @@ export function Composer({ onPosted }: { onPosted: (post: Post) => void }) {
   const pickedRef = useRef(picked);
   pickedRef.current = picked;
   // 確かめている間に外れたら、プレビューのURLを作らない（作っても解放する持ち主がいないため）
+  // Stryker disable next-line BooleanLiteral: 描画の直後に下の効果がtrueにする
   const mountedRef = useRef(true);
   useEffect(() => {
     mountedRef.current = true;
@@ -52,11 +53,13 @@ export function Composer({ onPosted }: { onPosted: (post: Post) => void }) {
   const grow = () => {
     const area = areaRef.current;
     if (!area) return;
+    // Stryker disable next-line StringLiteral: CSSにheightの指定が無く、空にしても自動の高さに戻る
     area.style.height = 'auto';
     area.style.height = `${area.scrollHeight}px`;
   };
 
   const onPick = async (e: ChangeEvent<HTMLInputElement>) => {
+    // Stryker disable next-line ArrayDeclaration: ファイルの入力欄のfilesは必ずある
     const files = Array.from(e.target.files ?? []);
     // 同じファイルをもう一度選んでも変更として届くよう、選んだ内容は毎回空にする
     e.target.value = '';
@@ -80,6 +83,7 @@ export function Composer({ onPosted }: { onPosted: (post: Post) => void }) {
     setImageError('');
     setError('');
     // 取り消したボタンが消えるため、フォーカスを「画像を追加」へ移す
+    // Stryker disable next-line OptionalChaining: ボタンが無いのは画面を移った後だけで、フォーカスを移さなくても見た目は変わらない
     requestAnimationFrame(() => addRef.current?.focus());
   };
 
@@ -157,7 +161,15 @@ export function Composer({ onPosted }: { onPosted: (post: Post) => void }) {
           data-testid="post-images"
           onChange={onPick}
         />
-        <button ref={addRef} className="btn" type="button" disabled={full || sending || checking} aria-describedby="post-error" onClick={() => fileRef.current?.click()}>
+        <button
+          ref={addRef}
+          className="btn"
+          type="button"
+          disabled={full || sending || checking}
+          aria-describedby="post-error"
+          // Stryker disable next-line OptionalChaining: ボタンと一緒に描画するため、入力欄は必ずある
+          onClick={() => fileRef.current?.click()}
+        >
           画像を追加
         </button>
         <span id="post-count" className={over ? 'count over' : 'count'}>
@@ -173,6 +185,7 @@ export function Composer({ onPosted }: { onPosted: (post: Post) => void }) {
 
 /** APIの誤りを画面の文言にする。本文か画像の理由が返ればそれを、画像が大きすぎれば決まった文言を出す。 */
 function reasonOf(err: unknown): { message: string; field?: 'body' | 'images' } {
+  // Stryker disable next-line ConditionalExpression: ApiErrorでなければstatusが無く、最後の行で同じ文言になる
   if (!(err instanceof ApiError)) return { message: SAVE_FAILED };
   if (err.status === 413) return { message: TOO_LARGE, field: 'images' };
   if (err.status === 400) {

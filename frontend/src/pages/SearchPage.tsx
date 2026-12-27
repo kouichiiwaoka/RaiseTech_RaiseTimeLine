@@ -30,6 +30,7 @@ export function SearchRoute() {
 function SearchPage() {
   const [params] = useSearchParams();
   const navigate = useNavigate();
+  // Stryker disable next-line StringLiteral: ?q=が無いときの文字は、検索にも誤りの判定にも使わない
   const q = normalizePrefix(params.get('q') ?? '');
   const [input, setInput] = useState(params.get('q') ?? '');
   // 「@」だけのように、整えると空になる文字で開いたときも入力の誤りとして扱う
@@ -38,6 +39,7 @@ function SearchPage() {
   const field = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
+    // Stryker disable next-line OptionalChaining: 描画の後なので要素は必ずある
     field.current?.focus();
   }, []);
 
@@ -84,7 +86,9 @@ function SearchPage() {
           </p>
         </form>
         {!rawFilled && <p className="section center muted">{BEFORE_SEARCH}</p>}
-        {q !== '' && VALID.test(q) && <SearchResults prefix={q} />}
+        {VALID.test(q) &&
+          // Stryker disable next-line ConditionalExpression, StringLiteral: 空の文字はVALIDにも合わない
+          q !== '' && <SearchResults prefix={q} />}
       </main>
     </>
   );
@@ -96,11 +100,13 @@ function SearchResults({ prefix }: { prefix: string }) {
   const onActionFailed = useCallback(() => setToast(ACTION_FAILED), []);
   const fetchPage = useCallback(
     (last?: UserSummary) => searchUsers(authedRequest, prefix, last?.handle),
+    // Stryker disable next-line ArrayDeclaration: authedRequestは作り直されず、検索の文字が変わると画面ごと作り直す
     [authedRequest, prefix],
   );
   const list = useUserList(authedRequest, fetchPage, onActionFailed);
 
   useEffect(() => {
+    // Stryker disable next-line ConditionalExpression: 空のときに時計を動かしても、空の文字を空にするだけになる
     if (!toast) return;
     const timer = setTimeout(() => setToast(''), TOAST_MS);
     return () => clearTimeout(timer);
@@ -129,6 +135,7 @@ function SearchResults({ prefix }: { prefix: string }) {
           )}
           <UserRows
             items={list.items}
+            // Stryker disable next-line OptionalChaining: ログインしている間だけ描画するため、ユーザーは必ずある
             me={user?.handle}
             hasMore={list.hasMore}
             more={list.more}

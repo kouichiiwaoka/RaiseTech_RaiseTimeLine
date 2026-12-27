@@ -1,7 +1,8 @@
-import { act, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { UserSummary } from '../api/users';
+import { TOAST_MS } from '../components/Feedback';
 import {
   ACTION_FAILED,
   deferred,
@@ -31,6 +32,7 @@ const upage = (items: UserSummary[], hasMore = false): Reply => ({ status: 200, 
 const q = (prefix: string, after?: string) => `GET /api/users?handlePrefix=${prefix}${after ? `&after=${after}` : ''}`;
 const rows = () => screen.queryAllByRole('article').map((a) => a.querySelector('.name')?.textContent);
 const input = () => screen.getByRole('searchbox', { name: 'ユーザーID' });
+const toast = () => document.querySelector<HTMLElement>('.toast')!;
 
 function open(path: string, routes: Record<string, Reply[]> = {}) {
   const calls = mockFetch({ 'POST /api/auth/refresh': [SIGNED_IN], ...routes });
@@ -48,6 +50,25 @@ describe('SCR-07 入力', () => {
     await userEvent.type(input(), '   ');
     expect(screen.getByRole('button', { name: '検索' })).toBeDisabled();
     expect(keys(calls)).toEqual([]);
+  });
+
+  it('S-1 検索の文字が無ければ、開いたときも、空や空白だけで送ったときも、理由を出さない', async () => {
+    open('/search');
+    await screen.findByText(BEFORE);
+    const form = document.querySelector('form')!;
+    expect(screen.getByRole('alert')).toBeEmptyDOMElement();
+    fireEvent.submit(form);
+    expect(screen.getByRole('alert')).toBeEmptyDOMElement();
+    await userEvent.type(input(), '   ');
+    fireEvent.submit(form);
+    expect(screen.getByRole('alert')).toBeEmptyDOMElement();
+  });
+
+  it('S-11 送信では、ブラウザの既定の送信を止める', async () => {
+    open('/search');
+    await screen.findByText(BEFORE);
+    // fireEventは、既定の動きが止められるとfalseを返す
+    expect(fireEvent.submit(document.querySelector('form')!)).toBe(false);
   });
 
   it('S-2 Enterで検索し、整えた文字をURLの?q=に入れる。同じ文字でもう一度検索すると読み直す', async () => {
@@ -84,7 +105,7 @@ describe('SCR-07 入力', () => {
     expect(screen.getByRole('alert')).toHaveTextContent(RULE);
     expect(input()).toHaveAttribute('aria-invalid', 'true');
     await userEvent.type(input(), 'x');
-    expect(screen.queryByText(RULE)).not.toBeInTheDocument();
+    expect(screen.getByRole('alert')).toBeEmptyDOMElement();
     expect(keys(calls)).toEqual([]);
   });
 
@@ -197,6 +218,50 @@ describe('SCR-07 結果', () => {
     expect(await screen.findByText('読み込めませんでした')).toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: 'もう一度読み込む' }));
     expect(await screen.findByText('名前taro')).toBeInTheDocument();
+  });
+
+  it('S-10 読む間だけ読み込み中と出し、読み終えたら余分な表示を残さない', async () => {
+    const d = deferred();
+    open('/search?q=ta', { [q('ta')]: [{ ...(upage([user('taro')]) as object), wait: d.wait } as Reply] });
+    // ログインの確かめの間も同じ文言が出るため、画面が開くまで待つ
+    await screen.findByRole('searchbox');
+    expect(screen.getByText('読み込み中です')).toBeInTheDocument();
+    expect(screen.queryByText(RULE)).not.toBeInTheDocument();
+    expect(toast()).toBeEmptyDOMElement();
+    d.release();
+    await screen.findByText('名前taro');
+    for (const text of ['読み込み中です', '該当するユーザーはいません', RULE, '読み込めませんでした']) {
+      expect(screen.queryByText(text)).not.toBeInTheDocument();
+    }
+    expect(screen.getByRole('alert')).toBeEmptyDOMElement();
+    expect(toast()).toBeEmptyDOMElement();
+  });
+
+  it('S-12 トーストは5秒で消え、押し直すとすぐ消え、2回目の失敗からも5秒出る', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      const d = deferred();
+      open('/search?q=ta', { [q('ta')]: [upage([user('taro')])], 'PUT /api/users/taro/follow': [FAIL, { ...(FAIL as object), wait: d.wait } as Reply] });
+      await screen.findByText('名前taro');
+      const actor = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+      const pass = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
+      const follow = () => actor.click(screen.getByRole('button', { name: /名前taroを/ }));
+      await follow();
+      await waitFor(() => expect(toast()).toHaveTextContent(ACTION_FAILED));
+      await pass(TOAST_MS - 1_000);
+      expect(toast()).toHaveTextContent(ACTION_FAILED);
+      await follow();
+      expect(toast()).toBeEmptyDOMElement();
+      d.release();
+      await waitFor(() => expect(toast()).toHaveTextContent(ACTION_FAILED));
+      // 1回目の時計が残っていれば、ここで消える
+      await pass(TOAST_MS - 1_000);
+      expect(toast()).toHaveTextContent(ACTION_FAILED);
+      await pass(1_000);
+      expect(toast()).toBeEmptyDOMElement();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('H-1 ヘッダーの「ユーザーを探す」は検索の画面でも出て、/searchを指す', async () => {

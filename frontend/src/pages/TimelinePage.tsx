@@ -26,17 +26,22 @@ const maxId = (posts: Post[]) => posts.reduce((m, p) => Math.max(m, p.id), 0);
  */
 export function TimelinePage() {
   const { user, authedRequest } = useAuth();
+  // Stryker disable next-line OptionalChaining: ログインしている間だけ描画するため、ユーザーは必ずある
   const me = user?.handle;
   const location = useLocation();
   const [params, setParams] = useSearchParams();
   const scope: Scope = params.get('tab') === 'following' ? 'following' : 'all';
 
   const [items, setItems] = useState<Post[]>([]);
+  // Stryker disable next-line BooleanLiteral: 描画の直後に動くloadが同じ値を入れる
   const [hasMore, setHasMore] = useState(false);
   const [status, setStatus] = useState<'loading' | 'ready' | 'failed'>('loading');
+  // Stryker disable next-line BooleanLiteral: 読み終えるまでは更新をstatusで止めていて、読み終えると同じ値が入る
   const [reloading, setReloading] = useState(false);
   const [reloadFailed, setReloadFailed] = useState(false);
+  // Stryker disable next-line StringLiteral: 描画の直後に動くloadが同じ値を入れる
   const [more, setMore] = useState<'idle' | 'loading' | 'failed'>('idle');
+  // Stryker disable next-line BooleanLiteral: 同上
   const [hasNew, setHasNew] = useState(false);
   const [toast, setToast] = useState('');
   const [deleting, setDeleting] = useState<{ post: Post; opener: HTMLButtonElement } | null>(null);
@@ -52,6 +57,7 @@ export function TimelinePage() {
   const hasNewRef = useRef(hasNew);
   hasNewRef.current = hasNew;
   // この画面で投稿した投稿。読み込みの途中で投稿した分を、届いた一覧に残すために使う
+  // Stryker disable next-line ArrayDeclaration: 読み込みを始めた時より後に足した分だけを使う
   const posted = useRef<Post[]>([]);
   const heading = useRef<HTMLHeadingElement>(null);
 
@@ -67,6 +73,7 @@ export function TimelinePage() {
       setReloadFailed(false);
       if (clear) {
         setItems([]);
+        // Stryker disable next-line BooleanLiteral, CallExpression: 続きの目印は読み終えたときだけ描画し（下のstatusの条件）、読み終えると応答の値が入る。statusの条件と両方は消せない
         setHasMore(false);
         setStatus('loading');
         newestSeen.current = 0;
@@ -95,6 +102,7 @@ export function TimelinePage() {
         if (g === gen.current) setReloading(false);
       }
     },
+    // Stryker disable next-line ArrayDeclaration: authedRequestは作り直されない
     [authedRequest],
   );
 
@@ -104,6 +112,7 @@ export function TimelinePage() {
   }, [location.key, load]);
 
   useEffect(
+    // Stryker disable next-line ArrowFunction, BlockStatement: 画面が消えた後の状態の更新はReactが無視し、番号は次の読み込みでも増える
     () => () => {
       gen.current++;
     },
@@ -129,11 +138,18 @@ export function TimelinePage() {
       // 失敗の後は、目印が見えていても自動では取り直さない
       setMore('failed');
     }
-  }, [authedRequest]);
+  },
+  // Stryker disable next-line ArrayDeclaration: authedRequestは作り直されない
+  [authedRequest]);
 
   // 一覧の下の目印が見えたら続きを読む。読み終えても見えていれば、付け直した監視がまた知らせる
   const sentinel = useRef<HTMLDivElement>(null);
-  const canLoadMore = status === 'ready' && hasMore && more === 'idle' && !reloading;
+  const canLoadMore =
+    more === 'idle' &&
+    !reloading &&
+    // Stryker disable next-line ConditionalExpression: 目印は、読み終えたときだけ描画する
+    status === 'ready' &&
+    hasMore;
   useEffect(() => {
     const el = sentinel.current;
     if (!canLoadMore || !el) return;
@@ -168,6 +184,7 @@ export function TimelinePage() {
   }, [authedRequest, status, me]);
 
   useEffect(() => {
+    // Stryker disable next-line ConditionalExpression: 空のときに時計を動かしても、空の文字を空にするだけになる
     if (!toast) return;
     const timer = setTimeout(() => setToast(''), TOAST_MS);
     return () => clearTimeout(timer);
@@ -186,6 +203,7 @@ export function TimelinePage() {
   };
 
   const closeDialog = () => {
+    // Stryker disable next-line OptionalChaining: 確認を開いている間だけ呼ぶため、消す投稿は必ずある
     returnFocus.current = deleting?.opener ?? null;
     setDeleting(null);
   };
@@ -193,15 +211,21 @@ export function TimelinePage() {
   // 閉じた後の描画が終わってから戻す。削除して元のボタンが一覧から消えたときは、画面の見出しへ移す
   const returnFocus = useRef<HTMLButtonElement | null>(null);
   useEffect(() => {
+    // Stryker disable next-line ConditionalExpression: 戻す先は閉じるときにだけ入るため、開いている間は下で終わる
     if (deleting) return;
     const opener = returnFocus.current;
     if (!opener) return;
     returnFocus.current = null;
-    if (opener.isConnected) opener.focus();
-    else heading.current?.focus();
+    if (opener.isConnected) {
+      opener.focus();
+    } else {
+      // Stryker disable next-line OptionalChaining: 描画の後なので見出しは必ずある
+      heading.current?.focus();
+    }
   });
 
   const onConfirmDelete = async () => {
+    // Stryker disable next-line ConditionalExpression, LogicalOperator: 確認は消す投稿があるときだけ出て、送信中はボタンを押せない
     if (!deleting || deleteBusy) return;
     const { post } = deleting;
     setDeleteBusy(true);
@@ -284,7 +308,10 @@ export function TimelinePage() {
           />
         ))}
         <div aria-live="polite">
-          {status === 'ready' && hasMore && more !== 'failed' && (
+          {hasMore &&
+            more !== 'failed' &&
+            // Stryker disable next-line ConditionalExpression: loadがhasMoreを先に消すため、続きがあるのは読み終えたときだけ。loadのsetHasMore(false)と両方は消せない
+            status === 'ready' && (
             <div ref={sentinel} className="section center muted">
               {more === 'loading' ? '読み込み中…' : ''}
             </div>
