@@ -7,9 +7,17 @@ import { ConfirmDialog } from './ConfirmDialog';
 function open(busy = false) {
   const onConfirm = vi.fn();
   const onCancel = vi.fn();
-  render(<ConfirmDialog message="削除しますか？" busy={busy} onConfirm={onConfirm} onCancel={onCancel} />);
+  // 前と後ろにもボタンを置き、フォーカスがダイアログの外へ出たら分かるようにする
+  render(
+    <>
+      <button type="button">前の画面</button>
+      <ConfirmDialog message="削除しますか？" busy={busy} onConfirm={onConfirm} onCancel={onCancel} />
+      <button type="button">後の画面</button>
+    </>,
+  );
   return { onConfirm, onCancel, user: userEvent.setup() };
 }
+const backdrop = () => document.querySelector('.modal-backdrop')!;
 const cancel = () => screen.getByRole('button', { name: 'キャンセル' });
 const confirm = () => screen.getByRole('button', { name: '削除する' });
 
@@ -73,5 +81,39 @@ describe('ConfirmDialog', () => {
     // fireEventは、既定の動きが止められたらfalseを返す
     expect(fireEvent.keyDown(cancel(), { key: 'Escape' })).toBe(false);
     expect(screen.getByRole('dialog')).toHaveAttribute('tabindex', '-1');
+  });
+
+  it('CD-7 外側を押しても閉じず、フォーカスが動かず、Escで閉じられる', async () => {
+    const { onCancel, user } = open();
+    await user.tab();
+    await user.click(backdrop());
+    expect(confirm()).toHaveFocus();
+    expect(onCancel).not.toHaveBeenCalled();
+    await user.keyboard('{Escape}');
+    expect(onCancel).toHaveBeenCalledTimes(1);
+  });
+
+  it('CD-7 送信中に外側を押しても、フォーカスがダイアログに残り、EscでもTabでも外へ出ない', async () => {
+    const { onCancel, user } = open(true);
+    const dialog = screen.getByRole('dialog');
+    await user.click(backdrop());
+    expect(dialog).toHaveFocus();
+    await user.tab();
+    expect(dialog).toHaveFocus();
+    await user.tab({ shift: true });
+    expect(dialog).toHaveFocus();
+    await user.keyboard('{Escape}');
+    expect(onCancel).not.toHaveBeenCalled();
+  });
+
+  it('CD-8 文言を押してダイアログ自身にフォーカスがあるときも、TabとShift+Tabはボタンへ移る', async () => {
+    const { user } = open();
+    await user.click(screen.getByText('削除しますか？'));
+    expect(screen.getByRole('dialog')).toHaveFocus();
+    await user.tab({ shift: true });
+    expect(confirm()).toHaveFocus();
+    await user.click(screen.getByText('削除しますか？'));
+    await user.tab();
+    expect(cancel()).toHaveFocus();
   });
 });

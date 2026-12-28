@@ -5,11 +5,12 @@ import { createComment, deleteComment, listComments, type Comment } from '../api
 import { deletePost, findPost, type Post } from '../api/posts';
 import { useAuth } from '../auth/AuthContext';
 import { ConfirmDialog } from '../components/ConfirmDialog';
-import { ACTION_FAILED, DELETE_COMMENT_MESSAGE, DELETE_POST_MESSAGE, LoadFailed, TOAST_MS } from '../components/Feedback';
+import { ACTION_FAILED, DELETE_COMMENT_MESSAGE, DELETE_POST_MESSAGE, LoadFailed } from '../components/Feedback';
 import { Header } from '../components/Header';
 import { PostCard } from '../components/PostCard';
 import { fullTime, relativeTime } from '../lib/time';
 import { useLike } from '../lib/useLike';
+import { useToast } from '../lib/useToast';
 import { CommentForm } from './CommentForm';
 
 const isNotFound = (err: unknown) => err instanceof ApiError && err.status === 404;
@@ -57,7 +58,7 @@ export function PostDetailPage() {
   // 書いたが、続きが残っているためまだ出していないコメント
   // Stryker disable next-line ArrayDeclaration: 同上
   const [waiting, setWaiting] = useState<Comment[]>([]);
-  const [toast, setToast] = useState('');
+  const [toast, setToast] = useToast();
   const [deleting, setDeleting] = useState<Deleting | null>(null);
   const [deleteBusy, setDeleteBusy] = useState(false);
 
@@ -125,7 +126,7 @@ export function PostDetailPage() {
       return;
     }
     loadComments(g, postId);
-  }, [authedRequest, postId, loadComments]);
+  }, [authedRequest, postId, loadComments, setToast]);
 
   useEffect(() => {
     load();
@@ -207,13 +208,6 @@ export function PostDetailPage() {
     return () => observer.disconnect();
   }, [canLoadMore, comments, loadMore]);
 
-  useEffect(() => {
-    // Stryker disable next-line ConditionalExpression: 空のときに時計を動かしても、空の文字を空にするだけになる
-    if (!toast) return;
-    const timer = setTimeout(() => setToast(''), TOAST_MS);
-    return () => clearTimeout(timer);
-  }, [toast]);
-
   const updatePost = useCallback((id: number, patch: Partial<Post>) => {
     setPost((prev) => (prev && prev.id === id ? { ...prev, ...patch } : prev));
   }, []);
@@ -221,7 +215,7 @@ export function PostDetailPage() {
     if (id !== viewing.current) return;
     if (isNotFound(err)) setStatus('notFound');
     else setToast(ACTION_FAILED);
-  }, []);
+  }, [setToast]);
   const like = useLike(authedRequest, updatePost, onLikeFailed);
 
   const addCommentCount = (diff: number) => setPost((prev) => (prev ? { ...prev, commentCount: Math.max(0, prev.commentCount + diff) } : prev));

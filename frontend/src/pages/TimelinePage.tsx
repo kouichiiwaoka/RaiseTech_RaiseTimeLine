@@ -6,8 +6,9 @@ import { useAuth } from '../auth/AuthContext';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import { Header } from '../components/Header';
 import { PostCard } from '../components/PostCard';
-import { ACTION_FAILED, DELETE_POST_MESSAGE as DELETE_MESSAGE, LoadFailed, TOAST_MS } from '../components/Feedback';
+import { ACTION_FAILED, DELETE_POST_MESSAGE as DELETE_MESSAGE, LoadFailed } from '../components/Feedback';
 import { useLike } from '../lib/useLike';
+import { useToast } from '../lib/useToast';
 import { Composer } from './Composer';
 
 export const CHECK_INTERVAL_MS = 60_000;
@@ -43,7 +44,7 @@ export function TimelinePage() {
   const [more, setMore] = useState<'idle' | 'loading' | 'failed'>('idle');
   // Stryker disable next-line BooleanLiteral: 同上
   const [hasNew, setHasNew] = useState(false);
-  const [toast, setToast] = useState('');
+  const [toast, setToast] = useToast();
   const [deleting, setDeleting] = useState<{ post: Post; opener: HTMLButtonElement } | null>(null);
   const [deleteBusy, setDeleteBusy] = useState(false);
 
@@ -183,17 +184,10 @@ export function TimelinePage() {
     return () => clearInterval(timer);
   }, [authedRequest, status, me]);
 
-  useEffect(() => {
-    // Stryker disable next-line ConditionalExpression: 空のときに時計を動かしても、空の文字を空にするだけになる
-    if (!toast) return;
-    const timer = setTimeout(() => setToast(''), TOAST_MS);
-    return () => clearTimeout(timer);
-  }, [toast]);
-
   const updatePost = useCallback((id: number, patch: Partial<Post>) => {
     setItems((prev) => prev.map((p) => (p.id === id ? { ...p, ...patch } : p)));
   }, []);
-  const onLikeFailed = useCallback(() => setToast(ACTION_FAILED), []);
+  const onLikeFailed = useCallback(() => setToast(ACTION_FAILED), [setToast]);
   const like = useLike(authedRequest, updatePost, onLikeFailed);
 
   const onPosted = (post: Post) => {

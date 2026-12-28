@@ -2,9 +2,10 @@ import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 import { useLocation, useNavigate, useSearchParams } from 'react-router';
 import { searchUsers, type UserSummary } from '../api/users';
 import { useAuth } from '../auth/AuthContext';
-import { ACTION_FAILED, LoadFailed, TOAST_MS } from '../components/Feedback';
+import { ACTION_FAILED, LoadFailed } from '../components/Feedback';
 import { Header } from '../components/Header';
 import { UserRows } from '../components/UserList';
+import { useToast } from '../lib/useToast';
 import { useUserList } from '../lib/useUserList';
 
 export const HANDLE_RULE = 'ユーザーIDは半角の英数字と_で15文字までです';
@@ -96,21 +97,14 @@ function SearchPage() {
 
 function SearchResults({ prefix }: { prefix: string }) {
   const { user, authedRequest } = useAuth();
-  const [toast, setToast] = useState('');
-  const onActionFailed = useCallback(() => setToast(ACTION_FAILED), []);
+  const [toast, setToast] = useToast();
+  const onActionFailed = useCallback(() => setToast(ACTION_FAILED), [setToast]);
   const fetchPage = useCallback(
     (last?: UserSummary) => searchUsers(authedRequest, prefix, last?.handle),
     // Stryker disable next-line ArrayDeclaration: authedRequestは作り直されず、検索の文字が変わると画面ごと作り直す
     [authedRequest, prefix],
   );
   const list = useUserList(authedRequest, fetchPage, onActionFailed);
-
-  useEffect(() => {
-    // Stryker disable next-line ConditionalExpression: 空のときに時計を動かしても、空の文字を空にするだけになる
-    if (!toast) return;
-    const timer = setTimeout(() => setToast(''), TOAST_MS);
-    return () => clearTimeout(timer);
-  }, [toast]);
 
   return (
     <>

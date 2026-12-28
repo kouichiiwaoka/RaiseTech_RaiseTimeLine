@@ -5,13 +5,14 @@ import { deletePost, type Post } from '../api/posts';
 import { getProfile, listUserPosts, updateMe, type FollowState, type Profile, type ProfileInput } from '../api/users';
 import { useAuth } from '../auth/AuthContext';
 import { ConfirmDialog } from '../components/ConfirmDialog';
-import { ACTION_FAILED, DELETE_POST_MESSAGE, LoadFailed, TOAST_MS } from '../components/Feedback';
+import { ACTION_FAILED, DELETE_POST_MESSAGE, LoadFailed } from '../components/Feedback';
 import { FollowButton } from '../components/FollowButton';
 import { Header } from '../components/Header';
 import { PostCard } from '../components/PostCard';
 import { joinedMonth } from '../lib/time';
 import { useFollow } from '../lib/useFollow';
 import { useLike } from '../lib/useLike';
+import { useToast } from '../lib/useToast';
 import { EditProfileDialog } from './EditProfileDialog';
 
 /** 同じidを2回出さないよう、足す側から既にあるidを除く。 */
@@ -45,14 +46,14 @@ function ProfilePage({ handle }: { handle: string }) {
   const [status, setStatus] = useState<'loading' | 'ready' | 'notFound' | 'failed'>('loading');
   // Stryker disable next-line StringLiteral: 同上
   const [more, setMore] = useState<'idle' | 'loading' | 'failed'>('idle');
-  const [toast, setToast] = useState('');
+  const [toast, setToast] = useToast();
   const [deleting, setDeleting] = useState<{ post: Post; opener: HTMLButtonElement } | null>(null);
   const [deleteBusy, setDeleteBusy] = useState(false);
   const [editing, setEditing] = useState(false);
 
   const gen = useRef(0);
-  const itemsRef = useRef(items);
-  itemsRef.current = items;
+  // 続きを読む起点。読んだ投稿を消しても位置を失わないよう、一覧とは別に持つ
+  const lastRead = useRef<number | null>(null);
   const heading = useRef<HTMLHeadingElement>(null);
   const editButton = useRef<HTMLButtonElement>(null);
   // この画面で消した投稿。消す前に送った続きの読み込みの応答に含まれていても、一覧へ戻さない
@@ -68,6 +69,7 @@ function ProfilePage({ handle }: { handle: string }) {
       const [p, page] = await Promise.all([getProfile(authedRequest, handle), listUserPosts(authedRequest, handle)]);
       if (g !== gen.current) return;
       setProfile(p);
+      lastRead.current = page.items[page.items.length - 1]?.id ?? null;
       setItems(page.items);
       setHasMore(page.hasMore);
       setStatus('ready');
@@ -90,19 +92,20 @@ function ProfilePage({ handle }: { handle: string }) {
   [load]);
 
   const loadMore = useCallback(async () => {
-    const last = itemsRef.current[itemsRef.current.length - 1];
-    if (!last) return;
+    const from = lastRead.current;
+    // Stryker disable next-line ConditionalExpression: 続きがあるときだけ呼ぶため、起点は必ずある
+    if (from === null) return;
     const g = gen.current;
     setMore('loading');
     try {
-      const page = await listUserPosts(authedRequest, handle, last.id);
+      const page = await listUserPosts(authedRequest, handle, from);
       // Stryker disable next-line ConditionalExpression: 続きを読む間に番号が変わるのは画面が消えたときだけで、その後の状態の更新はReactが無視する
       if (g !== gen.current) return;
-      const known = new Set(itemsRef.current.map((p) => p.id));
-      const added = page.items.some((p) => !known.has(p.id));
+      const to = page.items[page.items.length - 1]?.id ?? from;
+      lastRead.current = to;
       setItems((prev) => merge(prev, page.items.filter((p) => !removed.current.has(p.id))));
-      // 新しい投稿が1件も無い応答で同じbeforeを読み続けないよう、続きは無いものとする
-      setHasMore(page.hasMore && added);
+      // 起点より古い投稿が無い応答で同じbeforeを読み続けないよう、続きは無いものとする
+      setHasMore(page.hasMore && to < from);
       setMore('idle');
     } catch {
       // Stryker disable next-line ConditionalExpression: 同上
@@ -132,17 +135,10 @@ function ProfilePage({ handle }: { handle: string }) {
     return () => observer.disconnect();
   }, [canLoadMore, items, loadMore]);
 
-  useEffect(() => {
-    // Stryker disable next-line ConditionalExpression: 空のときに時計を動かしても、空の文字を空にするだけになる
-    if (!toast) return;
-    const timer = setTimeout(() => setToast(''), TOAST_MS);
-    return () => clearTimeout(timer);
-  }, [toast]);
-
   const updatePost = useCallback((id: number, patch: Partial<Post>) => {
     setItems((prev) => prev.map((p) => (p.id === id ? { ...p, ...patch } : p)));
   }, []);
-  const onActionFailed = useCallback(() => setToast(ACTION_FAILED), []);
+  const onActionFailed = useCallback(() => setToast(ACTION_FAILED), [setToast]);
   const like = useLike(authedRequest, updatePost, onActionFailed);
 
   const updateFollow = useCallback((_: string, state: FollowState) => {
@@ -153,7 +149,7 @@ function ProfilePage({ handle }: { handle: string }) {
   // 閉じた後の描画が終わってから戻す。削除して元のボタンが一覧から消えたときは、画面の見出しへ移す
   const returnFocus = useRef<HTMLElement | null>(null);
   useEffect(() => {
-    // Stryker disable next-line ConditionalExpression, LogicalOperator: 戻す先は閉じるときにだけ入る。差が出るのは、確認と編集を重ねて開いたとき（#88で見つけた不具合の候補）だけ
+    // Stryker disable next-line ConditionalExpression, LogicalOperator: 戻す先は閉じるときにだけ入り、確認と編集は重ねて開けないため、開いている間は下の条件で終わる
     if (deleting || editing) return;
     const opener = returnFocus.current;
     if (!opener) return;

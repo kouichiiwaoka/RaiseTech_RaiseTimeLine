@@ -1,4 +1,5 @@
 import { useEffect, useRef, type KeyboardEvent } from 'react';
+import { keepFocus } from '../lib/keepFocus';
 
 /**
  * 削除の確認（docs/screen-design.md「ダイアログ」のMDL-01）。キャンセルに最初のフォーカスを置き、
@@ -47,7 +48,8 @@ export function ConfirmDialog({
     }
     const first = buttons[0];
     const last = buttons[buttons.length - 1];
-    if (e.shiftKey && document.activeElement === first) {
+    // 文言を押すとダイアログ自身にフォーカスが移る。そこからのShift+Tabも外へ出さない
+    if (e.shiftKey && (document.activeElement === first || document.activeElement === dialogRef.current)) {
       e.preventDefault();
       last.focus();
     } else if (!e.shiftKey && document.activeElement === last) {
@@ -57,7 +59,7 @@ export function ConfirmDialog({
   };
 
   return (
-    <div className="modal-backdrop">
+    <div className="modal-backdrop" onMouseDown={keepFocus}>
       <div ref={dialogRef} className="modal" role="dialog" aria-modal="true" aria-labelledby="confirm-message" tabIndex={-1} onKeyDown={onKeyDown}>
         <p id="confirm-message">{message}</p>
         <div className="buttons">

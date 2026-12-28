@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
 import { ApiError } from '../api/client';
 import type { Profile, ProfileInput } from '../api/users';
+import { keepFocus } from '../lib/keepFocus';
 import { countChars, normalizeBody } from '../lib/text';
 import { SAVE_FAILED } from './Composer';
 
@@ -119,7 +120,8 @@ export function EditProfileDialog({
     if (items.length === 0) return;
     const first = items[0];
     const last = items[items.length - 1];
-    if (e.shiftKey && document.activeElement === first) {
+    // 送信中、保存の失敗の後、見出しを押した後は、ダイアログ自身にフォーカスがある。そこからのShift+Tabも外へ出さない
+    if (e.shiftKey && (document.activeElement === first || document.activeElement === dialogRef.current)) {
       e.preventDefault();
       last.focus();
     } else if (!e.shiftKey && document.activeElement === last) {
@@ -129,7 +131,7 @@ export function EditProfileDialog({
   };
 
   return (
-    <div className="modal-backdrop">
+    <div className="modal-backdrop" onMouseDown={keepFocus}>
       <form
         ref={dialogRef}
         className="modal"

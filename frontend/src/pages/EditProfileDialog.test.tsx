@@ -26,7 +26,14 @@ const alert = () => screen.getByRole('alert');
 function open(save = vi.fn(async (input: ProfileInput): Promise<Profile> => ({ ...PROFILE, ...input }))) {
   const onSaved = vi.fn();
   const onCancel = vi.fn();
-  render(<EditProfileDialog profile={PROFILE} save={save} onSaved={onSaved} onCancel={onCancel} />);
+  // 前と後ろにもボタンを置き、フォーカスがダイアログの外へ出たら分かるようにする
+  render(
+    <>
+      <button type="button">前の画面</button>
+      <EditProfileDialog profile={PROFILE} save={save} onSaved={onSaved} onCancel={onCancel} />
+      <button type="button">後の画面</button>
+    </>,
+  );
   return { save, onSaved, onCancel, user: userEvent.setup() };
 }
 const failWith = (error: Error) => vi.fn((_: ProfileInput) => Promise.reject<Profile>(error));
@@ -210,5 +217,35 @@ describe('EditProfileDialog 保存と閉じる操作', () => {
       await user.tab({ shift: true });
       expect(previous()).toHaveFocus();
     }
+  });
+
+  it('EP-13 外側を押しても閉じず、フォーカスが動かない。入力欄は押すとフォーカスが移る', async () => {
+    const { onCancel, user } = open();
+    await user.click(bio());
+    expect(bio()).toHaveFocus();
+    await user.click(document.querySelector('.modal-backdrop')!);
+    expect(bio()).toHaveFocus();
+    expect(onCancel).not.toHaveBeenCalled();
+    await user.keyboard('{Escape}');
+    expect(onCancel).toHaveBeenCalledTimes(1);
+  });
+
+  it('EP-14 見出しを押してダイアログ自身にフォーカスがあるときも、Shift+Tabは最後のボタンへ移る', async () => {
+    const { user } = open();
+    await user.click(screen.getByRole('heading', { name: 'プロフィールの編集' }));
+    expect(screen.getByRole('dialog')).toHaveFocus();
+    await user.tab({ shift: true });
+    expect(saveButton()).toHaveFocus();
+  });
+
+  it.each([
+    { label: '送信中', save: () => vi.fn((_: ProfileInput) => new Promise<Profile>(() => {})), last: bio },
+    { label: '保存の失敗の後', save: () => failWith(new ApiError(500, 'x')), last: saveButton },
+  ])('EP-14 「$label」も、Shift+Tabで後ろの画面へ出ない', async ({ save, last }) => {
+    const { user } = open(save());
+    await user.click(saveButton());
+    expect(screen.getByRole('dialog')).toHaveFocus();
+    await user.tab({ shift: true });
+    expect(last()).toHaveFocus();
   });
 });
