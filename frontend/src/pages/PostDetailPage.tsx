@@ -28,11 +28,14 @@ const LATE_DELETE_FAILED = {
   post: '前の投稿を削除できませんでした',
   comment: '前の投稿のコメントを削除できませんでした',
 };
+/** 別の投稿へ移った後に、コメントの送信の失敗が届いたときの文言。COMMENT_FAILEDは、元の投稿へ戻っているとき。 */
+const LATE_COMMENT_FAILED = '前の投稿にコメントできませんでした';
+const COMMENT_FAILED = 'コメントできませんでした';
 
 /**
  * SCR-04 投稿の詳細（docs/screen-design.md、F-07〜F-11）。
  * コメントは古い順に20件ずつ読み、自分が書いたコメントは、続きを読み終えてから最後に足して順番を崩さない。
- * 取得には世代番号を付け、別の投稿へ移った後に遅れて届いた応答は捨てる。削除の失敗だけは、移った先でも知らせる。
+ * 取得には世代番号を付け、別の投稿へ移った後に遅れて届いた応答は捨てる。削除とコメントの送信の失敗だけは、移った先でも知らせる。
  */
 export function PostDetailPage() {
   const { user, authedRequest } = useAuth();
@@ -73,7 +76,7 @@ export function PostDetailPage() {
   const loadingMore = useRef(false);
   const deleted = useRef(new Set<number>());
   const postLoaded = useRef(false);
-  // 届いた数が、前に開いたときに送った削除の前か後かを見分けられないときの印。付いている間は、足し引きをせずに取り直す
+  // 届いた数が、前に開いたときに送った削除やコメントの前か後かを見分けられないときの印。付いている間は、足し引きをせずに取り直す
   const recounting = useRef(false);
   const recountNo = useRef(0);
   const heading = useRef<HTMLHeadingElement>(null);
@@ -200,7 +203,8 @@ export function PostDetailPage() {
   // 最初の一覧を読み終える前に足すと、届いた一覧で置き換わって消えるため、読み終えてから足す
   useEffect(() => {
     if (cStatus !== 'ready' || hasMore || waiting.length === 0) return;
-    setComments((prev) => merge(prev, waiting));
+    // 移って戻った後は、送信の応答より先に消していることや、後に書いたコメントが先に出ていることがある
+    setComments((prev) => merge(prev, waiting.filter((c) => !deleted.current.has(c.id))).sort((a, b) => a.id - b.id));
     setWaiting([]);
   }, [cStatus, hasMore, waiting]);
 
@@ -259,11 +263,16 @@ export function PostDetailPage() {
     try {
       created = await createComment(authedRequest, postId, body);
     } catch (err) {
-      if (g === gen.current && isNotFound(err)) setStatus('notFound');
+      const here = viewing.current === postId;
+      if (here && isNotFound(err)) setStatus('notFound');
+      // 移った後は、送った入力欄がもう無い
+      else if (g !== gen.current) setToast(here ? COMMENT_FAILED : LATE_COMMENT_FAILED);
       throw err;
     }
-    if (g !== gen.current) return;
-    addCommentCount(1, postId);
+    if (viewing.current !== postId) return;
+    // 移って戻っていたら、届いた数に書いたコメントが入っているか分からない
+    if (g !== gen.current) recounting.current = true;
+    if (postLoaded.current) addCommentCount(1, postId);
     setWaiting((prev) => [...prev, created]);
   };
 
@@ -320,6 +329,7 @@ export function PostDetailPage() {
     const shown = commentsRef.current.some((c) => c.id === id);
     setComments((prev) => prev.filter((c) => c.id !== id));
     // 一覧に出ていれば、数にも入っている。出ていなければ、届いた数が削除の前か後か分からない
+    // 例外は、送信を待つ間に移って戻り、応答より先に消したとき。数に入っていないことがあり、送信の応答が届いたら取り直して合わせる
     if (!shown) recounting.current = true;
     if (postLoaded.current) addCommentCount(-1, owner);
   };

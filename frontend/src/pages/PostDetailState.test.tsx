@@ -48,6 +48,12 @@ const confirmDelete = async (user: ReturnType<typeof userEvent.setup>, button: H
   await user.click(button);
   await user.click(screen.getByRole('button', { name: '削除する' }));
 };
+/** コメントを書いて送る。応答を待たせているときは、待ったままで戻る。 */
+const write = async (user: ReturnType<typeof userEvent.setup>) => {
+  await user.type(screen.getByLabelText('コメントの本文'), 'はい');
+  await user.click(screen.getByRole('button', { name: 'コメントする' }));
+  await settle();
+};
 const deleteButton = (kind: string) => (kind === '投稿' ? card() : region()).getByRole('button', { name: '削除' });
 const DELETE_KEY: Record<string, string> = { 投稿: 'DELETE /api/posts/5', コメント: 'DELETE /api/comments/1' };
 /** 自分の投稿5を返す応答。 */
@@ -211,19 +217,33 @@ describe('SCR-04 別の投稿へ移った後に届いた応答', () => {
     expectSix();
   });
 
+  it('D-31 前の投稿へ送ったコメントの成功は、今の投稿の表示を変えず、数を取り直さない', async () => {
+    const slow = deferred();
+    const { go, calls } = await open([], false, { ...six(), 'POST /api/posts/5/comments': [after(ok(comment(9, ME)), slow.wait)] });
+    await write(userEvent.setup());
+    await go('/posts/6');
+    await screen.findByText('コメント61');
+    const before = calls.length;
+    await release(slow);
+    expectSix();
+    expect(calls).toHaveLength(before);
+  });
+
   it.each([
-    ['成功', ok(comment(9, ME))],
+    ['500', FAIL],
     ['404', NOT_FOUND],
-  ])('D-31 前の投稿へ送ったコメントの「%s」は、今の投稿の表示を変えない', async (_, reply) => {
+  ])('D-31 前の投稿へ送ったコメントの失敗「%s」は知らせ、今の投稿の表示を変えない', async (_, reply) => {
     const slow = deferred();
     const { go } = await open([], false, { ...six(), 'POST /api/posts/5/comments': [after(reply, slow.wait)] });
-    const user = userEvent.setup();
-    await user.type(screen.getByLabelText('コメントの本文'), 'はい');
-    await user.click(screen.getByRole('button', { name: 'コメントする' }));
+    await write(userEvent.setup());
     await go('/posts/6');
     await screen.findByText('コメント61');
     await release(slow);
-    expectSix();
+    expect(toast().textContent).toBe('前の投稿にコメントできませんでした');
+    expect(screen.getByText('投稿6')).toBeInTheDocument();
+    expect(commentTexts()).toEqual(['コメント61']);
+    expect(commentCount()).toHaveTextContent('3');
+    expect(likeButton()).toHaveAccessibleName('いいねする 2');
   });
 
   it('D-31 前の投稿のコメントの削除の成功は、今の投稿のコメントの数を変えない', async () => {
@@ -400,11 +420,6 @@ describe('SCR-04 コメントの削除を待つ間に、別の投稿へ移って
     const recounts = () => page.asked(POST_5).filter((k) => k === POST_5).length - 2;
     return { ...page, user, del, recounts };
   };
-  const write = async (user: ReturnType<typeof userEvent.setup>) => {
-    await user.type(screen.getByLabelText('コメントの本文'), 'はい');
-    await user.click(screen.getByRole('button', { name: 'コメントする' }));
-    await settle();
-  };
 
   it.each([
     ['成功', ok()],
@@ -563,6 +578,166 @@ describe('SCR-04 コメントの削除を待つ間に、別の投稿へ移って
     await release(old);
     expect(commentTexts()).toEqual(['コメント2']);
     expect(commentCount()).toHaveTextContent('2');
+  });
+});
+
+describe('SCR-04 コメントの送信を待つ間に、別の投稿へ移って戻る', () => {
+  const POST_5 = 'GET /api/posts/5';
+  const LIST_5 = 'GET /api/posts/5/comments';
+  const SEND_5 = 'POST /api/posts/5/comments';
+  const count = (commentCount: number) => ok(post(5, { commentCount }));
+  const old = () => cpage([comment(1)]);
+  const saved = () => cpage([comment(1), comment(9, ME)]);
+
+  /**
+   * 投稿5（コメント1だけの1件）でコメント9を送り、投稿6へ移って戻る。
+   * postsは戻った後の投稿5の応答（数の取り直しも含む）、listsは戻った後の一覧の応答。
+   */
+  const sendAndReturn = async (posts: Reply[], lists: Reply[], reply: Reply = ok(comment(9, ME)), routes: Record<string, Reply[]> = {}, nextSends: Reply[] = []) => {
+    const sent = deferred();
+    const page = await open([comment(1)], false, {
+      ...six(),
+      [POST_5]: [count(1), ...posts],
+      [LIST_5]: [old(), ...lists],
+      [SEND_5]: [after(reply, sent.wait), ...nextSends],
+      ...routes,
+    });
+    const user = userEvent.setup();
+    await write(user);
+    await page.go('/posts/6');
+    await screen.findByText('コメント61');
+    await page.go('/posts/5');
+    await settle();
+    /** 最初に開いたときと戻ったときを除いた、投稿5の取得の回数。 */
+    const recounts = () => page.asked(POST_5).filter((k) => k === POST_5).length - 2;
+    return { ...page, user, sent, recounts };
+  };
+  const expectFive = (texts: string[], shownCount: string) => {
+    expect(commentTexts()).toEqual(texts);
+    expect(commentCount()?.textContent).toBe(`💬 コメント${shownCount}`);
+  };
+
+  it.each([
+    ['保存より前', old],
+    ['保存より後', saved],
+  ])('D-46 戻った後の投稿が保存より前で、一覧が「%s」でも、書いたコメントを1回だけ出し、数を合わせる', async (_, list) => {
+    const { sent, recounts } = await sendAndReturn([count(1), count(2)], [list()]);
+    await release(sent);
+    expectFive(['コメント1', 'コメント9'], '2');
+    expect(recounts()).toBe(1);
+  });
+
+  it('D-46 投稿を待つ間に送信の応答が届いたら、投稿が届いてから1回だけ数を取り直す', async () => {
+    const slow = deferred();
+    const { sent, recounts } = await sendAndReturn([after(count(1), slow.wait), count(2)], [old()]);
+    await release(sent);
+    expect(recounts()).toBe(0);
+    await release(slow);
+    expectFive(['コメント1', 'コメント9'], '2');
+    expect(recounts()).toBe(1);
+  });
+
+  it('D-46 一覧を待つ間に送信の応答が届いたら、一覧を読み終えてから足す', async () => {
+    const slow = deferred();
+    const { sent, recounts } = await sendAndReturn([count(1), count(2)], [after(old(), slow.wait)]);
+    await release(sent);
+    expect(commentTexts()).toEqual([]);
+    await release(slow);
+    expectFive(['コメント1', 'コメント9'], '2');
+    expect(recounts()).toBe(1);
+  });
+
+  it.each([
+    ['含まれない', [comment(2)]],
+    ['含まれる', [comment(2), comment(9, ME)]],
+  ])('D-46 続きが残っていれば読み終えてから足す。書いたコメントが続きに「%s」ときも1回だけ出す', async (_, rest) => {
+    const { sent, recounts } = await sendAndReturn([count(2), count(3)], [cpage([comment(1)], true)], undefined, {
+      'GET /api/posts/5/comments?after=1': [cpage(rest)],
+    });
+    await release(sent);
+    await settle();
+    expectFive(['コメント1', 'コメント2', 'コメント9'], '3');
+    expect(recounts()).toBe(1);
+  });
+
+  it('D-46 一覧の取得が失敗しても、読み直せば書いたコメントを1回だけ出す', async () => {
+    const slow = deferred();
+    const { sent, user, recounts } = await sendAndReturn([count(1), count(2)], [after(FAIL, slow.wait), saved()]);
+    await release(sent);
+    await release(slow);
+    await user.click(region().getByRole('button', { name: 'もう一度読み込む' }));
+    await settle();
+    expectFive(['コメント1', 'コメント9'], '2');
+    expect(recounts()).toBe(1);
+  });
+
+  it('D-46 投稿の取得が失敗しても、読み直せば書いたコメントを1回だけ出し、数を取り直さない', async () => {
+    const slow = deferred();
+    const { sent, user, recounts } = await sendAndReturn([after(FAIL, slow.wait), count(2)], [saved()]);
+    await release(sent);
+    await release(slow);
+    await user.click(screen.getByRole('button', { name: 'もう一度読み込む' }));
+    await settle();
+    expectFive(['コメント1', 'コメント9'], '2');
+    // 1回は、もう一度読み込むを押した分
+    expect(recounts()).toBe(1);
+  });
+
+  it('D-47 送信の応答より先に、一覧に出ていた書いたコメントを消したら、応答が届いても戻さない', async () => {
+    const { sent, user, recounts } = await sendAndReturn([count(1), count(1)], [saved()], undefined, { 'DELETE /api/comments/9': [ok()] });
+    await confirmDelete(user, deleteButton('コメント'));
+    await settle();
+    expect(commentTexts()).toEqual(['コメント1']);
+    await release(sent);
+    expectFive(['コメント1'], '1');
+    expect(recounts()).toBe(1);
+  });
+
+  it('D-47 戻った後に書いたコメントの応答が先に届いても、古い順に並べる', async () => {
+    const { sent, user, recounts } = await sendAndReturn([count(1), count(3)], [old()], undefined, {}, [ok(comment(10, ME))]);
+    await write(user);
+    expectFive(['コメント1', 'コメント10'], '2');
+    await release(sent);
+    expectFive(['コメント1', 'コメント9', 'コメント10'], '3');
+    expect(recounts()).toBe(1);
+  });
+
+  it('D-47 移る前と戻った後のコメントの応答が順に届いたら、数をそのたびに取り直す', async () => {
+    const second = deferred();
+    const { sent, user, recounts } = await sendAndReturn([count(1), count(2), count(3)], [old()], undefined, {}, [
+      after(ok(comment(10, ME)), second.wait),
+    ]);
+    await write(user);
+    await release(sent);
+    expectFive(['コメント1', 'コメント9'], '2');
+    await release(second);
+    expectFive(['コメント1', 'コメント9', 'コメント10'], '3');
+    expect(recounts()).toBe(2);
+  });
+
+  it('D-47 数の取り直しが失敗しても、書いたコメントを出し、知らせない', async () => {
+    const { sent, recounts } = await sendAndReturn([count(1), FAIL], [old()]);
+    await release(sent);
+    expectFive(['コメント1', 'コメント9'], '1');
+    expect(toast()).toBeEmptyDOMElement();
+    expect(recounts()).toBe(1);
+  });
+
+  it('D-47 送信の失敗は画面の下部で知らせ、一覧と数と入力欄を変えない', async () => {
+    const { sent, recounts } = await sendAndReturn([count(1)], [old()], FAIL);
+    await release(sent);
+    expect(toast().textContent).toBe('コメントできませんでした');
+    expectFive(['コメント1'], '1');
+    expect(screen.getByLabelText('コメントの本文')).toHaveValue('');
+    expect(screen.getByRole('alert')).toBeEmptyDOMElement();
+    expect(recounts()).toBe(0);
+  });
+
+  it('D-47 送信の応答が404なら見つからないと出す', async () => {
+    const { sent } = await sendAndReturn([count(1)], [old()], NOT_FOUND);
+    await release(sent);
+    expect(screen.getByText(MISSING)).toBeInTheDocument();
+    expect(toast()).toBeEmptyDOMElement();
   });
 });
 
