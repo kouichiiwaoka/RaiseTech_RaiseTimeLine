@@ -28,11 +28,14 @@ const LATE_DELETE_FAILED = {
   post: '前の投稿を削除できませんでした',
   comment: '前の投稿のコメントを削除できませんでした',
 };
+/** 別の投稿へ移った後に、コメントの送信の失敗が届いたときの文言。COMMENT_FAILEDは、元の投稿へ戻っているとき。 */
+const LATE_COMMENT_FAILED = '前の投稿にコメントできませんでした';
+const COMMENT_FAILED = 'コメントできませんでした';
 
 /**
  * SCR-04 投稿の詳細（docs/screen-design.md、F-07〜F-11）。
  * コメントは古い順に20件ずつ読み、自分が書いたコメントは、続きを読み終えてから最後に足して順番を崩さない。
- * 取得には世代番号を付け、別の投稿へ移った後に遅れて届いた応答は捨てる。削除の失敗だけは、移った先でも知らせる。
+ * 取得には世代番号を付け、別の投稿へ移った後に遅れて届いた応答は捨てる。削除とコメントの送信の失敗だけは、移った先でも知らせる。
  */
 export function PostDetailPage() {
   const { user, authedRequest } = useAuth();
@@ -72,6 +75,10 @@ export function PostDetailPage() {
   // Stryker disable next-line BooleanLiteral: 描画の直後に動くloadが同じ値を入れる
   const loadingMore = useRef(false);
   const deleted = useRef(new Set<number>());
+  const postLoaded = useRef(false);
+  // 届いた数が、前に開いたときに送った削除やコメントの前か後かを見分けられないときの印。付いている間は、足し引きをせずに取り直す
+  const recounting = useRef(false);
+  const recountNo = useRef(0);
   const heading = useRef<HTMLHeadingElement>(null);
 
   const loadComments = useCallback(
@@ -81,7 +88,8 @@ export function PostDetailPage() {
         const page = await listComments(authedRequest, id);
         if (g !== gen.current) return;
         lastRead.current = page.items[page.items.length - 1]?.id ?? null;
-        setComments(page.items);
+        // 削除より前の状態で取った一覧が後から届いても、削除したコメントを戻さない
+        setComments(page.items.filter((c) => !deleted.current.has(c.id)));
         setHasMore(page.hasMore);
         setCStatus('ready');
       } catch (err) {
@@ -94,8 +102,29 @@ export function PostDetailPage() {
     [authedRequest],
   );
 
+  /** コメントの数だけを取り直す。失敗しても知らせず、次に開いたときに合わせる。 */
+  const recount = useCallback(
+    async (id: number) => {
+      const g = gen.current;
+      // Stryker disable next-line UpdateOperator: 番号は毎回違えばよく、増やしても減らしても同じ
+      const no = ++recountNo.current;
+      const isLatest = () => g === gen.current && no === recountNo.current;
+      try {
+        const { commentCount } = await findPost(authedRequest, id);
+        if (isLatest()) setPost((prev) => prev && { ...prev, commentCount });
+      } catch (err) {
+        if (isLatest() && isNotFound(err)) setStatus('notFound');
+      }
+    },
+    // Stryker disable next-line ArrayDeclaration: authedRequestは作り直されない
+    [authedRequest],
+  );
+
   const load = useCallback(async () => {
     const g = ++gen.current;
+    postLoaded.current = false;
+    recounting.current = false;
+    // Stryker disable next-line CallExpression: 読み込み中は投稿を出さず、出すときは届いた投稿に置き換わる
     setPost(null);
     setComments([]);
     // Stryker disable next-line BooleanLiteral, CallExpression: コメントを読み終えるまで使わず、読み終えたら応答の値が入る
@@ -120,13 +149,15 @@ export function PostDetailPage() {
       if (g !== gen.current) return;
       setPost(found);
       setStatus('ready');
+      postLoaded.current = true;
+      if (recounting.current) recount(postId);
     } catch (err) {
       if (g !== gen.current) return;
       setStatus(isNotFound(err) ? 'notFound' : 'failed');
       return;
     }
     loadComments(g, postId);
-  }, [authedRequest, postId, loadComments, setToast]);
+  }, [authedRequest, postId, loadComments, recount, setToast]);
 
   useEffect(() => {
     load();
@@ -172,7 +203,8 @@ export function PostDetailPage() {
   // 最初の一覧を読み終える前に足すと、届いた一覧で置き換わって消えるため、読み終えてから足す
   useEffect(() => {
     if (cStatus !== 'ready' || hasMore || waiting.length === 0) return;
-    setComments((prev) => merge(prev, waiting));
+    // 移って戻った後は、送信の応答より先に消していることや、後に書いたコメントが先に出ていることがある
+    setComments((prev) => merge(prev, waiting.filter((c) => !deleted.current.has(c.id))).sort((a, b) => a.id - b.id));
     setWaiting([]);
   }, [cStatus, hasMore, waiting]);
 
@@ -218,7 +250,10 @@ export function PostDetailPage() {
   }, [setToast]);
   const like = useLike(authedRequest, updatePost, onLikeFailed);
 
-  const addCommentCount = (diff: number) => setPost((prev) => (prev ? { ...prev, commentCount: Math.max(0, prev.commentCount + diff) } : prev));
+  const addCommentCount = (diff: number, id: number) => {
+    if (recounting.current) recount(id);
+    else setPost((prev) => (prev ? { ...prev, commentCount: Math.max(0, prev.commentCount + diff) } : prev));
+  };
 
   const sendComment = async (body: string) => {
     // Stryker disable next-line ConditionalExpression: 入力欄は投稿を読めたときだけ出るため、idは必ずある
@@ -228,11 +263,16 @@ export function PostDetailPage() {
     try {
       created = await createComment(authedRequest, postId, body);
     } catch (err) {
-      if (g === gen.current && isNotFound(err)) setStatus('notFound');
+      const here = viewing.current === postId;
+      if (here && isNotFound(err)) setStatus('notFound');
+      // 移った後は、送った入力欄がもう無い
+      else if (g !== gen.current) setToast(here ? COMMENT_FAILED : LATE_COMMENT_FAILED);
       throw err;
     }
-    if (g !== gen.current) return;
-    addCommentCount(1);
+    if (viewing.current !== postId) return;
+    // 移って戻っていたら、届いた数に書いたコメントが入っているか分からない
+    if (g !== gen.current) recounting.current = true;
+    if (postLoaded.current) addCommentCount(1, postId);
     setWaiting((prev) => [...prev, created]);
   };
 
@@ -262,7 +302,7 @@ export function PostDetailPage() {
     setDeleteBusy(true);
     setToast('');
     const onDeleted = () => {
-      if (deleting.kind === 'comment') removeComment(deleting.comment.id);
+      if (deleting.kind === 'comment') removeComment(deleting.comment.id, post.id);
       else if (viewing.current === post.id) navigate('/', { replace: true });
     };
     try {
@@ -280,11 +320,18 @@ export function PostDetailPage() {
     closeDialog();
   };
 
-  const removeComment = (id: number) => {
+  /** 削除を送った後に別の投稿へ移り、戻っていることもある。ownerはコメントの付いた投稿のid。 */
+  const removeComment = (id: number, owner: number) => {
+    // 戻った後にもう一度消したときは、先に届いた応答で済んでいる
+    if (deleted.current.has(id)) return;
     deleted.current.add(id);
-    if (!commentsRef.current.some((c) => c.id === id)) return;
+    if (viewing.current !== owner) return;
+    const shown = commentsRef.current.some((c) => c.id === id);
     setComments((prev) => prev.filter((c) => c.id !== id));
-    addCommentCount(-1);
+    // 一覧に出ていれば、数にも入っている。出ていなければ、届いた数が削除の前か後か分からない
+    // 例外は、送信を待つ間に移って戻り、応答より先に消したとき。数に入っていないことがあり、送信の応答が届いたら取り直して合わせる
+    if (!shown) recounting.current = true;
+    if (postLoaded.current) addCommentCount(-1, owner);
   };
 
   return (

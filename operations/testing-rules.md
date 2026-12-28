@@ -1,6 +1,6 @@
 # テスト運用ルール
 
-テストの計画・実行・報告のルール。手順は [plan-and-run-tests](../.claude/skills/plan-and-run-tests/SKILL.md) スキルで実行する。実装前の仕様照合は [plan-and-make](../.claude/skills/plan-and-make/SKILL.md)、統合前の仕上げ（差分の独立レビューと文書の反映）は [review-feature-quality](../.claude/skills/review-feature-quality/SKILL.md) が担当する。
+テストの計画・実行・報告のルール。手順は [plan-and-run-tests](../.claude/skills/plan-and-run-tests/SKILL.md) スキルで実行する。実装前の仕様照合は [plan-and-make](../.claude/skills/plan-and-make/SKILL.md)、統合前の仕上げ（差分の独立レビュー、文書の反映、全件のテスト）は [review-feature-quality](../.claude/skills/review-feature-quality/SKILL.md) が担当する。
 
 ## 順序
 
@@ -55,8 +55,9 @@ Issue・PRまたは作業報告に、次の形で計画を残す。実施前は�
 |---|---|
 | 実装の途中 | 変えた所に関係するテストだけ。名前かファイルで絞る（下の表の「絞る」） |
 | 失敗を直した後 | 失敗した項目と、直した所に関係するテストだけ（第8章） |
-| 仕上げ | 全件を1回。小さな変更でも省かない |
-| 差分の独立レビューで直した後 | 直した所に関係するテストだけ。仕上げの全件の後に直したら、全件をもう1回（指紋が変わるため） |
+| 差分の独立レビューで直した後 | 直した所に関係するテストだけ |
+| 仕上げ（差分の独立レビューの指摘と文書を直した後） | 全件を1回。小さな変更でも省かない |
+| 仕上げの全件の後にコードか設定を直した後 | 直した所に関係するテストの後、全件をもう1回（指紋が変わるため） |
 | マージの依頼 | 記録した指紋と今の指紋が同じなら実行しない。違うときと、記録が無いときだけ全件を実行する |
 
 仕上げの全件は次の4つを指す。E2Eテストだけは、画面かAPIの動きに関わるファイルか、E2Eテスト自身を変えたときに含める。動きに関わるファイルは、コード（`frontend/src`、`backend/src/main`）と、実行時の設定・依存・DB（`frontend`と`backend`の直下の設定ファイル、ロックファイル、Gradleの設定、`docker/compose.yaml`）を指す。E2Eテスト自身は`frontend/e2e`、`frontend/playwright.config.ts`、`scripts/run-e2e.sh`を指す。単体・結合のテストやほかのスクリプトだけの変更では含めない。

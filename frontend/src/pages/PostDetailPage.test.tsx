@@ -245,6 +245,8 @@ describe('SCR-04 コメントの投稿（F-10）', () => {
       expect(await screen.findByText(text)).toBeInTheDocument();
       expect(area).toHaveValue('こんにちは');
     }
+    // 入力欄の下に出すため、画面の下部には出さない
+    expect(screen.getByRole('status')).toBeEmptyDOMElement();
     expect(commentTexts()).toEqual([]);
   });
 
@@ -363,6 +365,7 @@ describe('SCR-04 コメントの削除と続きの競合', () => {
     await waitFor(() => expect(commentTexts()).toHaveLength(20));
     expect(commentTexts()).not.toContain('コメント20');
     expect(commentTexts()[19]).toBe('コメント21');
+    expect(within(postCard()).getByText('コメント').parentElement).toHaveTextContent('20');
   });
 });
 
