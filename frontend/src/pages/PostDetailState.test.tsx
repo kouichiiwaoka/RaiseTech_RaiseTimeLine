@@ -228,12 +228,15 @@ describe('SCR-04 別の投稿へ移った後に届いた応答', () => {
 
   it('D-31 前の投稿のコメントの削除の成功は、今の投稿のコメントの数を変えない', async () => {
     const slow = deferred();
-    const { go } = await open([comment(1, ME)], false, { ...six(), 'DELETE /api/comments/1': [after(ok(), slow.wait)] });
+    const { go, calls } = await open([comment(1, ME)], false, { ...six(), 'DELETE /api/comments/1': [after(ok(), slow.wait)] });
     await confirmDelete(userEvent.setup(), region().getByRole('button', { name: '削除' }));
     await go('/posts/6');
     await screen.findByText('コメント61');
+    const before = calls.length;
     await release(slow);
     expectSix();
+    // 前の投稿の数を取り直さない。取り直すと、今の投稿の数に入ってしまう
+    expect(calls).toHaveLength(before);
   });
 
   it.each(['投稿', 'コメント'])('D-33 「%s」の削除の確認を開いたまま移ると、確認を閉じて見出しへフォーカスを移し、削除を送らない', async (kind) => {
@@ -366,6 +369,200 @@ describe('SCR-04 別の投稿へ移った後に届いた応答', () => {
     await go('/posts/6');
     await screen.findByText('コメント61');
     expectSix();
+  });
+});
+
+describe('SCR-04 コメントの削除を待つ間に、別の投稿へ移って戻る', () => {
+  const POST_5 = 'GET /api/posts/5';
+  const count = (commentCount: number) => ok(post(5, { commentCount }));
+  const both = () => cpage([comment(1, ME), comment(2)]);
+
+  /**
+   * 投稿5（コメント1と2を含む3件）でコメント1の削除を送り、投稿6へ移って戻る。
+   * postsは戻った後の投稿5の応答（2つ目からは数の取り直し）、listは戻った後の一覧の応答。
+   */
+  const deleteAndReturn = async (posts: Reply[], list: Reply, reply: Reply = ok(), routes: Record<string, Reply[]> = {}) => {
+    const del = deferred();
+    const page = await open([comment(1, ME), comment(2)], false, {
+      ...six(),
+      [POST_5]: [count(3), ...posts],
+      'GET /api/posts/5/comments': [both(), list],
+      'DELETE /api/comments/1': [after(reply, del.wait)],
+      ...routes,
+    });
+    const user = userEvent.setup();
+    await confirmDelete(user, deleteButton('コメント'));
+    await page.go('/posts/6');
+    await screen.findByText('コメント61');
+    await page.go('/posts/5');
+    await settle();
+    /** 最初に開いたときと戻ったときを除いた、数の取り直しの回数。 */
+    const recounts = () => page.asked(POST_5).filter((k) => k === POST_5).length - 2;
+    return { ...page, user, del, recounts };
+  };
+  const write = async (user: ReturnType<typeof userEvent.setup>) => {
+    await user.type(screen.getByLabelText('コメントの本文'), 'はい');
+    await user.click(screen.getByRole('button', { name: 'コメントする' }));
+    await settle();
+  };
+
+  it.each([
+    ['成功', ok()],
+    ['404', NOT_FOUND],
+  ])('D-43 削除の「%s」の後に、削除より前の一覧が届いても、消したコメントを出さず、数を合わせる', async (_, reply) => {
+    const list = deferred();
+    const { del, recounts } = await deleteAndReturn([count(3), count(2)], after(both(), list.wait), reply);
+    await release(del);
+    await release(list);
+    expect(commentTexts()).toEqual(['コメント2']);
+    expect(commentCount()).toHaveTextContent('2');
+    expect(recounts()).toBe(1);
+  });
+
+  it('D-43 届いた一覧が消したコメントだけでも、空の文言を出さず、その後ろから続きを読む', async () => {
+    const list = deferred();
+    const { del, asked } = await deleteAndReturn([count(3), count(2)], after(cpage([comment(1, ME)], true), list.wait), ok(), {
+      'GET /api/posts/5/comments?after=1': [cpage([comment(2)])],
+    });
+    await release(del);
+    await release(list);
+    expect(commentTexts()).toEqual([]);
+    expect(screen.queryByText(NONE)).not.toBeInTheDocument();
+    await FakeObserver.reveal();
+    await settle();
+    expect(commentTexts()).toEqual(['コメント2']);
+    expect(asked('after=')).toEqual(['GET /api/posts/5/comments?after=1']);
+  });
+
+  it('D-44 投稿だけが削除より前の状態で届いていたら、数を取り直す', async () => {
+    const { del, recounts } = await deleteAndReturn([count(3), count(2)], cpage([comment(2)]));
+    expect(commentCount()).toHaveTextContent('3');
+    await release(del);
+    expect(commentTexts()).toEqual(['コメント2']);
+    expect(commentCount()).toHaveTextContent('2');
+    expect(recounts()).toBe(1);
+  });
+
+  it('D-44 投稿を待つ間に削除の応答が届いたら、投稿が届いてから1回だけ数を取り直す', async () => {
+    const slow = deferred();
+    const { del, recounts } = await deleteAndReturn([after(count(3), slow.wait), count(2)], cpage([comment(2)]));
+    await release(del);
+    expect(recounts()).toBe(0);
+    await release(slow);
+    expect(commentCount()).toHaveTextContent('2');
+    expect(recounts()).toBe(1);
+  });
+
+  it('D-44 戻った後の一覧に出ているコメントは、削除の応答で消して数を1減らし、取り直さない', async () => {
+    const { del, recounts } = await deleteAndReturn([count(3)], both());
+    expect(commentTexts()).toEqual(['コメント1', 'コメント2']);
+    await release(del);
+    expect(commentTexts()).toEqual(['コメント2']);
+    expect(commentCount()).toHaveTextContent('2');
+    expect(recounts()).toBe(0);
+  });
+
+  it('D-44 戻った後にもう一度同じコメントを消しても、数は1だけ減る', async () => {
+    const again = deferred();
+    const first = deferred();
+    const { user, recounts } = await deleteAndReturn([count(3)], both(), ok(), {
+      'DELETE /api/comments/1': [after(ok(), first.wait), after(NOT_FOUND, again.wait)],
+    });
+    await confirmDelete(user, deleteButton('コメント'));
+    await release(first);
+    await release(again);
+    expect(commentTexts()).toEqual(['コメント2']);
+    expect(commentCount()).toHaveTextContent('2');
+    expect(recounts()).toBe(0);
+  });
+
+  it('D-44 削除が失敗したら、コメントと数を残し、取り直さない', async () => {
+    const { del, recounts } = await deleteAndReturn([count(3)], both(), FAIL);
+    await release(del);
+    expect(commentTexts()).toEqual(['コメント1', 'コメント2']);
+    expect(commentCount()).toHaveTextContent('3');
+    expect(toast()).toHaveTextContent(ACTION_FAILED);
+    expect(recounts()).toBe(0);
+  });
+
+  it('D-45 数の取り直しを待つ間に書いたら、もう一度取り直し、後から届いた1回目の数は使わない', async () => {
+    const old = deferred();
+    const { del, user, recounts } = await deleteAndReturn([count(3), after(count(2), old.wait), count(3)], cpage([comment(2)]), ok(), {
+      'POST /api/posts/5/comments': [ok(comment(9, ME))],
+    });
+    await release(del);
+    await write(user);
+    await release(old);
+    expect(commentTexts()).toEqual(['コメント2', 'コメント9']);
+    expect(commentCount()).toHaveTextContent('3');
+    expect(recounts()).toBe(2);
+  });
+
+  it('D-45 書いたコメントを含む数が、送信の応答より先に届いても、二重に足さない', async () => {
+    const sent = deferred();
+    const { del, user } = await deleteAndReturn([count(3), count(3), count(3)], cpage([comment(2)]), ok(), {
+      'POST /api/posts/5/comments': [after(ok(comment(9, ME)), sent.wait)],
+    });
+    await write(user);
+    await release(del);
+    await release(sent);
+    expect(commentTexts()).toEqual(['コメント2', 'コメント9']);
+    expect(commentCount()).toHaveTextContent('3');
+  });
+
+  it('D-45 別のコメントの削除も含む数が、その削除の応答より先に届いても、二重に引かない', async () => {
+    const second = deferred();
+    const { del, user } = await deleteAndReturn([count(3), count(1), count(1)], cpage([comment(2, ME)]), ok(), {
+      'DELETE /api/comments/2': [after(ok(), second.wait)],
+    });
+    await confirmDelete(user, deleteButton('コメント'));
+    await release(del);
+    await release(second);
+    expect(commentTexts()).toEqual([]);
+    expect(commentCount()).toHaveTextContent('1');
+  });
+
+  it('D-45 数の取り直しが失敗しても、投稿とコメントを残し、知らせない', async () => {
+    const { del, recounts } = await deleteAndReturn([count(3), FAIL], cpage([comment(2)]));
+    await release(del);
+    expect(recounts()).toBe(1);
+    expect(screen.getByText('投稿5')).toBeInTheDocument();
+    expect(commentTexts()).toEqual(['コメント2']);
+    expect(commentCount()).toHaveTextContent('3');
+    expect(toast()).toBeEmptyDOMElement();
+  });
+
+  it('D-45 数の取り直しが404なら見つからないと出す', async () => {
+    const { del } = await deleteAndReturn([count(3), NOT_FOUND], cpage([comment(2)]));
+    await release(del);
+    expect(screen.getByText(MISSING)).toBeInTheDocument();
+  });
+
+  it.each([
+    ['移った先', '成功', count(9)],
+    ['移った先', '404', NOT_FOUND],
+    ['戻った後', '成功', count(9)],
+    ['戻った後', '404', NOT_FOUND],
+  ])('D-45 数の取り直しを待つ間に移ったら、「%s」に届いた「%s」は使わない', async (when, _, reply) => {
+    const old = deferred();
+    const { del, go } = await deleteAndReturn([count(3), after(reply, old.wait), count(2)], cpage([comment(2)]), ok(), {
+      'GET /api/posts/6': [ok(post(6)), ok(post(6))],
+      'GET /api/posts/6/comments': [cpage([comment(61)]), cpage([comment(61)])],
+      'GET /api/posts/5/comments': [both(), cpage([comment(2)]), cpage([comment(2)])],
+    });
+    await release(del);
+    await go('/posts/6');
+    await screen.findByText('コメント61');
+    if (when === '移った先') {
+      await release(old);
+      expectSix();
+      return;
+    }
+    await go('/posts/5');
+    await screen.findByText('コメント2');
+    await release(old);
+    expect(commentTexts()).toEqual(['コメント2']);
+    expect(commentCount()).toHaveTextContent('2');
   });
 });
 
