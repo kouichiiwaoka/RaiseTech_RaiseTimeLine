@@ -55,4 +55,20 @@ test('M-2 下へスクロールしたまま新しい投稿の案内が出て、�
   // 4. 案内を選ぶと、Bの投稿が先頭に出る
   await aPage.getByRole('button', { name: '新しい投稿があります' }).click();
   await expect(aPage.locator('main article.card .body').first()).toHaveText('M2の新しい投稿');
+  await expect(aPage.getByRole('button', { name: '新しい投稿があります' })).toHaveCount(0);
+
+  // 5. Bが投稿した後にAが投稿する。60秒待つと、Aの投稿より前のBの投稿も案内し、選ぶと両方が出る
+  await postByApi(request, bToken, 'M2の間の投稿');
+  await aPage.getByLabel('投稿の本文').fill('M2の自分の投稿');
+  await aPage.getByRole('button', { name: '投稿する' }).click();
+  await expect(aPage.locator('main article.card .body').first()).toHaveText('M2の自分の投稿');
+  await expect(card(aPage, 'M2の間の投稿')).toHaveCount(0);
+  await aPage.clock.fastForward(60_000);
+  await aPage.getByRole('button', { name: '新しい投稿があります' }).click();
+  await expect(card(aPage, 'M2の間の投稿')).toBeVisible();
+  expect((await aPage.locator('main article.card .body').allTextContents()).slice(0, 3)).toEqual([
+    'M2の自分の投稿',
+    'M2の間の投稿',
+    'M2の新しい投稿',
+  ]);
 });

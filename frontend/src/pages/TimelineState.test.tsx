@@ -7,7 +7,7 @@ import type { Post } from '../api/posts';
 import { App } from '../App';
 import { AuthProvider } from '../auth/AuthContext';
 import { TOAST_MS } from '../components/Feedback';
-import { ACTION_FAILED, deferred, FAIL, FakeObserver, keys, ME, mockFetch, ok, renderAt, SIGNED_IN, useFakeObserver, type Reply } from '../test/harness';
+import { ACTION_FAILED, deferred, FAIL, FakeObserver, keys, ME, mockFetch, NOT_FOUND, ok, renderAt, SIGNED_IN, useFakeObserver, type Reply } from '../test/harness';
 import { CHECK_INTERVAL_MS } from './TimelinePage';
 
 /** タイムライン（SCR-03）の、読み込みの途中、続き、新着の確かめ、応答を待つ間の表示のテスト。主な操作はTimelinePage.test.tsxで確かめる。 */
@@ -285,14 +285,383 @@ describe('SCR-03 続きの読み方', () => {
     expect(screen.queryByText(LOAD_FAILED)).not.toBeInTheDocument();
   });
 
-  it('TL-15 続きが残ったまま出ている投稿を全部消しても、続きの失敗を出さない', async () => {
-    // 今の動き。この後に続きを読めないことは、不具合の候補として別に扱う（#89）
-    const { user } = await open(page([post(7, ME)], true), { 'DELETE /api/posts/7': [ok()] });
+  const MORE7 = 'GET /api/posts?before=7';
+
+  it.each([
+    ['1件', page([post(6)]), ['投稿6']],
+    ['0件', page([]), []],
+  ])('TL-15 続きが残ったまま出ている投稿を全部消したら、最後に読んだ位置から続きを読む（続きが%s）', async (_, more, expected) => {
+    const { user, asked } = await open(page([post(7, ME)], true), { 'DELETE /api/posts/7': [ok()], [MORE7]: [more] });
     await confirmDelete(user, 7);
+    await waitFor(() => expect(bodies()).toEqual([]));
+    expect(screen.queryByText(NONE)).not.toBeInTheDocument();
+    await FakeObserver.reveal();
+    await settle();
+    expect(asked('before=')).toEqual([MORE7]);
+    expect(bodies()).toEqual(expected);
+    expect(screen.queryAllByText(NONE)).toHaveLength(expected.length === 0 ? 1 : 0);
+    expect(screen.queryByText(LOAD_FAILED)).not.toBeInTheDocument();
+  });
+
+  it('TL-15 「フォロー中」でも、全部消したら空の文言を出さずに続きを読む', async () => {
+    const more = 'GET /api/posts?scope=following&before=7';
+    const { asked } = start(
+      { [FOLLOWING]: [page([post(7, ME)], true)], [more]: [page([post(6)])], 'DELETE /api/posts/7': [ok()] },
+      '/?tab=following',
+    );
+    await screen.findByText('投稿7');
+    await confirmDelete(userEvent.setup(), 7);
+    await waitFor(() => expect(bodies()).toEqual([]));
+    expect(screen.queryByText(/フォロー中の人の投稿がここに出ます/)).not.toBeInTheDocument();
+    await FakeObserver.reveal();
+    await settle();
+    expect(asked('before=')).toEqual([more]);
+    expect(bodies()).toEqual(['投稿6']);
+  });
+
+  it('TL-15 続きの失敗の後に全部消したら、自動では読まず、もう一度読み込むで同じ位置から読む', async () => {
+    const { user, asked } = await open(page([post(7, ME)], true), { 'DELETE /api/posts/7': [ok()], [MORE7]: [FAIL, page([post(6)])] });
+    await FakeObserver.reveal();
+    await screen.findByText(LOAD_FAILED);
+    await confirmDelete(user, 7);
+    await waitFor(() => expect(bodies()).toEqual([]));
+    expect(FakeObserver.watching()).toBe(false);
+    expect(asked('before=')).toHaveLength(1);
+    expect(screen.queryByText(NONE)).not.toBeInTheDocument();
+    await user.click(retryButton());
+    await waitFor(() => expect(bodies()).toEqual(['投稿6']));
+    expect(asked('before=')).toEqual([MORE7, MORE7]);
+    expect(screen.queryByText(LOAD_FAILED)).not.toBeInTheDocument();
+  });
+
+  it('TL-15 続きを待つ間に全部消しても、空の文言を出さず、届いた続きを出す', async () => {
+    const slow = deferred();
+    const { user } = await open(page([post(7, ME)], true), { 'DELETE /api/posts/7': [ok()], [MORE7]: [after(page([post(6)]), slow.wait)] });
+    await FakeObserver.reveal();
+    await confirmDelete(user, 7);
+    await waitFor(() => expect(bodies()).toEqual([]));
+    expect(screen.queryByText(NONE)).not.toBeInTheDocument();
+    await release(slow);
+    expect(bodies()).toEqual(['投稿6']);
+  });
+
+  it('TL-15 更新の後に全部消したら、更新で届いた最後の投稿の後ろから読む', async () => {
+    const MORE10 = 'GET /api/posts?before=10';
+    const { user, asked } = await open(page([post(7)], true), {
+      [ALL]: [page([post(10, ME)], true)],
+      'DELETE /api/posts/10': [ok()],
+      [MORE10]: [page([post(7)])],
+    });
+    await user.click(reloadButton());
+    await waitFor(() => expect(bodies()).toEqual(['投稿10']));
+    await confirmDelete(user, 10);
     await waitFor(() => expect(bodies()).toEqual([]));
     await FakeObserver.reveal();
     await settle();
-    expect(screen.queryByText(LOAD_FAILED)).not.toBeInTheDocument();
+    expect(asked('before=')).toEqual([MORE10]);
+    expect(bodies()).toEqual(['投稿7']);
+  });
+
+  it('TL-15 全部消した後に投稿しても、続きは最後に読んだ位置から読む', async () => {
+    const { user, asked } = await open(page([post(7, ME)], true), {
+      'DELETE /api/posts/7': [ok()],
+      'POST /api/posts': [ok(post(9, ME))],
+      [MORE7]: [page([post(6)])],
+    });
+    await confirmDelete(user, 7);
+    await waitFor(() => expect(bodies()).toEqual([]));
+    await user.type(screen.getByLabelText('投稿の本文'), 'x');
+    await user.click(screen.getByRole('button', { name: '投稿する' }));
+    await waitFor(() => expect(bodies()).toEqual(['投稿9']));
+    await FakeObserver.reveal();
+    await settle();
+    expect(asked('before=')).toEqual([MORE7]);
+    expect(bodies()).toEqual(['投稿9', '投稿6']);
+  });
+});
+
+describe('SCR-03 更新を待つ間の削除', () => {
+  it.each([
+    ['成功', ok()],
+    ['404', NOT_FOUND],
+  ])('TL-23 更新を待つ間に消した投稿は、届いた一覧に含まれていても戻さない（削除が%s）', async (_, reply) => {
+    const slow = deferred();
+    const { user } = await open(page([post(7, ME), post(5)]), {
+      [ALL]: [after(page([post(8), post(7, ME), post(5)]), slow.wait)],
+      'DELETE /api/posts/7': [reply],
+    });
+    await user.click(reloadButton());
+    await confirmDelete(user, 7);
+    await waitFor(() => expect(bodies()).toEqual(['投稿5']));
+    await release(slow);
+    expect(bodies()).toEqual(['投稿8', '投稿5']);
+  });
+
+  it('TL-23 更新を待つ間に投稿して消した投稿も戻さない', async () => {
+    const slow = deferred();
+    const { user } = await open(page([post(5)]), {
+      [ALL]: [after(page([post(5)]), slow.wait)],
+      'POST /api/posts': [ok(post(9, ME))],
+      'DELETE /api/posts/9': [ok()],
+    });
+    await user.click(reloadButton());
+    await user.type(screen.getByLabelText('投稿の本文'), 'x');
+    await user.click(screen.getByRole('button', { name: '投稿する' }));
+    await screen.findByText('投稿9');
+    await confirmDelete(user, 9);
+    await waitFor(() => expect(bodies()).toEqual(['投稿5']));
+    await release(slow);
+    expect(reloadButton()).toBeEnabled();
+    expect(bodies()).toEqual(['投稿5']);
+  });
+
+  it('TL-23 届いた一覧が消した投稿だけでも、空の文言を出さずに続きを読む', async () => {
+    const slow = deferred();
+    const { user } = await open(page([post(7, ME)], true), {
+      [ALL]: [after(page([post(7, ME)], true), slow.wait)],
+      'DELETE /api/posts/7': [ok()],
+      'GET /api/posts?before=7': [page([post(6)])],
+    });
+    await user.click(reloadButton());
+    await confirmDelete(user, 7);
+    await release(slow);
+    expect(bodies()).toEqual([]);
+    expect(screen.queryByText(NONE)).not.toBeInTheDocument();
+    await FakeObserver.reveal();
+    await settle();
+    expect(bodies()).toEqual(['投稿6']);
+  });
+});
+
+describe('SCR-03 更新を待つ間のいいね', () => {
+  const PUT5 = 'PUT /api/posts/5/like';
+  const likedPost = (id: number, likeCount: number): Post => ({ ...post(id), liked: true, likeCount });
+  const LIKED: Reply = ok({ liked: true, likeCount: 7 });
+
+  it.each([
+    ['付けた', post(5), PUT5, LIKED, 'いいねを外す 7'],
+    ['外した', likedPost(5, 3), 'DELETE /api/posts/5/like', ok({ liked: false, likeCount: 1 }), 'いいねする 1'],
+  ])('TL-25 更新を待つ間に%sいいねは、押す前の一覧が届いても戻さず、ほかの値は届いた一覧に合わせる', async (_, before, key, reply, expected) => {
+    const slow = deferred();
+    const { user } = await open(page([before, post(4)]), {
+      [ALL]: [after(page([{ ...before, body: '投稿5の届いた本文' }, likedPost(4, 9)]), slow.wait)],
+      [key]: [reply],
+    });
+    await user.click(reloadButton());
+    await user.click(likeButton(5));
+    await waitFor(() => expect(likeButton(5)).toHaveAccessibleName(expected));
+    await release(slow);
+    expect(bodies()).toEqual(['投稿5の届いた本文', '投稿4']);
+    expect(within(screen.getAllByRole('article')[0]).getByRole('button', { name: /いいね/ })).toHaveAccessibleName(expected);
+    expect(likeButton(4)).toHaveAccessibleName('いいねを外す 9');
+  });
+
+  it('TL-25 更新の前に押したいいねの応答が、更新を待つ間に届いたときも戻さない', async () => {
+    const slowLike = deferred();
+    const slow = deferred();
+    const { user } = await open(page([post(5)]), { [ALL]: [after(page([post(5)]), slow.wait)], [PUT5]: [after(LIKED, slowLike.wait)] });
+    await user.click(likeButton(5));
+    await user.click(reloadButton());
+    await release(slowLike);
+    await release(slow);
+    expect(reloadButton()).toBeEnabled();
+    expect(likeButton(5)).toHaveAccessibleName('いいねを外す 7');
+  });
+
+  it.each([
+    ['更新の後', '成功', LIKED, 'いいねを外す 7'],
+    ['更新の後', '失敗', FAIL, 'いいねする 2'],
+    ['更新の前', '成功', LIKED, 'いいねを外す 7'],
+    ['更新の前', '失敗', FAIL, 'いいねする 2'],
+  ])('TL-25 %sに押したいいねの応答より先に一覧が届いても、付いた表示のまま待ち、%sの応答に合わせる', async (order, _, reply, expected) => {
+    const slowLike = deferred();
+    const slow = deferred();
+    const { user } = await open(page([post(5)]), { [ALL]: [after(page([post(5)]), slow.wait)], [PUT5]: [after(reply, slowLike.wait)] });
+    if (order === '更新の前') await user.click(likeButton(5));
+    await user.click(reloadButton());
+    if (order === '更新の後') await user.click(likeButton(5));
+    await release(slow);
+    expect(reloadButton()).toBeEnabled();
+    expect(likeButton(5)).toHaveAccessibleName('いいねを外す 3');
+    await release(slowLike);
+    expect(likeButton(5)).toHaveAccessibleName(expected);
+  });
+
+  it('TL-25 更新を待つ間に投稿していいねを付けたら、投稿を含まない一覧が届いても付いたままにする', async () => {
+    const slow = deferred();
+    const { user } = await open(page([post(5)]), {
+      [ALL]: [after(page([post(5)]), slow.wait)],
+      'POST /api/posts': [ok({ ...post(9, ME), likeCount: 0 })],
+      'PUT /api/posts/9/like': [ok({ liked: true, likeCount: 1 })],
+    });
+    await user.click(reloadButton());
+    await user.type(screen.getByLabelText('投稿の本文'), 'x');
+    await user.click(screen.getByRole('button', { name: '投稿する' }));
+    await screen.findByText('投稿9');
+    await user.click(likeButton(9));
+    await release(slow);
+    expect(reloadButton()).toBeEnabled();
+    expect(bodies()).toEqual(['投稿9', '投稿5']);
+    expect(likeButton(9)).toHaveAccessibleName('いいねを外す 1');
+  });
+
+  it('TL-25 更新を終えた後にもう一度更新したら、前の更新を待つ間のいいねを重ねない', async () => {
+    const slow = deferred();
+    const { user } = await open(page([post(5)]), {
+      [ALL]: [after(page([post(5)]), slow.wait), page([{ ...post(5), likeCount: 4 }])],
+      [PUT5]: [LIKED],
+    });
+    await user.click(reloadButton());
+    await user.click(likeButton(5));
+    await release(slow);
+    // ほかの端末でいいねを外した後の一覧が届く
+    await user.click(reloadButton());
+    await waitFor(() => expect(likeButton(5)).toHaveAccessibleName('いいねする 4'));
+  });
+
+  it('TL-25 更新を待つ間に付けたいいねは、続けて外す操作が失敗した後に、付ける前の一覧が届いても戻さない', async () => {
+    const slow = deferred();
+    const { user } = await open(page([post(5)]), {
+      [ALL]: [after(page([post(5)]), slow.wait)],
+      [PUT5]: [LIKED],
+      'DELETE /api/posts/5/like': [FAIL],
+    });
+    await user.click(reloadButton());
+    await user.click(likeButton(5));
+    await waitFor(() => expect(likeButton(5)).toHaveAccessibleName('いいねを外す 7'));
+    await user.click(likeButton(5));
+    await waitFor(() => expect(toast()).toHaveTextContent(ACTION_FAILED));
+    await release(slow);
+    expect(reloadButton()).toBeEnabled();
+    expect(likeButton(5)).toHaveAccessibleName('いいねを外す 7');
+  });
+
+  it('TL-25 前に付けたいいねを外す途中で更新し、外す操作の応答が失敗したら、届いた一覧の値に合わせる', async () => {
+    const slowLike = deferred();
+    const slow = deferred();
+    const { user } = await open(page([post(5)]), {
+      [ALL]: [after(page([{ ...post(5), likeCount: 6 }]), slow.wait)],
+      [PUT5]: [LIKED],
+      'DELETE /api/posts/5/like': [after(FAIL, slowLike.wait)],
+    });
+    await user.click(likeButton(5));
+    await waitFor(() => expect(likeButton(5)).toHaveAccessibleName('いいねを外す 7'));
+    await user.click(likeButton(5));
+    await user.click(reloadButton());
+    await release(slowLike);
+    await release(slow);
+    expect(reloadButton()).toBeEnabled();
+    expect(likeButton(5)).toHaveAccessibleName('いいねする 6');
+  });
+
+  it.each([
+    ['成功', LIKED],
+    // サーバーでは付いたが、応答だけが失敗した場合
+    ['失敗', FAIL],
+  ])('TL-25 いいねの%sの後に、いいねの入った一覧が届いたら、一覧の値に合わせる', async (_, reply) => {
+    const slow = deferred();
+    const { user } = await open(page([post(5)]), { [ALL]: [after(page([likedPost(5, 8)]), slow.wait)], [PUT5]: [reply] });
+    await user.click(reloadButton());
+    await user.click(likeButton(5));
+    await settle();
+    await release(slow);
+    expect(reloadButton()).toBeEnabled();
+    expect(likeButton(5)).toHaveAccessibleName('いいねを外す 8');
+  });
+});
+
+describe('SCR-03 更新で一覧から外れた投稿が続きで届くとき', () => {
+  const MORE9 = 'GET /api/posts?before=9';
+  const PUT5 = 'PUT /api/posts/5/like';
+  const likedPost = (id: number, likeCount: number): Post => ({ ...post(id), liked: true, likeCount });
+  const LIKED: Reply = ok({ liked: true, likeCount: 7 });
+
+  it.each([
+    ['付けた', post(5), PUT5, LIKED, 'いいねを外す 7'],
+    ['外した', likedPost(5, 3), 'DELETE /api/posts/5/like', ok({ liked: false, likeCount: 1 }), 'いいねする 1'],
+  ])('TL-26 続きを待つ間に%sいいねの応答が届いたら、押す前の投稿が届いても戻さず、ほかの投稿は届いた値にする', async (_, before, key, reply, expected) => {
+    const slowLike = deferred();
+    const slowMore = deferred();
+    const { user } = await open(page([post(9), before]), {
+      [ALL]: [page([post(9)], true)],
+      [key]: [after(reply, slowLike.wait)],
+      [MORE9]: [after(page([before, likedPost(4, 9)]), slowMore.wait)],
+    });
+    await user.click(likeButton(5));
+    await user.click(reloadButton());
+    await waitFor(() => expect(bodies()).toEqual(['投稿9']));
+    await FakeObserver.reveal();
+    await release(slowLike);
+    await release(slowMore);
+    expect(bodies()).toEqual(['投稿9', '投稿5', '投稿4']);
+    expect(likeButton(5)).toHaveAccessibleName(expected);
+    expect(likeButton(4)).toHaveAccessibleName('いいねを外す 9');
+  });
+
+  it.each([
+    ['成功', LIKED, 'いいねを外す 7'],
+    ['失敗', FAIL, 'いいねする 2'],
+  ])('TL-26 いいねの応答より先に続きが届いても、付いた表示のまま待ち、%sの応答に合わせる', async (_, reply, expected) => {
+    const slowLike = deferred();
+    const { user } = await open(page([post(9), post(5)]), {
+      [ALL]: [page([post(9)], true)],
+      [PUT5]: [after(reply, slowLike.wait)],
+      [MORE9]: [page([post(5)])],
+    });
+    await user.click(likeButton(5));
+    await user.click(reloadButton());
+    await waitFor(() => expect(bodies()).toEqual(['投稿9']));
+    await FakeObserver.reveal();
+    await settle();
+    expect(bodies()).toEqual(['投稿9', '投稿5']);
+    expect(likeButton(5)).toHaveAccessibleName('いいねを外す 3');
+    await release(slowLike);
+    expect(likeButton(5)).toHaveAccessibleName(expected);
+  });
+
+  it('TL-26 いいねの応答が届いた後に読み始めた続きには、前のいいねを重ねない', async () => {
+    const slow = deferred();
+    const { user } = await open(page([post(9), post(5)]), {
+      [ALL]: [after(page([post(9)], true), slow.wait)],
+      [PUT5]: [LIKED],
+      // ほかの端末でいいねを外した後の投稿が届く
+      [MORE9]: [page([{ ...post(5), likeCount: 4 }])],
+    });
+    await user.click(reloadButton());
+    await user.click(likeButton(5));
+    await waitFor(() => expect(likeButton(5)).toHaveAccessibleName('いいねを外す 7'));
+    await release(slow);
+    expect(bodies()).toEqual(['投稿9']);
+    await FakeObserver.reveal();
+    await settle();
+    expect(likeButton(5)).toHaveAccessibleName('いいねする 4');
+  });
+
+  it.each([
+    ['成功', ok()],
+    ['404', NOT_FOUND],
+  ])('TL-26 続きを待つ間に消した投稿は、届いた続きに含まれていても戻さず、その後ろから次を読む（削除が%s）', async (_, reply) => {
+    const slow = deferred();
+    const slowDelete = deferred();
+    const slowMore = deferred();
+    const { user, asked } = await open(page([post(9), post(5, ME)]), {
+      [ALL]: [after(page([post(9)], true), slow.wait)],
+      'DELETE /api/posts/5': [after(reply, slowDelete.wait)],
+      [MORE9]: [after(page([post(5, ME)], true), slowMore.wait)],
+      'GET /api/posts?before=5': [page([post(4)])],
+    });
+    await user.click(reloadButton());
+    await confirmDelete(user, 5);
+    await release(slow);
+    expect(bodies()).toEqual(['投稿9']);
+    await FakeObserver.reveal();
+    await release(slowDelete);
+    await release(slowMore);
+    expect(bodies()).toEqual(['投稿9']);
+    await FakeObserver.reveal();
+    await settle();
+    expect(asked('before=')).toEqual([MORE9, 'GET /api/posts?before=5']);
+    expect(bodies()).toEqual(['投稿9', '投稿4']);
   });
 });
 
@@ -395,18 +764,74 @@ describe('SCR-03 時間がたったときの表示', () => {
     expect(banner()).not.toBeInTheDocument();
   });
 
-  it('TL-18 自分の投稿が先頭になった後は、それより前の他人の投稿を新着と数えない', async () => {
-    // 仕様の「表示中の先頭より新しい投稿」のとおり。間の投稿に気付けないことは、不具合の候補として別に扱う（#89）
-    const { asked } = await open(page([post(5)]), {
-      [ALL]: [page([post(9, ME), post(8), post(5)])],
-      'POST /api/posts': [ok(post(9, ME))],
-    });
+  it('TL-18 自分の投稿が先頭になった後も、それより前のまだ出ていない他人の投稿を新着として知らせる', async () => {
+    const latest = page([post(9, ME), post(8), post(5)]);
+    await open(page([post(5)]), { [ALL]: [latest, latest], 'POST /api/posts': [ok(post(9, ME))] });
     const user = setup();
     await user.type(screen.getByLabelText('投稿の本文'), 'x');
     await user.click(screen.getByRole('button', { name: '投稿する' }));
     await waitFor(() => expect(bodies()).toEqual(['投稿9', '投稿5']));
     await pass(CHECK_INTERVAL_MS);
-    expect(asked().filter((k) => k === ALL)).toHaveLength(2);
+    await user.click(banner()!);
+    await waitFor(() => expect(bodies()).toEqual(['投稿9', '投稿8', '投稿5']));
+    expect(banner()).not.toBeInTheDocument();
+  });
+
+  it('TL-18 更新を待つ間に投稿したときも、それより前の他人の投稿を新着として知らせる', async () => {
+    const slow = deferred();
+    await open(page([post(5)]), {
+      [ALL]: [after(page([post(5)]), slow.wait), page([post(9, ME), post(8), post(5)])],
+      'POST /api/posts': [ok(post(9, ME))],
+    });
+    const user = setup();
+    await user.click(reloadButton());
+    await user.type(screen.getByLabelText('投稿の本文'), 'x');
+    await user.click(screen.getByRole('button', { name: '投稿する' }));
+    await screen.findByText('投稿9');
+    await flush(slow);
+    expect(bodies()).toEqual(['投稿9', '投稿5']);
+    expect(banner()).not.toBeInTheDocument();
+    await pass(CHECK_INTERVAL_MS);
+    expect(banner()).toBeInTheDocument();
+  });
+
+  it.each([
+    ['その投稿を含む一覧が届いたら、案内を消す', page([post(6), post(5)]), ['投稿6', '投稿5'], false],
+    ['その投稿を含まない一覧が届いたら、案内を残す', page([post(5)]), ['投稿5'], true],
+    ['更新が失敗したら、案内を残す', FAIL, ['投稿5'], true],
+  ])('TL-24 更新を待つ間に確かめで新着が見つかり、%s', async (_, reply, expected, shown) => {
+    const slow = deferred();
+    await open(page([post(5)]), { [ALL]: [after(reply, slow.wait), page([post(6), post(5)])] });
+    await setup().click(reloadButton());
+    await pass(CHECK_INTERVAL_MS);
+    expect(banner()).toBeInTheDocument();
+    await flush(slow);
+    expect(reloadButton()).toBeEnabled();
+    expect(bodies()).toEqual(expected);
+    expect(!!banner()).toBe(shown);
+  });
+
+  it('TL-24 更新を待つ間の確かめが自分の投稿だけを見つけても、案内を出さない', async () => {
+    const slow = deferred();
+    await open(page([post(5)]), { [ALL]: [after(page([post(5)]), slow.wait), page([post(9, ME), post(5)])] });
+    await setup().click(reloadButton());
+    await pass(CHECK_INTERVAL_MS);
+    await flush(slow);
+    expect(reloadButton()).toBeEnabled();
+    expect(banner()).not.toBeInTheDocument();
+  });
+
+  it('TL-24 更新を待つ間に新着を見つけた後でタブを切り替えたら、案内を持ち越さない', async () => {
+    await open(page([post(5)]), {
+      [ALL]: [after(page([]), never), page([post(6), post(5)])],
+      [FOLLOWING]: [page([post(3)])],
+    });
+    const user = setup();
+    await user.click(reloadButton());
+    await pass(CHECK_INTERVAL_MS);
+    expect(banner()).toBeInTheDocument();
+    await user.click(tab('フォロー中'));
+    await waitFor(() => expect(bodies()).toEqual(['投稿3']));
     expect(banner()).not.toBeInTheDocument();
   });
 
