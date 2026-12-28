@@ -219,15 +219,57 @@ describe('SCR-05 投稿の続きの読み方', () => {
     expect(tail().childElementCount).toBe(1);
   });
 
-  it('PS-9 続きが残ったまま出ている投稿を全部消したら、空の文言も失敗も出さない', async () => {
-    // 今の動き。この後に続きを読めないことは、不具合の候補として別に扱う（#88）
-    await openMine([7], true, { 'DELETE /api/posts/7': [ok()] });
-    await confirmDelete(userEvent.setup(), 7);
+  /** 続きを残したまま、出ている投稿7を消して0件にする。続きの応答はrepliesの順に返す。 */
+  const openAndEmpty = async (replies: Reply[], before: () => Promise<unknown> = async () => {}) => {
+    const { asked } = await openMine([7], true, { 'DELETE /api/posts/7': [ok()], 'GET /api/users/hanako/posts?before=7': replies });
+    await before();
+    const user = userEvent.setup();
+    await confirmDelete(user, 7);
     await waitFor(() => expect(bodies()).toEqual([]));
+    expect(screen.queryByText(NONE)).not.toBeInTheDocument();
+    return { asked, user };
+  };
+
+  it.each([
+    ['1件', [post(6, ME)], ['投稿6']],
+    ['0件', [], []],
+  ])('PS-9 出ている投稿を全部消しても、目印が見えたら最後に読んだ位置から続きを読む。続きは「%s」', async (_, items, shown) => {
+    const { asked } = await openAndEmpty([ppage(items)]);
     await FakeObserver.reveal();
     await settle();
+    expect(asked('before=')).toHaveLength(1);
+    expect(bodies()).toEqual(shown);
+    expect(screen.queryAllByText(NONE)).toHaveLength(shown.length === 0 ? 1 : 0);
+    expect(tail()).toBeEmptyDOMElement();
+  });
+
+  it('PS-16 続きの失敗の後に全部消したら、自動では読まず、もう一度読み込むで同じ位置から読む', async () => {
+    const { asked, user } = await openAndEmpty([FAIL, ppage([post(6, ME)])], async () => {
+      await FakeObserver.reveal();
+      await screen.findByText(LOAD_FAILED);
+    });
+    expect(FakeObserver.watching()).toBe(false);
+    expect(asked('before=')).toHaveLength(1);
+    await user.click(screen.getByRole('button', { name: 'もう一度読み込む' }));
+    await waitFor(() => expect(bodies()).toEqual(['投稿6']));
+    expect(tail()).toBeEmptyDOMElement();
+  });
+
+  it('PS-16 0件になってから読んだ続きが失敗したら、空の文言を出さず、もう一度読み込める', async () => {
+    const { user } = await openAndEmpty([FAIL, ppage([post(6, ME)])]);
+    await FakeObserver.reveal();
+    expect(await screen.findByText(LOAD_FAILED)).toBeInTheDocument();
     expect(screen.queryByText(NONE)).not.toBeInTheDocument();
-    expect(screen.queryByText(LOAD_FAILED)).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'もう一度読み込む' }));
+    await waitFor(() => expect(bodies()).toEqual(['投稿6']));
+  });
+
+  it('PS-16 続きを待つ間に全部消しても、空の文言を出さず、届いた続きを出す', async () => {
+    const slow = deferred();
+    await openAndEmpty([after(ppage([post(6, ME)]), slow.wait)], () => FakeObserver.reveal());
+    expect(tail()).toHaveTextContent('読み込み中…');
+    await release(slow);
+    expect(bodies()).toEqual(['投稿6']);
   });
 });
 
@@ -294,6 +336,33 @@ describe('SCR-05 失敗のトースト', () => {
     await waitFor(() => expect(toast()).toHaveTextContent(ACTION_FAILED));
     await user.click(button());
     expect(toast()).toBeEmptyDOMElement();
+  });
+
+  it('PS-17 トーストが出ている間に別の操作も失敗したら、その失敗から5秒出す', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      const [first, second] = [deferred(), deferred()];
+      await openOther([post(9), post(8)], false, {
+        'PUT /api/posts/9/like': [after(FAIL, first.wait)],
+        'PUT /api/posts/8/like': [after(FAIL, second.wait)],
+      });
+      const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+      const pass = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
+      await user.click(likeButton(9));
+      await user.click(likeButton(8));
+      first.release();
+      await waitFor(() => expect(toast()).toHaveTextContent(ACTION_FAILED));
+      await pass(3_000);
+      second.release();
+      await waitFor(() => expect(likeButton(8)).toHaveAccessibleName('いいねする 2'));
+      // 1件目の時計のままなら、ここで消える
+      await pass(TOAST_MS - 1_000);
+      expect(toast()).toHaveTextContent(ACTION_FAILED);
+      await pass(1_000);
+      expect(toast()).toBeEmptyDOMElement();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('PS-14 トーストは5秒で消え、押し直した後の失敗からも5秒出る', async () => {

@@ -3,9 +3,10 @@ import { Link, useParams } from 'react-router';
 import { ApiError } from '../api/client';
 import { getProfile, listFollows, type FollowTab, type Profile, type UserSummary } from '../api/users';
 import { useAuth } from '../auth/AuthContext';
-import { ACTION_FAILED, LoadFailed, TOAST_MS } from '../components/Feedback';
+import { ACTION_FAILED, LoadFailed } from '../components/Feedback';
 import { Header } from '../components/Header';
 import { UserRows } from '../components/UserList';
+import { useToast } from '../lib/useToast';
 import { useUserList } from '../lib/useUserList';
 
 const EMPTY: Record<FollowTab, string> = {
@@ -106,21 +107,14 @@ function NotFound() {
 
 function FollowList({ handle, tab }: { handle: string; tab: FollowTab }) {
   const { user, authedRequest } = useAuth();
-  const [toast, setToast] = useState('');
-  const onActionFailed = useCallback(() => setToast(ACTION_FAILED), []);
+  const [toast, setToast] = useToast();
+  const onActionFailed = useCallback(() => setToast(ACTION_FAILED), [setToast]);
   const fetchPage = useCallback(
     (last?: UserSummary) => listFollows(authedRequest, handle, tab, last?.followId),
     // Stryker disable next-line ArrayDeclaration: authedRequestは作り直されず、handleとtabが変わると一覧ごと作り直す
     [authedRequest, handle, tab],
   );
   const list = useUserList(authedRequest, fetchPage, onActionFailed);
-
-  useEffect(() => {
-    // Stryker disable next-line ConditionalExpression: 空のときに時計を動かしても、空の文字を空にするだけになる
-    if (!toast) return;
-    const timer = setTimeout(() => setToast(''), TOAST_MS);
-    return () => clearTimeout(timer);
-  }, [toast]);
 
   return (
     <>

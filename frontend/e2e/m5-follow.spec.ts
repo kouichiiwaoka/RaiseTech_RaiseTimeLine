@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { card, commentByApi, expectNoUnbuiltFeatures, followByApi, headerName, newUser, openAs, postByApi, signupByApi } from './helpers';
 
-/** M-5 検索とフォロー、数と一覧、解除の保持、フォロー中のタブ、表示名の変更（docs/testing/test-cases.md）。 */
+/** M-5 検索とフォロー、数と一覧、解除の保持、フォロー中のタブ、表示名の変更、ダイアログのフォーカス（docs/testing/test-cases.md）。 */
 
 test('M-5 検索してフォローし、数と一覧が合い、解除と表示名の変更が保たれる', async ({ browser, request }) => {
   const a = newUser('M5探す人');
@@ -86,4 +86,49 @@ test('M-5 検索してフォローし、数と一覧が合い、解除と表示�
   await expect(card(page, 'M5のAのコメント').locator('.name')).toHaveText(renamed);
   await page.goto('/');
   await expect(card(page, 'M5のAの投稿').locator('.name')).toHaveText(renamed);
+
+  // 6. 編集と削除の確認で、外側や中の文字を押しても、フォーカスがダイアログの中に残る
+  await page.goto(`/users/${a.handle}`);
+  const dialog = page.getByRole('dialog');
+  const outside = () => page.mouse.click(5, 5);
+  await page.getByRole('button', { name: '編集' }).click();
+  await expect(dialog.getByLabel('表示名')).toBeFocused();
+  await outside();
+  await expect(dialog.getByLabel('表示名')).toBeFocused();
+  await dialog.getByRole('heading', { name: 'プロフィールの編集' }).click();
+  await page.keyboard.press('Shift+Tab');
+  await expect(dialog.getByRole('button', { name: '保存する' })).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(dialog).toHaveCount(0);
+  await expect(page.getByRole('button', { name: '編集' })).toBeFocused();
+
+  await card(page, 'M5のAの投稿').getByRole('button', { name: '削除' }).click();
+  await expect(dialog.getByRole('button', { name: 'キャンセル' })).toBeFocused();
+  await outside();
+  await expect(dialog.getByRole('button', { name: 'キャンセル' })).toBeFocused();
+  await dialog.getByText('この投稿を削除しますか？').click();
+  await page.keyboard.press('Shift+Tab');
+  await expect(dialog.getByRole('button', { name: '削除する' })).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(dialog).toHaveCount(0);
+  await expect(card(page, 'M5のAの投稿').getByRole('button', { name: '削除' })).toBeFocused();
+
+  // 7. 編集を開いている間にいいねが失敗し、出たトーストを押しても、フォーカスが動かない
+  let failLike = () => {};
+  const opened = new Promise<void>((resolve) => (failLike = resolve));
+  await page.route('**/api/posts/*/like', async (route) => {
+    await opened;
+    await route.fulfill({ status: 500, json: { message: 'x', errors: [] } });
+  });
+  await card(page, 'M5のAの投稿').getByRole('button', { name: 'いいねする 0' }).click();
+  await page.getByRole('button', { name: '編集' }).click();
+  await expect(dialog.getByLabel('表示名')).toBeFocused();
+  failLike();
+  const toast = page.locator('.toast');
+  await expect(toast).toHaveText('操作できませんでした。もう一度お試しください');
+  const box = (await toast.boundingBox())!;
+  await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+  await expect(dialog.getByLabel('表示名')).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(dialog).toHaveCount(0);
 });

@@ -120,5 +120,5 @@ span.action { cursor: default; }
 .modal { background: #fff; border-radius: 12px; padding: 20px; max-width: 440px; width: 100%; }
 .modal .buttons { display: flex; gap: 8px; justify-content: flex-end; margin-top: 16px; }
 
-.toast { position: fixed; left: 50%; bottom: 16px; transform: translateX(-50%); background: #0f1419; color: #fff; padding: 8px 16px; border-radius: 8px; z-index: 60; max-width: calc(100% - 32px); }
+.toast { position: fixed; left: 50%; bottom: 16px; transform: translateX(-50%); background: #0f1419; color: #fff; padding: 8px 16px; border-radius: 8px; z-index: 60; max-width: calc(100% - 32px); pointer-events: none; /* ダイアログより手前に出るため、押してもフォーカスを奪わない */ }
 .toast:empty { display: none; }
