@@ -49,10 +49,20 @@ export function TimelinePage() {
   const [deleteBusy, setDeleteBusy] = useState(false);
 
   const gen = useRef(0);
-  // 新着の基準。これまでに見た最大のid。削除しても下げない
+  // 新着の基準。これまでに読んだ一覧の最大のid。削除しても下げず、この画面で投稿した分では上げない（その前の他人の投稿を知らせるため）
   const newestSeen = useRef(0);
-  const itemsRef = useRef(items);
-  itemsRef.current = items;
+  // 直近の新着の確かめで見つけた、他人の新しい投稿の最大のid。一覧を読み始めたら0に戻す
+  const newestFound = useRef(0);
+  // 続きを読む起点。読んだ投稿を消しても位置を失わないよう、一覧とは別に持つ
+  const lastRead = useRef<number | null>(null);
+  // この画面で消した投稿。消す前に送った更新の応答に含まれていても、一覧へ戻さない
+  const removed = useRef(new Set<number>());
+  // 直近に付け外ししたいいね。押す前の状態の投稿が後から届いても、表示を戻さないために使う。次に読み始めるとき、応答の済んだ分を忘れる
+  const likeChanges = useRef(new Map<number, Partial<Post>>());
+  // 押す直前の、応答の済んだ変更。続けて押したいいねが失敗したときに、likeChangesをここへ戻す
+  const likeConfirmed = useRef(new Map<number, Partial<Post>>());
+  // いいねの応答を待っている投稿
+  const likeBusy = useRef<ReadonlySet<number>>(new Set());
   const scopeRef = useRef(scope);
   scopeRef.current = scope;
   const hasNewRef = useRef(hasNew);
@@ -62,6 +72,21 @@ export function TimelinePage() {
   const posted = useRef<Post[]>([]);
   const heading = useRef<HTMLHeadingElement>(null);
 
+  /** 一覧か続きを読み始めるときに、前の読み込みの間のいいねを忘れる。応答を待っている分は、これから届く投稿に入っているとは限らないため残す。 */
+  const forgetLikes = () => {
+    for (const id of likeChanges.current.keys()) if (!likeBusy.current.has(id)) likeChanges.current.delete(id);
+    likeConfirmed.current.clear();
+  };
+
+  /** 届いた投稿に、読み込みの間の操作を反映する。消した投稿を除き、いいねの状態が違う投稿にだけ変更を重ねる（同じなら届いた数を使う）。 */
+  const withChanges = (posts: Post[]) =>
+    posts
+      .filter((p) => !removed.current.has(p.id))
+      .map((p) => {
+        const change = likeChanges.current.get(p.id);
+        return change && change.liked !== p.liked ? { ...p, ...change } : p;
+      });
+
   /** 最新の20件を読む。clearならタブを開き直す扱いで一覧を空にしてから読む。 */
   const load = useCallback(
     async (clear: boolean) => {
@@ -69,6 +94,8 @@ export function TimelinePage() {
       const target = scopeRef.current;
       const postedBefore = posted.current.length;
       const hadNew = hasNewRef.current;
+      newestFound.current = 0;
+      forgetLikes();
       setHasNew(false);
       setMore('idle');
       setReloadFailed(false);
@@ -86,18 +113,20 @@ export function TimelinePage() {
         if (g !== gen.current) return;
         // 読み込みの途中で投稿した分は、届いた一覧に無くても消さない（新しい順で先頭に置く）
         const during = posted.current.slice(postedBefore).reverse();
-        const next = merge(during, page.items);
-        setItems(next);
+        setItems(withChanges(merge(during, page.items)));
+        lastRead.current = page.items[page.items.length - 1]?.id ?? null;
         setHasMore(page.hasMore);
         setStatus('ready');
-        newestSeen.current = Math.max(clear ? 0 : newestSeen.current, maxId(next));
+        newestSeen.current = Math.max(newestSeen.current, maxId(page.items));
+        // 読み込みの間に見つけた新着は、届いた一覧より新しいときだけ知らせる
+        setHasNew(newestFound.current > newestSeen.current);
       } catch {
         if (g !== gen.current) return;
-        // 読み直しの失敗では、表示中の一覧と新着の案内を残す
+        // 読み直しの失敗では、表示中の一覧と、前からの案内と、読み込みの間に出した案内を残す
         if (clear) setStatus('failed');
         else {
           setReloadFailed(true);
-          setHasNew(hadNew);
+          setHasNew(hadNew || newestFound.current > 0);
         }
       } finally {
         if (g === gen.current) setReloading(false);
@@ -121,18 +150,21 @@ export function TimelinePage() {
   );
 
   const loadMore = useCallback(async () => {
-    const last = itemsRef.current[itemsRef.current.length - 1];
-    if (!last) return;
+    const from = lastRead.current;
+    // Stryker disable next-line ConditionalExpression: 続きがあるときだけ呼ぶため、起点は必ずある
+    if (from === null) return;
     const g = gen.current;
+    forgetLikes();
     setMore('loading');
     try {
-      const page = await listPosts(authedRequest, scopeRef.current, last.id);
+      const page = await listPosts(authedRequest, scopeRef.current, from);
       if (g !== gen.current) return;
-      const known = new Set(itemsRef.current.map((p) => p.id));
-      const added = page.items.some((p) => !known.has(p.id));
-      setItems((prev) => merge(prev, page.items));
-      // 新しい投稿が1件も無い応答で同じbeforeを読み続けないよう、続きは無いものとする
-      setHasMore(page.hasMore && added);
+      const to = page.items[page.items.length - 1]?.id ?? from;
+      lastRead.current = to;
+      const next = withChanges(page.items);
+      setItems((prev) => merge(prev, next));
+      // 起点より古い投稿が無い応答で同じbeforeを読み続けないよう、続きは無いものとする
+      setHasMore(page.hasMore && to < from);
       setMore('idle');
     } catch {
       if (g !== gen.current) return;
@@ -174,7 +206,11 @@ export function TimelinePage() {
       try {
         const page = await listPosts(authedRequest, scopeRef.current);
         if (g !== gen.current) return;
-        if (page.items.some((p) => p.id > newestSeen.current && p.author.handle !== me)) setHasNew(true);
+        const found = maxId(page.items.filter((p) => p.author.handle !== me));
+        if (found > newestSeen.current) {
+          newestFound.current = found;
+          setHasNew(true);
+        }
       } catch {
         // 失敗しても何も出さず、次の60秒後に確かめる
       } finally {
@@ -184,16 +220,26 @@ export function TimelinePage() {
     return () => clearInterval(timer);
   }, [authedRequest, status, me]);
 
-  const updatePost = useCallback((id: number, patch: Partial<Post>) => {
+  const updateLike = useCallback((id: number, patch: Partial<Post>) => {
+    likeChanges.current.set(id, patch);
     setItems((prev) => prev.map((p) => (p.id === id ? { ...p, ...patch } : p)));
   }, []);
-  const onLikeFailed = useCallback(() => setToast(ACTION_FAILED), [setToast]);
-  const like = useLike(authedRequest, updatePost, onLikeFailed);
+  const onLikeFailed = useCallback(
+    (_: unknown, id: number) => {
+      // 応答だけが失敗し、サーバーには付いていることがあるため、確定した変更が無ければ、押す前の値を届いた一覧に重ねない
+      const confirmed = likeConfirmed.current.get(id);
+      if (confirmed) likeChanges.current.set(id, confirmed);
+      else likeChanges.current.delete(id);
+      setToast(ACTION_FAILED);
+    },
+    [setToast],
+  );
+  const like = useLike(authedRequest, updateLike, onLikeFailed);
+  likeBusy.current = like.busy;
 
   const onPosted = (post: Post) => {
     posted.current.push(post);
     setItems((prev) => merge([post], prev));
-    newestSeen.current = Math.max(newestSeen.current, post.id);
   };
 
   const closeDialog = () => {
@@ -224,12 +270,16 @@ export function TimelinePage() {
     const { post } = deleting;
     setDeleteBusy(true);
     setToast('');
+    const remove = () => {
+      removed.current.add(post.id);
+      setItems((prev) => prev.filter((p) => p.id !== post.id));
+    };
     try {
       await deletePost(authedRequest, post.id);
-      setItems((prev) => prev.filter((p) => p.id !== post.id));
+      remove();
     } catch (err) {
       // 404はもう消えているため、一覧からも消す
-      if (err instanceof ApiError && err.status === 404) setItems((prev) => prev.filter((p) => p.id !== post.id));
+      if (err instanceof ApiError && err.status === 404) remove();
       else setToast(ACTION_FAILED);
     } finally {
       setDeleteBusy(false);
@@ -274,7 +324,7 @@ export function TimelinePage() {
         {reloadFailed && <LoadFailed onRetry={() => load(false)} />}
         {status === 'loading' && <p className="section center muted">読み込み中です</p>}
         {status === 'failed' && <LoadFailed onRetry={() => load(true)} />}
-        {status === 'ready' && items.length === 0 && (
+        {status === 'ready' && items.length === 0 && !hasMore && (
           <p className="section center muted">
             {scope === 'following' ? (
               <>
@@ -296,6 +346,8 @@ export function TimelinePage() {
             likeBusy={like.busy.has(post.id)}
             onLike={() => {
               setToast('');
+              const confirmed = likeChanges.current.get(post.id);
+              if (confirmed) likeConfirmed.current.set(post.id, confirmed);
               like.toggle(post);
             }}
             onDelete={(opener) => setDeleting({ post, opener })}
