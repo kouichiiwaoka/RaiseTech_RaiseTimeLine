@@ -20,12 +20,18 @@ function merge(base: Comment[], extra: Comment[]): Comment[] {
   return [...base, ...extra.filter((c) => !seen.has(c.id))];
 }
 
-type Deleting = { kind: 'post'; opener: HTMLButtonElement } | { kind: 'comment'; comment: Comment; opener: HTMLButtonElement };
+type Deleting = { kind: 'post' } | { kind: 'comment'; comment: Comment };
+
+/** 別の投稿へ移った後に、前の投稿での削除の失敗が届いたときの文言。 */
+const LATE_DELETE_FAILED = {
+  post: '前の投稿を削除できませんでした',
+  comment: '前の投稿のコメントを削除できませんでした',
+};
 
 /**
  * SCR-04 投稿の詳細（docs/screen-design.md、F-07〜F-11）。
  * コメントは古い順に20件ずつ読み、自分が書いたコメントは、続きを読み終えてから最後に足して順番を崩さない。
- * 取得には世代番号を付け、別の投稿へ移った後に遅れて届いた応答は捨てる。
+ * 取得には世代番号を付け、別の投稿へ移った後に遅れて届いた応答は捨てる。削除の失敗だけは、移った先でも知らせる。
  */
 export function PostDetailPage() {
   const { user, authedRequest } = useAuth();
@@ -56,6 +62,10 @@ export function PostDetailPage() {
   const [deleteBusy, setDeleteBusy] = useState(false);
 
   const gen = useRef(0);
+  // 開いている投稿のid。待っていた応答が、今の投稿のものかを調べる。画面を離れたらnull
+  const viewing = useRef<number | null>(null);
+  // 続きを読む起点。読んだコメントを消しても位置を失わないよう、一覧とは別に持つ
+  const lastRead = useRef<number | null>(null);
   const commentsRef = useRef(comments);
   commentsRef.current = comments;
   // Stryker disable next-line BooleanLiteral: 描画の直後に動くloadが同じ値を入れる
@@ -69,6 +79,7 @@ export function PostDetailPage() {
       try {
         const page = await listComments(authedRequest, id);
         if (g !== gen.current) return;
+        lastRead.current = page.items[page.items.length - 1]?.id ?? null;
         setComments(page.items);
         setHasMore(page.hasMore);
         setCStatus('ready');
@@ -91,6 +102,11 @@ export function PostDetailPage() {
     setWaiting([]);
     setMore('idle');
     loadingMore.current = false;
+    viewing.current = postId;
+    // 前の投稿の確認と知らせを残さない。確認を残すと、移った先の投稿を消せてしまう
+    setDeleting(null);
+    setDeleteBusy(false);
+    setToast('');
     if (postId === null) {
       setStatus('notFound');
       return;
@@ -118,31 +134,28 @@ export function PostDetailPage() {
   useEffect(
     () => () => {
       gen.current++;
+      viewing.current = null;
     },
     [],
   );
 
   const loadMore = useCallback(async () => {
-    const last = commentsRef.current[commentsRef.current.length - 1];
-    if (
-      !last ||
-      // Stryker disable next-line ConditionalExpression: idが無ければコメントも無く、上の条件で終わる
-      postId === null ||
-      loadingMore.current
-    )
-      return;
+    const from = lastRead.current;
+    // Stryker disable next-line ConditionalExpression: 続きがあるときだけ呼ぶため、起点とidは必ずある
+    if (from === null || postId === null) return;
+    if (loadingMore.current) return;
     const g = gen.current;
     loadingMore.current = true;
     setMore('loading');
     try {
-      const page = await listComments(authedRequest, postId, last.id);
+      const page = await listComments(authedRequest, postId, from);
       if (g !== gen.current) return;
-      const known = new Set(commentsRef.current.map((c) => c.id));
-      const added = page.items.some((c) => !known.has(c.id));
+      const to = page.items[page.items.length - 1]?.id ?? from;
+      lastRead.current = to;
       // 削除より前の状態で取った続きが後から届いても、削除したコメントを戻さない
       setComments((prev) => merge(prev, page.items.filter((c) => !deleted.current.has(c.id))));
-      // 新しいコメントが1件も無い応答で同じafterを読み続けないよう、続きは無いものとする
-      setHasMore(page.hasMore && added);
+      // 起点より後のコメントが無い応答で同じafterを読み続けないよう、続きは無いものとする
+      setHasMore(page.hasMore && to > from);
       setMore('idle');
     } catch (err) {
       if (g !== gen.current) return;
@@ -204,7 +217,8 @@ export function PostDetailPage() {
   const updatePost = useCallback((id: number, patch: Partial<Post>) => {
     setPost((prev) => (prev && prev.id === id ? { ...prev, ...patch } : prev));
   }, []);
-  const onLikeFailed = useCallback((err: unknown) => {
+  const onLikeFailed = useCallback((err: unknown, id: number) => {
+    if (id !== viewing.current) return;
     if (isNotFound(err)) setStatus('notFound');
     else setToast(ACTION_FAILED);
   }, []);
@@ -228,16 +242,15 @@ export function PostDetailPage() {
     setWaiting((prev) => [...prev, created]);
   };
 
-  const closeDialog = () => {
-    // Stryker disable next-line OptionalChaining: 確認を開いている間だけ呼ぶため、消す対象は必ずある
-    returnFocus.current = deleting?.opener ?? null;
-    setDeleting(null);
+  const openDialog = (target: Deleting, opener: HTMLButtonElement) => {
+    returnFocus.current = opener;
+    setDeleting(target);
   };
+  const closeDialog = () => setDeleting(null);
 
-  // 閉じた後の描画が終わってから戻す。削除して元のボタンが消えたときは、画面の見出しへ移す
+  // 閉じた後の描画が終わってから戻す。削除や別の投稿への移動で元のボタンが消えたときは、画面の見出しへ移す
   const returnFocus = useRef<HTMLButtonElement | null>(null);
   useEffect(() => {
-    // Stryker disable next-line ConditionalExpression: 戻す先は閉じるときにだけ入るため、開いている間は下の条件で終わる
     if (deleting) return;
     const opener = returnFocus.current;
     if (!opener) return;
@@ -251,37 +264,26 @@ export function PostDetailPage() {
 
   const onConfirmDelete = async () => {
     if (!post || !deleting || deleteBusy) return;
+    const g = gen.current;
     setDeleteBusy(true);
     setToast('');
-    if (deleting.kind === 'post') {
-      try {
-        await deletePost(authedRequest, post.id);
-        navigate('/', { replace: true });
-        return;
-      } catch (err) {
-        if (isNotFound(err)) {
-          navigate('/', { replace: true });
-          return;
-        }
-        setToast(ACTION_FAILED);
-      } finally {
-        setDeleteBusy(false);
-      }
-      closeDialog();
-      return;
-    }
-    const { comment } = deleting;
+    const onDeleted = () => {
+      if (deleting.kind === 'comment') removeComment(deleting.comment.id);
+      else if (viewing.current === post.id) navigate('/', { replace: true });
+    };
     try {
-      await deleteComment(authedRequest, comment.id);
-      removeComment(comment.id);
+      if (deleting.kind === 'post') await deletePost(authedRequest, post.id);
+      else await deleteComment(authedRequest, deleting.comment.id);
+      onDeleted();
     } catch (err) {
-      // 404はもう消えているため、一覧からも消す
-      if (isNotFound(err)) removeComment(comment.id);
-      else setToast(ACTION_FAILED);
-    } finally {
-      setDeleteBusy(false);
-      closeDialog();
+      // 404はもう消えているため、消せたときと同じにする
+      if (isNotFound(err)) onDeleted();
+      else setToast(viewing.current === post.id ? ACTION_FAILED : LATE_DELETE_FAILED[deleting.kind]);
     }
+    // 別の投稿へ移った後は、移った先で開いた確認に触らない
+    if (g !== gen.current) return;
+    setDeleteBusy(false);
+    closeDialog();
   };
 
   const removeComment = (id: number) => {
@@ -322,13 +324,13 @@ export function PostDetailPage() {
                 setToast('');
                 like.toggle(post);
               }}
-              onDelete={(opener) => setDeleting({ kind: 'post', opener })}
+              onDelete={(opener) => openDialog({ kind: 'post' }, opener)}
             />
             <CommentForm send={sendComment} />
             <section aria-label="コメント">
               {cStatus === 'loading' && <p className="section center muted">読み込み中です</p>}
               {cStatus === 'failed' && <LoadFailed onRetry={() => loadComments(gen.current, post.id)} />}
-              {cStatus === 'ready' && comments.length === 0 && waiting.length === 0 && (
+              {cStatus === 'ready' && comments.length === 0 && !hasMore && waiting.length === 0 && (
                 <p className="section center muted">まだコメントがありません</p>
               )}
               {comments.map((c) => (
@@ -336,8 +338,7 @@ export function PostDetailPage() {
                   key={c.id}
                   comment={c}
                   mine={c.author.handle === me}
-                  // Stryker disable next-line StringLiteral: 種類は'post'かどうかだけを見る
-                  onDelete={(opener) => setDeleting({ kind: 'comment', comment: c, opener })}
+                  onDelete={(opener) => openDialog({ kind: 'comment', comment: c }, opener)}
                 />
               ))}
               <div aria-live="polite">
