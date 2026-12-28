@@ -3,9 +3,9 @@ import { setLike, type Post, type Send } from '../api/posts';
 
 /**
  * いいねの付け外し（docs/functional-specification.md「いいね（F-09）」）。押すとすぐ表示を変え、応答の値に合わせ、
- * 失敗したら押す前の値に戻してonFailを呼ぶ。応答を待つ間は同じ投稿を押せなくするため、戻す値が後の操作を上書きしない。
+ * 失敗したら押す前の値に戻し、投稿のidを付けてonFailを呼ぶ。応答を待つ間は同じ投稿を押せなくするため、戻す値が後の操作を上書きしない。
  */
-export function useLike(send: Send, update: (id: number, patch: Partial<Post>) => void, onFail: (err: unknown) => void) {
+export function useLike(send: Send, update: (id: number, patch: Partial<Post>) => void, onFail: (err: unknown, id: number) => void) {
   const [busy, setBusy] = useState<ReadonlySet<number>>(new Set());
   const busyRef = useRef(new Set<number>());
   // Stryker disable next-line BooleanLiteral: 描画の直後に下の効果がtrueにする
@@ -30,7 +30,7 @@ export function useLike(send: Send, update: (id: number, patch: Partial<Post>) =
       } catch (err) {
         if (!alive.current) return;
         update(post.id, { liked: post.liked, likeCount: post.likeCount });
-        onFail(err);
+        onFail(err, post.id);
       } finally {
         busyRef.current.delete(post.id);
         // Stryker disable next-line ConditionalExpression: 画面が消えた後の状態の更新はReactが無視する

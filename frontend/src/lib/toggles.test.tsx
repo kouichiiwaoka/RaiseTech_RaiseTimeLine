@@ -56,7 +56,8 @@ describe.each(['like', 'follow'] as const)('%sの付け外し', (kind) => {
     await t.press(1, false, 4);
     await t.settle((r) => r.reject(error));
     expect(t.update).toHaveBeenLastCalledWith(t.target(1), t.state(false, 4));
-    expect(t.onFail.mock.calls).toEqual([[error]]);
+    // いいねは、どの投稿の失敗かも渡す
+    expect(t.onFail.mock.calls).toEqual([kind === 'like' ? [error, 1] : [error]]);
     expect(t.busy()).toEqual([]);
     await t.press(1, false, 4);
     expect(t.send).toHaveBeenCalledTimes(2);

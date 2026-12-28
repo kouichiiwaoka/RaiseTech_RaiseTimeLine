@@ -52,8 +52,23 @@ test('M-4 いいねとコメントの数が読み込み直しても合い、投�
   await expect(bPage).toHaveURL(`/users/${b.handle}`);
   await expect(bPage.locator('h1.profile-name')).toHaveText(b.displayName);
 
-  // 5. Aが自分の投稿を削除すると、一覧から消え、詳細のURLを開くと見つからないと出る
+  // 5. Aが削除の確認を開いたまま、履歴を2つ戻って別の投稿の詳細へ移ると、確認が閉じる
+  // 画面を読み込み直さずに移るよう、履歴は画面の中のリンクで作る
   const aPage = await openAs(browser, a);
+  const aPost = aPage.locator('main article.card:not(.comment)');
+  await card(aPage, 'M4のAの残す投稿').locator('.body').click();
+  await expect(aPage).toHaveURL(/\/posts\/\d+$/);
+  await aPage.getByRole('link', { name: '戻る' }).click();
+  await card(aPage, 'M4のAの投稿').locator('.body').click();
+  await expect(aPage).toHaveURL(`/posts/${postId}`);
+  await aPost.getByRole('button', { name: '削除' }).click();
+  await expect(aPage.getByRole('dialog')).toBeVisible();
+  await aPage.evaluate(() => history.go(-2));
+  await expect(aPost.locator('.body')).toHaveText('M4のAの残す投稿');
+  await expect(aPage.getByRole('dialog')).toHaveCount(0);
+  await aPage.getByRole('link', { name: '戻る' }).click();
+
+  // 6. Aが自分の投稿を削除すると、一覧から消え、詳細のURLを開くと見つからないと出る
   await card(aPage, 'M4のAの投稿').getByRole('button', { name: '削除' }).click();
   await aPage.getByRole('dialog').getByRole('button', { name: '削除する' }).click();
   await expect(card(aPage, 'M4のAの投稿')).toHaveCount(0);

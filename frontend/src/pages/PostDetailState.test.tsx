@@ -48,6 +48,10 @@ const confirmDelete = async (user: ReturnType<typeof userEvent.setup>, button: H
   await user.click(button);
   await user.click(screen.getByRole('button', { name: '削除する' }));
 };
+const deleteButton = (kind: string) => (kind === '投稿' ? card() : region()).getByRole('button', { name: '削除' });
+const DELETE_KEY: Record<string, string> = { 投稿: 'DELETE /api/posts/5', コメント: 'DELETE /api/comments/1' };
+/** 自分の投稿5を返す応答。 */
+const mine = (): Record<string, Reply[]> => ({ 'GET /api/posts/5': [ok(post(5, { author: ME }))] });
 
 /** ログインして投稿5を開く。応答はroutesで決め、投稿5の本文だけは既定を持つ。 */
 function start(routes: Record<string, Reply[]>, path = '/posts/5') {
@@ -232,18 +236,136 @@ describe('SCR-04 別の投稿へ移った後に届いた応答', () => {
     expectSix();
   });
 
-  it.each(['投稿', 'コメント'])('D-33 「%s」の削除の確認を開いたまま移っても、読み込み中は削除を送らない', async (kind) => {
+  it.each(['投稿', 'コメント'])('D-33 「%s」の削除の確認を開いたまま移ると、確認を閉じて見出しへフォーカスを移し、削除を送らない', async (kind) => {
+    const slow = deferred();
     const { go, asked } = await open([comment(1, ME)], false, {
+      ...six(),
       'GET /api/posts/5': [ok(post(5, { author: ME }))],
-      'GET /api/posts/6': [after(ok(post(6)), never)],
+      'GET /api/posts/6': [after(ok(post(6, { author: ME })), slow.wait)],
+    });
+    await userEvent.setup().click(deleteButton(kind));
+    await go('/posts/6');
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: '投稿の詳細' })).toHaveFocus();
+    await release(slow);
+    expectSix();
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(asked('DELETE')).toEqual([]);
+  });
+
+  it.each([
+    ['投稿', '成功', ok(), ''],
+    ['投稿', '404', NOT_FOUND, ''],
+    ['投稿', '失敗', FAIL, '前の投稿を削除できませんでした'],
+    ['コメント', '404', NOT_FOUND, ''],
+    ['コメント', '失敗', FAIL, '前の投稿のコメントを削除できませんでした'],
+  ])('D-37 前の投稿の「%s」の削除の「%s」では移らず、失敗だけを知らせる', async (kind, _, reply, message) => {
+    const slow = deferred();
+    const { go, router } = await open([comment(1, ME)], false, {
+      ...six(),
+      ...mine(),
+      [DELETE_KEY[kind]]: [after(reply, slow.wait)],
+      'GET /api/posts': [TIMELINE],
+    });
+    await confirmDelete(userEvent.setup(), deleteButton(kind));
+    await go('/posts/6');
+    await screen.findByText('コメント61');
+    await release(slow);
+    expect(router.state.location.pathname).toBe('/posts/6');
+    expect(toast().textContent).toBe(message);
+    expect(commentTexts()).toEqual(['コメント61']);
+    expect(commentCount()).toHaveTextContent('3');
+  });
+
+  it.each([
+    ['失敗', FAIL],
+    ['404', NOT_FOUND],
+  ])('D-37 前の投稿のいいねの「%s」は、知らせずに捨てる', async (_, reply) => {
+    const slow = deferred();
+    const { go } = await open([], false, { ...six(), 'PUT /api/posts/5/like': [after(reply, slow.wait)] });
+    await userEvent.setup().click(likeButton());
+    await go('/posts/6');
+    await screen.findByText('コメント61');
+    await release(slow);
+    expectSix();
+  });
+
+  it.each([
+    ['投稿', '成功', ok()],
+    ['投稿', '失敗', FAIL],
+    ['コメント', '成功', ok()],
+    ['コメント', '失敗', FAIL],
+  ])('D-38 前の投稿の「%s」の削除の「%s」は、移った先で送信中の確認を変えない', async (kind, _, reply) => {
+    const slow = deferred();
+    const { go } = await open([comment(1, ME)], false, {
+      ...six(),
+      ...mine(),
+      'GET /api/posts/6': [ok(post(6, { author: ME }))],
+      [DELETE_KEY[kind]]: [after(reply, slow.wait)],
+      'DELETE /api/posts/6': [after(ok(), never)],
+      'GET /api/posts': [TIMELINE],
     });
     const user = userEvent.setup();
-    await user.click((kind === '投稿' ? card() : region()).getByRole('button', { name: '削除' }));
+    await confirmDelete(user, deleteButton(kind));
     await go('/posts/6');
-    await user.click(screen.getByRole('button', { name: '削除する' }));
-    await settle();
-    expect(asked('DELETE')).toEqual([]);
-    expect(toast()).toBeEmptyDOMElement();
+    await screen.findByText('コメント61');
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    await confirmDelete(user, deleteButton('投稿'));
+    await release(slow);
+    expect(within(screen.getByRole('dialog')).getByRole('button', { name: '送信中' })).toBeDisabled();
+  });
+
+  /** 投稿5で操作し、投稿6へ移ってから投稿5へ戻る。 */
+  const leaveAndReturn = async (key: string, reply: Reply, act5: (user: ReturnType<typeof userEvent.setup>) => Promise<void>) => {
+    const slow = deferred();
+    const five = ok(post(5, { author: ME }));
+    const { go, router } = await open([], false, {
+      ...six(),
+      'GET /api/posts/5': [five, five],
+      'GET /api/posts/5/comments': [cpage([]), cpage([comment(1)])],
+      [key]: [after(reply, slow.wait)],
+      'GET /api/posts': [TIMELINE],
+    });
+    await act5(userEvent.setup());
+    await go('/posts/6');
+    await screen.findByText('コメント61');
+    await go('/posts/5');
+    await screen.findByText('コメント1');
+    await release(slow);
+    return router;
+  };
+
+  it('D-39 元の投稿へ戻った後に削除の成功が届いたら、タイムラインへ移る', async () => {
+    const router = await leaveAndReturn(DELETE_KEY['投稿'], ok(), (user) => confirmDelete(user, deleteButton('投稿')));
+    expect(router.state.location.pathname).toBe('/');
+  });
+
+  it('D-39 元の投稿へ戻った後に削除の失敗が届いたら、いつもの文言で知らせる', async () => {
+    await leaveAndReturn(DELETE_KEY['投稿'], FAIL, (user) => confirmDelete(user, deleteButton('投稿')));
+    expect(toast()).toHaveTextContent(ACTION_FAILED);
+  });
+
+  it('D-39 元の投稿へ戻った後にいいねの失敗が届いたら、いつもの文言で知らせる', async () => {
+    await leaveAndReturn('PUT /api/posts/5/like', FAIL, (user) => user.click(likeButton()));
+    expect(toast()).toHaveTextContent(ACTION_FAILED);
+  });
+
+  it('D-40 投稿の削除を待つ間に別の画面へ離れたら、成功してもその画面のままにする', async () => {
+    const slow = deferred();
+    const { go, router } = await open([], false, { ...mine(), 'DELETE /api/posts/5': [after(ok(), slow.wait)], 'GET /api/posts': [TIMELINE] });
+    await confirmDelete(userEvent.setup(), deleteButton('投稿'));
+    await go('/search');
+    await release(slow);
+    expect(router.state.location.pathname).toBe('/search');
+  });
+
+  it('D-41 出ていた失敗のトーストは、別の投稿へ移ると消える', async () => {
+    const { go } = await open([], false, { ...six(), 'PUT /api/posts/5/like': [FAIL] });
+    await userEvent.setup().click(likeButton());
+    await waitFor(() => expect(toast()).toHaveTextContent(ACTION_FAILED));
+    await go('/posts/6');
+    await screen.findByText('コメント61');
+    expectSix();
   });
 });
 
@@ -325,29 +447,64 @@ describe('SCR-04 コメントの続きの読み方', () => {
     expect(commentCount()).toHaveTextContent('4');
   });
 
-  it('D-30 読んだ分を全部消した後は、目印が見えても失敗と出さず、書いたコメントを待つ間は空の文言を出さない', async () => {
-    await open([comment(1, ME)], true, { 'DELETE /api/comments/1': [ok()], 'POST /api/posts/5/comments': [ok(comment(9, ME))] });
+  /** 続きを残したまま、読んだコメントを全部消す。続きの応答はrepliesの順に返す。 */
+  const openAndEmpty = async (replies: Reply[], before: () => Promise<unknown> = async () => {}) => {
+    const { asked } = await open([comment(1, ME)], true, {
+      'DELETE /api/comments/1': [ok()],
+      'GET /api/posts/5/comments?after=1': replies,
+      'POST /api/posts/5/comments': [ok(comment(9, ME))],
+    });
+    await before();
     const user = userEvent.setup();
-    await confirmDelete(user, region().getByRole('button', { name: '削除' }));
+    await confirmDelete(user, deleteButton('コメント'));
     await waitFor(() => expect(commentTexts()).toEqual([]));
+    expect(screen.queryByText(NONE)).not.toBeInTheDocument();
+    return { asked, user };
+  };
+
+  it('D-30 読んだ分を全部消しても、目印が見えたら続きを読む。続きが無かったら空の文言を出す', async () => {
+    const { asked } = await openAndEmpty([cpage([])]);
     await FakeObserver.reveal();
     await settle();
+    expect(asked('after=')).toHaveLength(1);
     expect(screen.queryByText(LOAD_FAILED)).not.toBeInTheDocument();
+    expect(region().getByText(NONE)).toBeInTheDocument();
+    expect(tail()).toBeEmptyDOMElement();
+  });
+
+  it('D-30 読んだ分を全部消した後に書いたコメントは、続きを読み終えてから最後に出す', async () => {
+    const { user } = await openAndEmpty([cpage([comment(2)])]);
     await user.type(screen.getByLabelText('コメントの本文'), 'はい');
     await user.click(screen.getByRole('button', { name: 'コメントする' }));
-    await settle();
-    expect(screen.getByLabelText('コメントの本文')).toHaveValue('');
+    await waitFor(() => expect(commentTexts()).toEqual(['コメント2', 'コメント9']));
     expect(screen.queryByText(NONE)).not.toBeInTheDocument();
+  });
+
+  it('D-42 続きの失敗の後に全部消しても、もう一度読み込むで同じ位置から読む', async () => {
+    const { asked, user } = await openAndEmpty([FAIL, cpage([comment(2)])], async () => {
+      await FakeObserver.reveal();
+      await screen.findByText(LOAD_FAILED);
+    });
+    expect(asked('after=')).toHaveLength(1);
+    await user.click(screen.getByRole('button', { name: 'もう一度読み込む' }));
+    await waitFor(() => expect(commentTexts()).toEqual(['コメント2']));
+    expect(tail()).toBeEmptyDOMElement();
+  });
+
+  it('D-42 続きを待つ間に全部消しても、空の文言を出さず、届いた続きを出す', async () => {
+    const slow = deferred();
+    await openAndEmpty([after(cpage([comment(2)]), slow.wait)], () => FakeObserver.reveal());
+    expect(tail()).toHaveTextContent('読み込み中…');
+    await release(slow);
+    expect(commentTexts()).toEqual(['コメント2']);
   });
 });
 
 describe('SCR-04 削除といいねの後の表示', () => {
-  const mine = { 'GET /api/posts/5': [ok(post(5, { author: ME }))] };
-
   it('D-32 投稿の削除を待つ間はボタンを押せず、失敗したらもう一度送れる。404でもタイムラインへ移る', async () => {
     const slow = deferred();
     const { router } = await open([], false, {
-      ...mine,
+      ...mine(),
       'DELETE /api/posts/5': [after(FAIL, slow.wait), after(NOT_FOUND, slow.wait)],
       'GET /api/posts': [TIMELINE],
     });
