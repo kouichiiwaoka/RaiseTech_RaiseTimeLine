@@ -24,10 +24,11 @@ fail() {
   exit 1
 }
 
-for port in 8092 5185; do
+# 8093番はパフォーマンステスト（scripts/run-perf.sh）のAPI。同時に動かすと測定の値が変わるため、実行しない
+for port in 8092 5185 8093; do
   if lsof -nP -iTCP:"$port" -sTCP:LISTEN >/dev/null 2>&1; then
     lsof -nP -iTCP:"$port" -sTCP:LISTEN >&2
-    fail "${port}番が使用中のため実行しません（使用元は上の一覧。E2Eテストを実行中か、前回の実行が残っている）"
+    fail "${port}番が使用中のため実行しません（使用元は上の一覧。E2Eテストかパフォーマンステストを実行中か、前回の実行が残っている）"
   fi
 done
 
