@@ -49,6 +49,9 @@ playwright-report/
 test-results/
 blob-report/
 
+# パフォーマンステスト（k6）の結果
+perf/results/
+
 # ローカルに保存した投稿の画像
 backend/data/
 

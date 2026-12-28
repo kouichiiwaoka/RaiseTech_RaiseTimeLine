@@ -56,6 +56,7 @@ Agentツールで起動する。読み取り専用のレビューには、Edit�
 | `scripts/wait-backend.sh` | 起動の待ち |
 | `scripts/stop-local.sh` | 停止 |
 | `scripts/run-e2e.sh` | E2Eテストを使い捨てのDBで実行する |
+| `scripts/run-perf.sh` | パフォーマンステストを使い捨てのDBと架空のデータで実行する |
 | `scripts/test-fingerprint.sh` | 全件のテストを記録するときの指紋 |
 
 ### 実行するとき

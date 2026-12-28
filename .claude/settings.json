@@ -77,6 +77,8 @@
       "Bash(scripts/wait-backend.sh)",
       "Bash(scripts/run-e2e.sh)",
       "Bash(scripts/run-e2e.sh:*)",
+      "Bash(scripts/run-perf.sh)",
+      "Bash(scripts/run-perf.sh:*)",
       "Bash(scripts/test-fingerprint.sh)",
       "Bash(curl -s http://127.0.0.1:8082/:*)",
       "Bash(curl -s https://repo1.maven.org/maven2/:*)",

@@ -21,6 +21,7 @@
 | PIT | 1.31.1（Gradleの`info.solidsoft.pitest` 1.19.0、`pitest-junit5-plugin` 1.2.3、`pitest-history-plugin` 0.0.1） | `backend/build.gradle` |
 | Stryker | 10.2.0（`@stryker-mutator/core`と`@stryker-mutator/vitest-runner`） | `frontend/package.json` |
 | Playwright | 1.66.1（`@playwright/test`。ブラウザはダウンロードせず、手元のGoogle Chromeを使う） | `frontend/package.json` |
+| k6 | 手元は2.4.0（2026年12月28日にHomebrewで導入）。版の固定はしていない | - |
 | Node.jsの型定義 | `@types/node` 26.6.12（設定ファイルとE2Eテストの型チェックだけに使う） | `frontend/package.json` |
 | Node.js | 26（手元は26.7.0。版の固定はしていない） | - |
 
@@ -50,6 +51,7 @@
 | 画面のテスト | Vitest、React Testing Library | Viteの設定を共用でき、利用者の操作に近い形で確かめられる |
 | テストの検出力の確認 | PIT、Stryker | 実装を少しずつ壊し、失敗しないテストを見つけられる。JUnitとVitestのテストをそのまま使え、前回の結果を使い回せる |
 | E2Eテスト | Playwright | 本物のブラウザで画面、API、DBをつないで確かめられる。画面とAPIの起動と停止、時計の操作、複数の利用者を分けたブラウザのコンテキストがそろっている |
+| パフォーマンステスト | k6 | 操作の割合と人数をコードで書け、95%の時間などの基準を外れると失敗の終了コードを返す。JavaもNode.jsの依存も足さずに使える |
 | ローカルのDB | Docker Compose | バージョンとポートをファイルで固定できる |
 
 ## 全体の構造
@@ -79,7 +81,7 @@ flowchart LR
 | 通信 | HTTP | HTTPS。Cookieに`Secure`を付ける |
 | 起動・停止の手順 | [backend/README.md](../backend/README.md#ローカルでの起動と停止) | 未決定。決まったら`docs/deployment.md`に書く |
 
-自動テストは、ローカルのDBとは別に、Testcontainersが使い捨てのPostgreSQLを立てて使います。E2Eテストは、ローカルのPostgreSQLのコンテナの中に使い捨てのDB`raisetimeline_e2e`を作り、画面を127.0.0.1:5185、APIを127.0.0.1:8092で動かします（`scripts/run-e2e.sh`）。開発用のDB、画像、ログ、ポートとは分けています。
+自動テストは、ローカルのDBとは別に、Testcontainersが使い捨てのPostgreSQLを立てて使います。E2Eテストは、ローカルのPostgreSQLのコンテナの中に使い捨てのDB`raisetimeline_e2e`を作り、画面を127.0.0.1:5185、APIを127.0.0.1:8092で動かします（`scripts/run-e2e.sh`）。パフォーマンステストは、同じコンテナの中に使い捨てのDB`raisetimeline_perf`を作り、APIを127.0.0.1:8093で動かします（`scripts/run-perf.sh`）。どちらも開発用のDB、画像、ログ、ポートとは分けています。
 
 監視の項目とログの設計は[監視運用設計書](monitoring-design.md)にあります。
 
