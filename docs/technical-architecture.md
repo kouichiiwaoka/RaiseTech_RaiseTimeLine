@@ -115,6 +115,7 @@ flowchart LR
 ### 構成を選んだ理由
 
 - ALBを置くのは、Fargateのタスクが作り直すたびに別のIPアドレスになり、CloudFrontの接続先に直接は指定できないためです。API Gatewayは[リクエストの上限が10MB](https://docs.aws.amazon.com/apigateway/latest/developerguide/http-api-quotas.html)で、25MBまで受ける画像の投稿が通りません。
+- 独自ドメインは使わず、`cloudfront.net`のドメインとその証明書で公開します。ドメインの費用と証明書の管理が要らないためです。
 - ALBを内部向けにするのは、パスワードとトークンをインターネットに平文で流さないためです。独自ドメインが無いと、公開したALBに証明書を付けられません。VPCオリジンなら、CloudFrontとALBの間はインターネットを通りません。
 - Fargateをパブリックサブネットに置いてパブリックIPを付けるのは、ECRなどへの通信に有料のNATゲートウェイを使わないためです。外からの受信は、下のセキュリティグループで止めます。
 
@@ -130,12 +131,15 @@ flowchart LR
 - 画像もSpring Bootを通して返し、ログインしているかを確かめる。ブラウザやCloudFrontから画像用のS3へは直接つながない。
 - 画像用のS3へは、無料のゲートウェイエンドポイントを通す。タスクロールには`s3:ListBucket`も付ける。無いと、[ファイルが無いときに404でなく403が返り](https://docs.aws.amazon.com/AmazonS3/latest/API/API_GetObject.html)、欠落と権限の誤りを見分けられない。
 - 画像の展開に約320MBを使うため、`MaxRAMPercentage`でヒープの上限を広げる。標準の4分の1（2GBなら512MB）のままにしない。
-- ALBのヘルスチェックには`/api/health`を使う。DBが止まると503になり、ECSがタスクを作り直し続けるため、止めるときはFargateを0タスクにしてからRDSを止める。
+- ALBのヘルスチェックには`/api/health`を使う。DBが止まると503になり、ECSがタスクを作り直し続ける。
+- 使わない間に`terraform destroy`ですべて消せる設定にする。RDSは削除の保護を付けず、最後のスナップショットと自動バックアップを残さない。S3のバケットとECRのリポジトリは、中身があっても消せるようにする。
 - リフレッシュトークンはRDSにあり、アクセストークンの署名の鍵を全タスクで同じにすれば、タスクを2つ以上に増やしてもログインが続く。タスクの間で時刻がずれると、アクセストークンの期限の境目で401が出ることがある。
 
 ### 費用の目安
 
-東京リージョンで月に730時間動かし続けた場合の、税別の金額です（2026年12月29日に確認）。
+本番は確認や発表のときだけ作り、使わない間はデータも含めてすべて`destroy`します（[使わない間の`destroy`](../operations/aws-operations.md#使わない間のdestroy)）。費用は作ってから消すまで1時間に約0.09ドルで、月に20時間なら約1.8ドルです。消している間に残るのはstateのS3バケットだけで、費用はほぼかかりません。
+
+次の表は、東京リージョンで月に730時間動かし続けた場合の、税別の金額です（2026年12月29日に確認）。
 
 | 項目 | 単価 | 月額 |
 |---|---|---|
@@ -145,9 +149,10 @@ flowchart LR
 | RDS（`db.t4g.micro`と20GB） | 1時間0.025ドル、1GBが月0.138ドル | 約21.0ドル |
 | 合計 | - | 約64ドル |
 
-- S3、ECR、CloudWatch Logs、CloudFrontと、ALBの処理量（LCU）の費用は含めていない。VPCオリジンの追加料金の有無は確かめられていない。
-- [RDS](https://www.issoh.co.jp/md/tech/17883)と、[FargateとALB](https://www.issoh.co.jp/tech/details/17869/)の単価は、AWSの価格表（2026年12月10日版）を載せた第三者の記事による。作る前にAWSの料金計算ツールで確かめ直す。パブリックIPv4の単価は[AWSの料金表](https://aws.amazon.com/vpc/pricing/)による。
-- 使わない間にFargateを0タスクにし、RDSを止めると下がる。ALBとRDSのストレージの費用は残る。止めたRDSは[7日たつと自動で起動する](https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/USER_StopInstance.html)。
+- S3、ECR、CloudWatch Logs、CloudFrontと、ALBの処理量（LCU）の費用は含めていない。VPCオリジンの追加料金は、[CloudFrontの料金表](https://aws.amazon.com/cloudfront/pricing/pay-as-you-go/)に記載が無い。
+- 単価は、AWSが公開している東京リージョンの価格表による（[Fargate](https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonECS/current/ap-northeast-1/index.csv)、[ALB](https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AWSELB/current/ap-northeast-1/index.csv)、[RDS](https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonRDS/current/ap-northeast-1/index.csv)、[パブリックIPv4](https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonVPC/current/ap-northeast-1/index.csv)）。
+- Fargateを0タスクにしてRDSを止めるだけでは、ALBとRDSのストレージに月約20.5ドルかかるため、`destroy`する。
+- 予算の通知は月5ドルに置く（[AWSの操作](../operations/aws-operations.md#決まっていること)）。約57時間動かすと届くため、`destroy`のし忘れに気付ける。[通知だけの予算は無料](https://aws.amazon.com/aws-cost-management/aws-budgets/pricing/)。
 
 ### 本番のためにアプリで変える箇所
 
@@ -317,7 +322,6 @@ RaiseTechの前の課題のアプリ（5173・8080・5432と、5174・8081・330
 
 | 項目 | 決める時期 |
 |---|---|
-| 独自ドメインを使うか（使わなければ`cloudfront.net`のドメインとその証明書で始められる）、動かす時間（常にか、確認や発表のときだけか） | AWSのリソースを作る前 |
-| 本番の起動・停止・更新の手順 | Terraformを作るとき |
+| 本番の起動・停止・更新の手順 | 本番の配置・起動・停止のスクリプトを作るとき |
 | 画面のデータ取得とフォームのライブラリ、CSSの書き方 | アプリの土台を作るとき |
 | 画面の技術とライブラリのパッチ版 | 画面の土台を作るとき |

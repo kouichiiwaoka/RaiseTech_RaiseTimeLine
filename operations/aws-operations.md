@@ -1,19 +1,42 @@
 # AWSの操作
 
-AWSとTerraformを操作するときの決まり。使うサービスと設定は[技術構成書の本番の構成](../docs/technical-architecture.md#本番の構成)が正本。詳しい手順は、未決定の項目を決めてから足す。
+AWSとTerraformを操作するときの決まり。使うサービスと設定は[技術構成書の本番の構成](../docs/technical-architecture.md#本番の構成)が正本。リソースはまだ作っていない。
 
-## 決まっていること・決まっていないこと
+## 決まっていること
 
-| 項目 | 状態 |
+| 項目 | 決定 |
 |---|---|
-| 画像の保存先 | Amazon S3に決定 |
-| 本番の置き場所 | AWSの東京リージョンに決定。CloudFront、S3、内部ALB、ECS Fargate、RDSを使い、EC2は使わない |
-| リソースを作り始めてよいか | まだ不可。下の未決定の項目を決めてから |
-| プロファイル名 | 未決定 |
-| リソース名の接頭辞 | 未決定 |
-| Terraformの作業場所 | 未決定 |
+| 本番の置き場所 | AWSの東京リージョン（`ap-northeast-1`）。CloudFront、S3、内部ALB、ECS Fargate、RDSを使い、EC2は使わない |
+| プロファイル名 | `raisetimeline` |
+| リソース名の接頭辞 | `raisetech-raisetimeline` |
+| Terraformの作業場所 | `infra/terraform` |
+| stateの保存先 | 専用のS3バケット。版を残し、`use_lockfile`で同時の変更を防ぐ |
+| stateのバケットを作る場所 | `infra/bootstrap`。`infra/terraform`を`destroy`してもstateの置き場所が消えないように分ける。この構成自体のstateは手元に置き、コミットしない |
+| 動かす時間 | 確認や発表のときだけ。使わない間は`infra/terraform`のリソースをデータも含めてすべて`destroy`する（[使わない間の`destroy`](#使わない間のdestroy)） |
+| 予算の通知 | AWS Budgetsで、アカウント全体の費用が月5ドルを超えたらメールで知らせる。`destroy`のし忘れに気付くために置く。通知だけで、リソースは自動で消えない。`destroy`で消えないよう`infra/bootstrap`で作る |
+| Terraformの品質の確認 | 前の課題の`check-terraform-quality`スキルを、今回の構成に合わせて移して使う。まだ移していない |
+| 配置・起動・停止のスクリプト | 前の課題のものはEC2用のため移さず、Fargateに合わせて新しく作る。まだ作っていない |
 
-未決定の項目を決めて本書に書くまで、S3を含むAWSのリソースの作成・変更・削除と`terraform apply` / `destroy`は行わない。
+予算の通知先のメールアドレスとAWSアカウントのIDは、リポジトリの文書とコードに書かない。
+
+## リソースを作り始める条件
+
+次をすべて満たすまで、S3を含むAWSのリソースの作成・変更・削除と`terraform apply` / `destroy`は行わない。
+
+- 上の決定がmainにマージされている
+- 作るリソースを対象範囲に含むIssueがあり、オーナーからその作業を依頼されている
+- オーナーがプロファイル`raisetimeline`を手元に用意している
+
+インターネットへの公開（CloudFrontの作成）は、これに加えて[公開の条件](../docs/requirements.md#公開の条件)を満たしてから行う。
+
+## 使わない間のdestroy
+
+- 対象は`infra/terraform`だけにする。`infra/bootstrap`（stateのバケットと予算の通知）は残す。
+- 登録したユーザー、投稿、コメント、画像はすべて消え、次に作ったときは空の状態から始まる。スナップショットや画像の控えは残さない。
+- 作り直すと`cloudfront.net`のURLが変わる。URLは作った後に配る。
+- 作り直した後は、APIのイメージと画面を配置し直す。
+- 実行の前に、消えるものをオーナーに報告し、毎回了承を得る。
+- 終わったら、`infra/terraform`のstateにリソースが残っていないことを確かめる。残ると費用がかかり続けるため。
 
 ## リソースを変更するとき
 

@@ -38,7 +38,7 @@
 - 別ツールやスクリプトで禁止操作を回避しない。permissionsとフックは補助制御であり、すべての別表記を検出できる保証はない。フックが確認（ask）を求めた操作は、内容を説明してからオーナーに判断を任せる。拒否された操作を別表記で再試行しない。
 
 ## AWSへのデプロイ
-- 本番はAWSに置く（構成は[技術構成書の「本番の構成」](docs/technical-architecture.md#本番の構成)が正本）。[AWSの操作](operations/aws-operations.md)の未決定の項目をすべて決めて書くまで、S3を含むAWSのリソースの作成・変更・削除と`terraform apply` / `destroy`は行わない。
+- 本番はAWSに置く（構成は[技術構成書の「本番の構成」](docs/technical-architecture.md#本番の構成)が正本）。[AWSの操作の「リソースを作り始める条件」](operations/aws-operations.md#リソースを作り始める条件)をすべて満たすまで、S3を含むAWSのリソースの作成・変更・削除と`terraform apply` / `destroy`は行わない。
 - 前の課題のプロファイル（`eventcal`・`taskmanager`）とリソースは使わない・変更しない。
 
 ## 設定ファイルの編集
