@@ -76,9 +76,9 @@ grep '<X-Request-Idの値>' backend/logs/raisetimeline.log
 
 ## 本番での起動
 
-本番はAWSのECS Fargateで動かします（[技術構成書の本番の構成](../docs/technical-architecture.md#本番の構成)）。イメージの配置は[AWSの操作](../operations/aws-operations.md#apiのイメージの配置)にあります。起動・停止の手順は、スクリプトを作るときに`docs/deployment.md`にまとめ、ここからリンクします。
+本番はAWSのECS Fargateで動かします（[技術構成書の本番の構成](../docs/technical-architecture.md#本番の構成)）。イメージの配置は[AWSの操作](../operations/aws-operations.md#apiのイメージの配置)にあります。起動・停止の手順は、スクリプトを作るときに`docs/deployment.md`にまとめ、ここからリンクします。利用者はCloudFrontを通して使います。
 
-本番のイメージと設定は用意してあります。渡す値は[本番で渡す環境変数](../docs/technical-architecture.md#本番で渡す環境変数)にあります。
+渡す値は[本番で渡す環境変数](../docs/technical-architecture.md#本番で渡す環境変数)にあります。
 
 ### 本番のイメージのビルドと確認
 

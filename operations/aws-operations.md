@@ -1,6 +1,6 @@
 # AWSの操作
 
-AWSとTerraformを操作するときの決まり。使うサービスと設定は[技術構成書の本番の構成](../docs/technical-architecture.md#本番の構成)が正本。`infra/bootstrap`のstateのバケットと予算の通知、`infra/terraform`のネットワーク、RDS、画像用のS3、ECR、秘密の値、内部ALB、ECS Fargateまでコードがある。`infra/terraform`の分は、使わない間は`destroy`されている。
+AWSとTerraformを操作するときの決まり。使うサービスと設定は[技術構成書の本番の構成](../docs/technical-architecture.md#本番の構成)が正本。`infra/bootstrap`のstateのバケットと予算の通知、`infra/terraform`のネットワーク、RDS、画像用のS3、ECR、秘密の値、内部ALB、ECS Fargate、画面用のS3、CloudFrontのコードがある。`infra/terraform`の分は、使わない間は`destroy`されている。
 
 ## 決まっていること
 
@@ -48,6 +48,7 @@ AWSとTerraformを操作するときの決まり。使うサービスと設定�
 - 作り直した後は、APIのイメージと画面を配置し直す。
 - オーナーに依頼された作業の中で実行する。実行の前に消えるものを報告し、返事を待たずに進める。
 - 終わったら、`infra/terraform`のstateにリソースが残っていないことを確かめる。残ると費用がかかり続けるため。
+- CloudFrontを含めた`destroy`はまだ試していない。VPCオリジンのためにAWSが作るセキュリティグループとネットワークインターフェースが残り、VPCの削除が止まることがないかを確かめる。
 
 ## リソースを変更するとき
 
@@ -89,6 +90,22 @@ AWSとTerraformを操作するときの決まり。使うサービスと設定�
 
 1. これからpushするタグを渡して、上の4を実行する。ECRなどが作られ、ECSのサービスで失敗する。
 2. 上の1から4を順に実行する。
+3. [画面の配置](#画面の配置)を行う。
+
+招待コードを確かめない古い版（`4dbaa97`より前）のタグを渡さない。誰でも登録できる状態で公開されるため。`apply`の後は、次の2つを確かめてからURLを配る。
+
+- `aws ecs describe-services`の`taskDefinition`が指すタスク定義の`image`が、渡したタグになっている。
+- 配るURLの`/api/auth/signup`へ、招待コードの無い架空の登録を送ると400になり、`errors`に`inviteCode`が入る。
+
+## 画面の配置
+
+ビルドした画面を、画面用のS3のバケットに置く。`infra/terraform`の`apply`の後に、リポジトリのルートで行う。バケット名は`terraform -chdir=infra/terraform output frontend_bucket`、利用者に配るURLは`output app_url`で分かる。どちらもIssue・PRに貼らない。
+
+1. `npm run build --prefix frontend`でビルドする。依存が入っていなければ、先に`npm ci --prefix frontend`を実行する。
+2. `aws s3 cp frontend/dist/assets s3://<バケット名>/assets --recursive --cache-control "public, max-age=31536000, immutable" --profile raisetimeline`で、名前に中身のハッシュが入るファイルを置く。
+3. `aws s3 cp frontend/dist/index.html s3://<バケット名>/index.html --cache-control no-cache --profile raisetimeline`で、入口のHTMLを置く。
+
+`index.html`は最後に置く。先に置くと、まだ無いファイルを読みに行って画面が開かないため。`index.html`はほぼキャッシュされないため、CloudFrontのキャッシュの削除は要らない。前の版の`assets/`は消さずに残す。前の画面を開いている人のため。
 
 ## 秘密の値
 
