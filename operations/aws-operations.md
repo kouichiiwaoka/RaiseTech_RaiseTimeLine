@@ -1,6 +1,6 @@
 # AWSの操作
 
-AWSとTerraformを操作するときの決まり。使うサービスと設定は[技術構成書の本番の構成](../docs/technical-architecture.md#本番の構成)が正本。`infra/bootstrap`のstateのバケットと予算の通知、`infra/terraform`のネットワーク、RDS、画像用のS3、ECR、秘密の値までコードがある。`infra/terraform`の分は、使わない間は`destroy`されている。
+AWSとTerraformを操作するときの決まり。使うサービスと設定は[技術構成書の本番の構成](../docs/technical-architecture.md#本番の構成)が正本。`infra/bootstrap`のstateのバケットと予算の通知、`infra/terraform`のネットワーク、RDS、画像用のS3、ECR、秘密の値、内部ALB、ECS Fargateまでコードがある。`infra/terraform`の分は、使わない間は`destroy`されている。
 
 ## 決まっていること
 
@@ -74,13 +74,29 @@ AWSとTerraformを操作するときの決まり。使うサービスと設定�
 - IAMユーザーやアクセスキーの作成
 - Terraform以外で作られたリソースの削除
 
+## APIのイメージの配置
+
+`infra/terraform`の`plan`と`apply`には、動かすイメージのタグを`-var api_image_tag=<タグ>`で渡す。最後に指定したタグは`terraform -chdir=infra/terraform output api_image_tag`で分かる。起動に失敗して前の版に戻ったときは、動いているタグと違う。`destroy`には要らない。
+
+1. コミット済みのコードから、リポジトリのルートでビルドする。タグは同じ名前で上書きできないため、コミットの短いSHAにする。
+   `docker buildx build --platform linux/arm64 --provenance=false -t <ECRのURL>:<タグ> --load backend`
+2. ECRにログインする。このコマンドは認証情報を扱うためクロには禁止で、オーナーが自分の端末で実行する。有効な時間は12時間。
+   `aws ecr get-login-password --profile raisetimeline --region ap-northeast-1 | docker login --username AWS --password-stdin "$(terraform -chdir=infra/terraform output -raw ecr_repository_url | cut -d/ -f1)"`
+3. `docker push <ECRのURL>:<タグ>`でpushする。
+4. `terraform -chdir=infra/terraform apply -var api_image_tag=<タグ>`で、タスクを入れ替える。
+
+`destroy`の後はECRも消えているため、次の順で作り直す。最初の`apply`は、イメージが無いためECSのサービスで失敗する見込みで、この順はまだ試していない。
+
+1. これからpushするタグを渡して、上の4を実行する。ECRなどが作られ、ECSのサービスで失敗する。
+2. 上の1から4を順に実行する。
+
 ## 秘密の値
 
 DBのパスワードとトークンの署名の鍵は、`infra/terraform/secrets.tf`が乱数で作り、SSM Parameter Storeに置く。stateと計画ファイルには残らず、人が値を見る必要も無い。
 
 - 値を変えるときは、`secrets.tf`の`db_password_version`か`jwt_secret_version`を1つ上げて`apply`する。DBのパスワードは、SSMとRDSの両方が同時に変わる。
 - DBのパスワードを変える`apply`がRDSの変更で失敗したら、版をもう1つ上げてやり直す。同じ版のままでは、RDSに送り直されないことがあるため。RDSを残したままSSMのパラメータだけを作り直したときも、値がずれるため版を上げる。
-- 変えた後は、ECSのタスクを作り直す。動いているタスクは、起動したときの値を使い続けるため。
+- 変えた後は、`apply`に`-replace=aws_ecs_task_definition.api`を付けてECSのタスクを作り直す。動いているタスクは、起動したときの値を使い続けるため。
 - 確認は`aws ssm describe-parameters`で行い、`--with-decryption`を付けて値を読むコマンド（`get-parameter`、`get-parameters-by-path`など）は使わない。
 - `apply`と`plan`の出力には、画像用のバケット名とECRのURLにアカウントIDが出る。Issue・PRに貼るときは伏せる。
 

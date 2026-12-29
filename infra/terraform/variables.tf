@@ -1,3 +1,9 @@
+variable "api_image_tag" {
+  description = "動かすAPIのイメージのタグ（ECRにpushしたもの）。plan と apply で -var を使って渡す"
+  type        = string
+  default     = ""
+}
+
 variable "aws_account_id" {
   description = "接続を許すAWSアカウントのID。terraform.tfvars に書き、リポジトリには含めない"
   type        = string

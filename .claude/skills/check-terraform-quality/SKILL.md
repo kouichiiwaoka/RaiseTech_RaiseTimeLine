@@ -22,12 +22,13 @@ description: RaiseTimeLine（RaiseTech_RaiseTimeLine）のinfra/terraform/・inf
 |---|---|---|---|
 | 1 | 書式 | `terraform fmt -check -recursive infra` | 出力なし。`terraform.tfvars`だけなら合格とみなす |
 | 2 | 文法 | `terraform -chdir=infra/terraform validate`、`terraform -chdir=infra/bootstrap validate` | どちらも`Success!` |
-| 3 | 差分 | `terraform -chdir=infra/terraform plan`、`terraform -chdir=infra/bootstrap plan` | エラーなし。コードを変えていなければ`No changes`。変えた場合は、作成・変更・削除・置き換えの件数と対象が変更の意図と一致し、前の課題のリソースが含まれない |
+| 3 | 差分 | `terraform -chdir=infra/terraform plan -var api_image_tag=<タグ>`、`terraform -chdir=infra/bootstrap plan` | エラーなし。コードを変えていなければ`No changes`。変えた場合は、作成・変更・削除・置き換えの件数と対象が変更の意図と一致し、前の課題のリソースが含まれない |
 | 4 | Lint | `tflint --format compact --chdir=infra/terraform`、`tflint --format compact --chdir=infra/bootstrap --config=../terraform/.tflint.hcl` | 指摘0件（終了コード0）、または全件の採否を記録済み |
 | 5 | セキュリティ | `trivy config --quiet --skip-check-update --skip-dirs "**/.terraform" --format json --output <リポジトリの外>/trivy.json infra` | CRITICAL・HIGHは1件ずつ、MEDIUM以下は一覧にして、全件の採否を記録済み |
 | 6 | 運用チェックリスト | 下の表 | 全項目に結果を記録済み |
 
 - 3は、プロファイル`raisetimeline`とコミットしない設定ファイルが無いと実行できない。無いときは「未実施」と理由を書き、合格としない。
+- 3のタグは、動かすAPIのイメージの版。無いと`plan`が止まり、今と違う値だとタスクの入れ替えが差分に出る。最後に指定した値は`terraform -chdir=infra/terraform output api_image_tag`で分かる。`destroy`済みで値が無いときは、仮の値でよい。
 - `destroy`済みのときは、`infra/terraform`は全件が作成になる。変更・削除・置き換えが0件なら合格とする。
 - `validate`では、AZのID、説明に使えない文字、規則の数の上限などの誤りは分からない。`plan`と`apply`で確かめる。
 - `terraform init`が済んでいない、またはtflintのプラグインやTrivyの検査定義が無いときは、ダウンロードが要る。取得元と内容をオーナーに伝え、了承を得てから行う。
@@ -60,7 +61,17 @@ jq -r '.Results[]? | .Target as $t | .Misconfigurations[]? | [.Severity, .ID, $t
 
 ## 実機確認
 
-まだ手順は無い。APIを動かすIssueで、ALB・Fargate・RDSの確認を足す。
+`apply`の後に、変えたものに関係する項目を`aws`の読み取りのコマンドで確かめる。どれも`--profile raisetimeline --region ap-northeast-1`を付ける。
+
+| 対象 | 確かめること | コマンド |
+|---|---|---|
+| Fargate | 動いているタスクが1つ、`rolloutState`が`COMPLETED`、失敗したタスクが0件 | `aws ecs describe-services` |
+| ALB | `Scheme`が`internal`、ターゲットが`healthy` | `aws elbv2 describe-load-balancers`、`aws elbv2 describe-target-health` |
+| 通信の許可 | 受信の規則が、上の「通信の許可」のとおり。手元からタスクのパブリックIPの8082番につながらない | `aws ec2 describe-security-group-rules`、`nc -z -G 8 <IP> 8082` |
+| RDS | 公開なし、暗号化あり。APIの起動のログで、Flywayのマイグレーションが成功している | `aws rds describe-db-instances`、`aws logs filter-log-events` |
+| ログ | APIのログがJSONで出ていて、想定外のERRORが無い | `aws logs filter-log-events` |
+
+最後に`plan`をもう一度実行し、差分が無いことを確かめる。
 
 ## 報告
 

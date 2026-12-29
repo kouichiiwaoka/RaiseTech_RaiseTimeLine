@@ -107,6 +107,8 @@ class ProductionProfileTest {
             assertThat(encrypted).isTrue();
 
             assertThat(app.getBean(ImageStorage.class)).isInstanceOf(S3ImageStorage.class);
+            // ALBのアイドルタイムアウト（60秒）より先にAPIが接続を閉じると、502になることがある
+            assertThat(app.getEnvironment().getProperty("server.tomcat.keep-alive-timeout")).isEqualTo("75s");
 
             Browser browser = new Browser(Integer.parseInt(app.getEnvironment().getProperty("local.server.port")));
             assertThat(browser.get("/api/health").body()).isEqualTo("{\"status\":\"ok\",\"db\":\"ok\"}");

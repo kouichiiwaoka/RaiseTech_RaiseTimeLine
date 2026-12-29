@@ -56,7 +56,7 @@ RaiseTimeLineの何を見張り、何を異常とし、異常のときにどう�
 | 画面（標準出力） | 文章の形。`event`や`status`などの項目も添え、`request_id`はファイルだけに出す | JSON。ECSがCloudWatch Logsへ送る |
 | ファイル | JSON。`backend/logs/raisetimeline.log`。日ごとと10MBごとに分け、分けた古いファイルは約7日分、合計100MBまで残す。Gitの対象外 | 出さない。Fargateのタスクを作り直すと消えるため |
 
-実装：アプリの出力は、ローカルも本番の設定も実装済み。設定は`application.yml`と、環境ごとの`application-local.yml`・`application-prod.yml`の`logging`にあります。ECSからCloudWatch Logsへ送る設定は未実装です。
+実装：アプリの出力は、ローカルも本番の設定も実装済み。設定は`application.yml`と、環境ごとの`application-local.yml`・`application-prod.yml`の`logging`にあります。ECSからCloudWatch Logsへは、`infra/terraform/ecs.tf`の`awslogs`の設定で送ります。
 
 ### 項目
 
@@ -182,7 +182,7 @@ Springも、エラーの応答を書けなかったときに、元の例外の�
 | ログインの失敗の急増の条件（MO-5） | 後続工程で決める |
 | 通知の方法と通知先 | 後続工程で決める |
 | 対応する時間帯 | 後続工程で決める |
-| 本番のログの保存期間 | 後続工程で決める |
+| 本番のログの保存期間 | 7日。`destroy`するとロググループごと消える |
 | 接続元のIPアドレスの扱い | 後続工程で決める |
 | サーバー、DB、画像の保存先の容量と負荷の監視 | 後続工程で決める |
 | バックアップと復旧 | 後続工程で決める |
