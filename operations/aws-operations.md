@@ -1,6 +1,6 @@
 # AWSの操作
 
-AWSとTerraformを操作するときの決まり。使うサービスと設定は[技術構成書の本番の構成](../docs/technical-architecture.md#本番の構成)が正本。`infra/bootstrap`のstateのバケットと予算の通知、`infra/terraform`のネットワークまで作成済み。
+AWSとTerraformを操作するときの決まり。使うサービスと設定は[技術構成書の本番の構成](../docs/technical-architecture.md#本番の構成)が正本。`infra/bootstrap`のstateのバケットと予算の通知、`infra/terraform`のネットワーク、RDS、画像用のS3、ECR、秘密の値までコードがある。`infra/terraform`の分は、使わない間は`destroy`されている。
 
 ## 決まっていること
 
@@ -73,6 +73,16 @@ AWSとTerraformを操作するときの決まり。使うサービスと設定�
 - backend（stateの保存先）の変更
 - IAMユーザーやアクセスキーの作成
 - Terraform以外で作られたリソースの削除
+
+## 秘密の値
+
+DBのパスワードとトークンの署名の鍵は、`infra/terraform/secrets.tf`が乱数で作り、SSM Parameter Storeに置く。stateと計画ファイルには残らず、人が値を見る必要も無い。
+
+- 値を変えるときは、`secrets.tf`の`db_password_version`か`jwt_secret_version`を1つ上げて`apply`する。DBのパスワードは、SSMとRDSの両方が同時に変わる。
+- DBのパスワードを変える`apply`がRDSの変更で失敗したら、版をもう1つ上げてやり直す。同じ版のままでは、RDSに送り直されないことがあるため。RDSを残したままSSMのパラメータだけを作り直したときも、値がずれるため版を上げる。
+- 変えた後は、ECSのタスクを作り直す。動いているタスクは、起動したときの値を使い続けるため。
+- 確認は`aws ssm describe-parameters`で行い、`--with-decryption`を付けて値を読むコマンド（`get-parameter`、`get-parameters-by-path`など）は使わない。
+- `apply`と`plan`の出力には、画像用のバケット名とECRのURLにアカウントIDが出る。Issue・PRに貼るときは伏せる。
 
 ## 認証情報
 

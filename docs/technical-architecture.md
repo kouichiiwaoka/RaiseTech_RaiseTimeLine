@@ -81,7 +81,7 @@ flowchart LR
 
 ## ローカルと本番の違い
 
-本番はAWSに置くことを決めた段階で、まだ作っていません。本番の列は目標の設定です。アプリの側の設定は実装済みで、値は[本番のためにアプリで変える箇所](#本番のためにアプリで変える箇所)にあります。
+本番はAWSに順に作っている途中で、アプリはまだ動いていません。Terraformのコードができた範囲は[AWSの操作](../operations/aws-operations.md)にあり、本番の列は目標の設定です。アプリの側の設定は実装済みで、値は[本番のためにアプリで変える箇所](#本番のためにアプリで変える箇所)にあります。
 
 | 項目 | ローカル | 本番 |
 |---|---|---|
@@ -99,7 +99,7 @@ flowchart LR
 
 ## 本番の構成
 
-本番はAWSの東京リージョンに置き、サーバー（EC2）を持たない構成にします。まだ作っていません。
+本番はAWSの東京リージョンに置き、サーバー（EC2）を持たない構成にします。下の図は完成したときの形で、Terraformのコードができた範囲は[AWSの操作](../operations/aws-operations.md)にあります。
 
 ![AWSの構成。ブラウザはCloudFrontにつなぎ、画面はS3、APIは内部ALBを通してFargateのSpring Bootが返す。Spring BootがRDSと画像用のS3を使う](diagrams/aws-architecture.drawio.svg)
 
@@ -124,7 +124,7 @@ flowchart LR
 
 ### 本番のネットワーク
 
-Terraformのコードは`infra/terraform`にあります。AWSにはまだ作っていません。
+Terraformのコードは`infra/terraform`にあります。
 
 | 項目 | 設定 |
 |---|---|
@@ -140,6 +140,17 @@ Terraformのコードは`infra/terraform`にあります。AWSにはまだ作っ
 | 内部ALB | CloudFront（AWSが管理するIPの一覧）から80番 | Fargateの8082番 |
 | Fargate | ALBから8082番 | RDSの5432番、443番（ECR、SSM、CloudWatch Logs、S3。宛先のIPが決まらないため宛先は絞らない） |
 | RDS | Fargateから5432番 | なし |
+
+### 本番のデータと秘密の値の置き場所
+
+| 対象 | 設定 |
+|---|---|
+| RDS | DB名とユーザー名は`raisetimeline`。アプリはこのマスターユーザーで接続する。保存時に暗号化し、TLSの無い接続は、RDSの既定のパラメータグループ（`rds.force_ssl`が1）が断る。版は自動で上げない |
+| S3（画像用） | 公開アクセスとACLを止め、S3の鍵（SSE-S3）で暗号化する。版は残さない |
+| ECR | 同じタグの上書きを断り、push時に脆弱性を検査する。新しい5件だけを残す |
+| SSM Parameter Store | `/raisetech-raisetimeline/db-password`（`DB_PASSWORD`）と`/raisetech-raisetimeline/jwt-secret`（`APP_JWT_SECRET`）。どちらもTerraformが英数字の乱数で作るSecureStringで、stateには値が残らない |
+
+秘密の値の変え方は[AWSの操作の「秘密の値」](../operations/aws-operations.md#秘密の値)にあります。
 
 ### 作るときに守る設定
 
