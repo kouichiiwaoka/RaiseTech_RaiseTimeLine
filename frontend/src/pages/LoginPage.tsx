@@ -9,7 +9,7 @@ import { SEND_FAILED } from './SignupPage';
 const WRONG = 'メールアドレスかパスワードが違います';
 const EXPIRED = 'もう一度ログインしてください';
 
-/** SCR-02 ログイン（docs/screen-design.md）。失敗したらメールアドレスを残し、パスワードを空にする。 */
+/** SCR-02 ログイン（docs/screen-design.md）。どちらかが違えばパスワードを空にし、ほかの失敗では入力を残す。 */
 export function LoginPage() {
   const { signIn, expired } = useAuth();
   const [email, setEmail] = useState('');
@@ -34,6 +34,9 @@ export function LoginPage() {
         setPassword('');
         // Stryker disable next-line OptionalChaining: 入力欄が無いのは画面を移った後だけで、フォーカスを移さなくても見た目は変わらない
         passwordRef.current?.focus();
+      } else if (err instanceof ApiError && err.status === 429) {
+        // 失敗が続いて断られた。待つ時間を含む文言はAPIが決める。パスワードは照合されていないため残す
+        setFormError(err.message || SEND_FAILED);
       } else {
         setFormError(SEND_FAILED);
       }

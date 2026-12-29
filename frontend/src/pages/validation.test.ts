@@ -1,12 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import { validateSignup } from './validation';
 
-const ok = { email: 'a@example.com', password: 'password', handle: 'abc', displayName: '花子' };
+const ok = { email: 'a@example.com', password: 'password', handle: 'abc', displayName: '花子', inviteCode: 'DummyInviteCode1' };
 const errorOf = (patch: Partial<typeof ok>) => validateSignup({ ...ok, ...patch });
 
 describe('T-2 登録の入力ルールの境界', () => {
   it('正しい値なら誤りが無い', () => {
     expect(validateSignup(ok)).toEqual({});
+  });
+
+  it('招待コードは空でも誤りにせず、APIに任せる', () => {
+    expect(errorOf({ inviteCode: '' })).toEqual({});
   });
 
   it('パスワードは8〜72文字の半角の英字・数字・記号', () => {

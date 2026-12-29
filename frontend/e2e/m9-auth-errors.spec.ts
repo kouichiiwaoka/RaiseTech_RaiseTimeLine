@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { card, fillLogin, newUser, signupByApi } from './helpers';
+import { INVITE_CODE } from './invite-code';
 
 /**
  * M-9 登録とログインの失敗の表示と、期限が切れた後の操作の継続（docs/testing/test-cases.md）。
@@ -15,14 +16,25 @@ test('M-9 登録の重複とログインの失敗の理由が出て、期限が�
   await page.getByLabel('パスワード').fill(user.password);
   await page.getByLabel('ユーザーID').fill(user.handle);
   await page.getByLabel('表示名').fill(user.displayName);
+  await page.getByLabel('招待コード').fill(INVITE_CODE);
   await page.getByRole('button', { name: '登録する' }).click();
   await expect(page.locator('#email-err')).toHaveText('このメールアドレスは使えません');
   await expect(page.locator('#handle-err')).toHaveText('このユーザーIDは使えません');
   await expect(page).toHaveURL(/\/signup$/);
   await expect(page.getByLabel('ユーザーID')).toHaveValue(user.handle);
 
-  // 2. 違うパスワードでログインすると理由が出て、正しいパスワードならログインできる
+  // 2. 登録の無いメールアドレスで5回失敗した後にログインすると、しばらくログインできないことが出て、入力が残る。
+  //    ほかの人は、違うパスワードなら理由が出て、正しいパスワードならログインできる
+  const unknown = newUser('M9未登録');
+  for (let i = 1; i <= 5; i += 1) {
+    const res = await request.post('/api/auth/login', { data: { email: unknown.email, password: unknown.password } });
+    expect(res.status(), `${i}回目の失敗`).toBe(401);
+  }
   await page.goto('/login');
+  await fillLogin(page, unknown);
+  await expect(page.getByRole('alert')).toContainText('しばらくログインできません');
+  await expect(page.getByLabel('メールアドレス')).toHaveValue(unknown.email);
+  await expect(page.getByLabel('パスワード')).toHaveValue(unknown.password);
   await fillLogin(page, { ...user, password: 'e2e-wrong-9999' });
   await expect(page.getByRole('alert')).toHaveText('メールアドレスかパスワードが違います');
   await expect(page).toHaveURL(/\/login$/);

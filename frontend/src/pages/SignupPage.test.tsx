@@ -15,9 +15,15 @@ beforeEach(() => {
   mocks.signIn.mockReset();
 });
 
-const LABELS = { email: 'メールアドレス', password: 'パスワード', handle: 'ユーザーID', displayName: '表示名' };
+const LABELS = { email: 'メールアドレス', password: 'パスワード', handle: 'ユーザーID', displayName: '表示名', inviteCode: '招待コード' };
 type Key = keyof typeof LABELS;
-const VALID: Record<Key, string> = { email: 'hanako@example.com', password: 'password123', handle: 'hanako', displayName: '山田花子' };
+const VALID: Record<Key, string> = {
+  email: 'hanako@example.com',
+  password: 'password123',
+  handle: 'hanako',
+  displayName: '山田花子',
+  inviteCode: 'DummyInviteCode1',
+};
 const field = (key: Key) => screen.getByLabelText(LABELS[key]);
 const alert = () => screen.getByRole('alert');
 const fill = (key: Key, value: string) => fireEvent.change(field(key), { target: { value } });
@@ -62,7 +68,7 @@ describe('SignupPage 送信', () => {
     const response = { accessToken: 'a1' };
     mocks.signup.mockResolvedValue(response);
     // 半角の空白はtype="email"の入力欄が先に除くため、入力欄が除かない全角の空白で確かめる
-    const router = await submit({ email: '　Hanako@Example.com　', handle: ' hanako ', displayName: ' 山田花子 ' });
+    const router = await submit({ email: '　Hanako@Example.com　', handle: ' hanako ', displayName: ' 山田花子 ', inviteCode: '　DummyInviteCode1 ' });
     expect(await screen.findByText('移った')).toBeInTheDocument();
     expect(mocks.signup.mock.calls).toEqual([[VALID]]);
     expect(mocks.signIn.mock.calls).toEqual([[response]]);
@@ -81,6 +87,37 @@ describe('SignupPage 送信', () => {
     expect(field(key)).toHaveFocus();
     expect(alert()).toBeEmptyDOMElement();
     expect(mocks.signIn).not.toHaveBeenCalled();
+  });
+
+  it('SU-9 招待コードが空でも送り、APIの理由を項目に出して入力を残す。直して送ると前の理由が消える', async () => {
+    const invite = (message: string) => new ApiError(400, 'x', [{ field: 'inviteCode', message }]);
+    mocks.signup
+      .mockRejectedValueOnce(new ApiError(409, 'x', [{ field: 'email', message: 'x' }]))
+      .mockRejectedValueOnce(invite('招待コードを入力してください'))
+      .mockRejectedValueOnce(invite('招待コードが違います'))
+      .mockReturnValue(new Promise(() => {}));
+    await submit();
+    expect(field('email')).toBeInvalid();
+
+    fill('inviteCode', '');
+    await send();
+    expect(mocks.signup).toHaveBeenLastCalledWith({ ...VALID, inviteCode: '' });
+    expect(field('inviteCode')).toHaveAccessibleDescription(expect.stringContaining('招待コードを入力してください'));
+    expect(field('email')).not.toHaveAttribute('aria-invalid');
+
+    fill('inviteCode', 'WrongInviteCode1');
+    await send();
+    expect(field('inviteCode')).toHaveAccessibleDescription(expect.stringContaining('招待コードが違います'));
+    expect(field('inviteCode')).toHaveFocus();
+    expect(alert()).toBeEmptyDOMElement();
+    for (const key of Object.keys(VALID) as Key[]) {
+      expect(field(key)).toHaveValue(key === 'inviteCode' ? 'WrongInviteCode1' : VALID[key]);
+    }
+
+    fill('inviteCode', VALID.inviteCode);
+    await send();
+    expect(field('inviteCode')).not.toHaveAttribute('aria-invalid');
+    expect(mocks.signup).toHaveBeenLastCalledWith(VALID);
   });
 
   it('SU-6 APIが複数の項目を返したら、返った順ではなく上の項目にフォーカスする', async () => {

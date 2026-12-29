@@ -1,4 +1,5 @@
 import { expect, type APIRequestContext, type Browser, type Page } from '@playwright/test';
+import { INVITE_CODE } from './invite-code';
 
 /** E2Eテストの共通の補助。データは架空で、ユーザーIDはテストごとに作り直す。 */
 
@@ -26,7 +27,7 @@ export function newUser(label: string): TestUser {
 
 /** APIで登録し、アクセストークンを返す。前提のデータを作るときだけ使う。 */
 export async function signupByApi(request: APIRequestContext, user: TestUser): Promise<string> {
-  const res = await request.post('/api/auth/signup', { data: user });
+  const res = await request.post('/api/auth/signup', { data: { ...user, inviteCode: INVITE_CODE } });
   expect(res.status(), `登録 ${user.handle}`).toBe(201);
   return (await res.json()).accessToken as string;
 }
