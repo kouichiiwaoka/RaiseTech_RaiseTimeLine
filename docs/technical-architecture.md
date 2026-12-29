@@ -78,7 +78,7 @@ flowchart LR
 
 ## ローカルと本番の違い
 
-本番はAWSに置くことを決めた段階で、まだ作っていません。本番の列は目標の設定です。
+本番はAWSに置くことを決めた段階で、まだ作っていません。本番の列は目標の設定です。アプリの側の設定は実装済みで、値は[本番のためにアプリで変える箇所](#本番のためにアプリで変える箇所)にあります。
 
 | 項目 | ローカル | 本番 |
 |---|---|---|
@@ -127,10 +127,10 @@ flowchart LR
 - 画面を返す応答に、CloudFrontでCSPなどのヘッダーを付ける。`img-src`に`blob:`を含める理由は[ログインの方式](#ログインの方式)にある。
 - [VPCオリジンの条件](https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/private-content-vpc-origins.html)に合わせ、ALBのサブネットはAZ IDが`apne1-az3`のAZを避け、VPCにインターネットゲートウェイを付ける。
 - CloudFrontは従量課金で使う。定額の[FreeとProのプラン](https://aws.amazon.com/cloudfront/pricing/)は、VPCの中のオリジンに対応していない。
-- CloudFrontがALBの応答を待つ時間は[標準で30秒](https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/DownloadDistValuesOrigin.html)。大きい画像4枚の投稿にかかる時間を測り、足りなければ延ばす。
+- CloudFrontがALBの応答を待つ時間は[標準で30秒](https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/DownloadDistValuesOrigin.html)。大きい画像4枚の投稿はローカルのコンテナで約40秒かかった（[コンテナのイメージ](#コンテナのイメージ)）ため、本番でも測り、足りなければ延ばす。
 - 画像もSpring Bootを通して返し、ログインしているかを確かめる。ブラウザやCloudFrontから画像用のS3へは直接つながない。
 - 画像用のS3へは、無料のゲートウェイエンドポイントを通す。タスクロールには`s3:ListBucket`も付ける。無いと、[ファイルが無いときに404でなく403が返り](https://docs.aws.amazon.com/AmazonS3/latest/API/API_GetObject.html)、欠落と権限の誤りを見分けられない。
-- 画像の展開に約320MBを使うため、`MaxRAMPercentage`でヒープの上限を広げる。標準の4分の1（2GBなら512MB）のままにしない。
+- 画像の展開に最大で約480MBを使うため、`MaxRAMPercentage`でヒープの上限を広げる（イメージで設定済み）。標準の4分の1（2GBなら512MB）のままにしない。
 - ALBのヘルスチェックには`/api/health`を使う。DBが止まると503になり、ECSがタスクを作り直し続ける。
 - 使わない間に`terraform destroy`ですべて消せる設定にする。RDSは削除の保護を付けず、最後のスナップショットと自動バックアップを残さない。S3のバケットとECRのリポジトリは、中身があっても消せるようにする。
 - リフレッシュトークンはRDSにあり、アクセストークンの署名の鍵を全タスクで同じにすれば、タスクを2つ以上に増やしてもログインが続く。タスクの間で時刻がずれると、アクセストークンの期限の境目で401が出ることがある。
@@ -156,17 +156,40 @@ flowchart LR
 
 ### 本番のためにアプリで変える箇所
 
-どれもまだ実装していません。
+環境で変わる値は、Spring Bootのプロファイルで分けます。共通の値は`application.yml`、ローカルの値は`application-local.yml`、本番の値は`application-prod.yml`にあります。プロファイルを指定しなければローカルになり、本番のイメージは`prod`を指定します。安全に関わる値は共通の側に厳しい方を書き、ローカルだけでゆるめます。
 
-| 箇所 | 今 | 本番で要る形 |
+| 箇所 | ローカル | 本番 |
 |---|---|---|
-| 画像の保存 | `LocalImageStorage`だけ | `ImageStorage`のS3版を足し、設定で切り替える |
-| 待ち受けるアドレス（`server.address`） | `127.0.0.1` | `0.0.0.0`。`127.0.0.1`のままではALBから届かない |
-| DBの接続先（`spring.datasource`） | ローカルのDBに固定 | 接続先、ユーザー、パスワードを環境変数で渡す |
+| 待ち受けるアドレス（`server.address`） | `127.0.0.1` | `0.0.0.0`。ALBから届くようにする |
+| DBの接続（`spring.datasource`） | ローカルのDBに固定。TLSは使わない | 接続先を環境変数で渡す。TLSを使い、証明書の発行元と接続先の名前も確かめる（`sslmode=verify-full`）。確かめられなければ起動しない |
 | トークン（`app.jwt`） | `require-secret`と`cookie-secure`が`false` | どちらも`true` |
-| ログ（`logging`） | JSONはファイルだけに出す | 標準出力にJSONで出す |
+| ログ（`logging`） | 画面に文章、ファイルにJSON | 標準出力にJSON。ファイルには出さない |
 | API仕様書（`springdoc`） | 有効 | 無効 |
-| コンテナ | Dockerfileが無い | Temurin 25のイメージで作る |
+| 画像の保存 | `backend/data/images` | S3にはまだ保存できない。できるまではコンテナの`/tmp/raisetimeline-images`に置き、コンテナを作り直すと消える |
+
+#### 本番で渡す環境変数
+
+「必須」の値が1つでも無いか空なら、DBにつなぐ前に、足りない名前をログに出して起動を止めます。
+
+| 環境変数 | 内容 | 必須 | 秘密 |
+|---|---|---|---|
+| `DB_HOST` | DBのホスト名。証明書の名前と照らすため、IPアドレスではなくRDSのエンドポイントを渡す | 必須 | - |
+| `DB_PORT` | DBのポート。既定は5432 | - | - |
+| `DB_NAME` | DB名 | 必須 | - |
+| `DB_USERNAME` | DBのユーザー名 | 必須 | - |
+| `DB_PASSWORD` | DBのパスワード。Springが`${`から`}`までを別の値に置き換えるため、`$`を含めない | 必須 | 秘密 |
+| `APP_JWT_SECRET` | アクセストークンの署名の鍵（base64で32バイト以上） | 必須 | 秘密 |
+| `DB_SSL_ROOT_CERT` | DBの証明書を確かめるCAのファイル。既定は、イメージに入れた東京リージョンのRDSのCA | - | - |
+
+#### コンテナのイメージ
+
+イメージは[backend/Dockerfile](../backend/Dockerfile)で作ります。ビルドと確認の方法は[バックエンドのREADME](../backend/README.md#本番のイメージのビルドと確認)にあります。
+
+- Temurin 25のJREを使い、root以外のユーザーで動かす。書き込むのは`/tmp`だけ。
+- ヒープの上限はメモリの70%（2GBなら約1.4GB）にする。4,000万画素の16ビットの透過PNGの展開と書き直しに、計算で約480MBを使うため。メモリが足りなくなったら終了し、ECSに作り直させる。
+- 0.5 vCPUとメモリ2GBに制限したローカルのコンテナ（2026年12月29日、x86）では、4,000万画素の画像4枚の投稿を2件同時に受けても、メモリの最大は約1.6GBだった。
+- 同じ条件で、起動に約45秒、4,000万画素の画像4枚（JPEGと16ビットのPNGが2枚ずつ）の投稿1件に約40秒かかった。CloudFrontの標準の30秒を超えるため、待つ時間を延ばすか、CPUを増やす。
+- 受け取った画像の一時ファイルは、リクエストが終わるとTomcatが消す。
 
 ## ログインの方式
 
@@ -174,7 +197,7 @@ flowchart LR
 
 - アクセストークンはJWT（HS256）で、有効期限は5分。中身はユーザーのid（`sub`）とリフレッシュトークンの系列のid（`sid`）。画面はメモリに持ち、`Authorization: Bearer`ヘッダーで送る。ページを読み込み直したら、refreshで取り直す。
 - 期限は猶予なしで判定する。期限切れ・署名の違い・HS256以外・中身の欠けは401にする。
-- 署名の鍵は環境変数`APP_JWT_SECRET`（base64で32バイト以上）で渡し、リポジトリには書かない。ローカルで未設定なら起動ごとに乱数の鍵を作る（再起動するとアクセストークンは使えなくなるが、refreshで取り直せる）。本番の設定はまだ無く、作るときに`app.jwt.require-secret`と`app.jwt.cookie-secure`をtrueにする（`require-secret`がtrueなら、鍵が未設定のとき起動しない）。
+- 署名の鍵は環境変数`APP_JWT_SECRET`（base64で32バイト以上）で渡し、リポジトリには書かない。ローカルで未設定なら起動ごとに乱数の鍵を作る（再起動するとアクセストークンは使えなくなるが、refreshで取り直せる）。本番では`app.jwt.require-secret`と`app.jwt.cookie-secure`がtrueで、鍵が未設定なら起動しない。
 - リフレッシュトークンは32バイトの乱数で、Cookie（`refresh_token`）に`HttpOnly`・`SameSite=Strict`・`Path=/api/auth/refresh`・7日の`Max-Age`を付けて渡す。本番（HTTPS）では`Secure`も付ける。DBにはSHA-256のハッシュだけを保存する（[データベース設計書](database-design.md#ログイン状態の保存)）。
 - refreshを呼ぶたびにリフレッシュトークンを作り直し、古いものは使用済みにする。期限は作り直した時点から7日で、使い続ける限り延びる（上限は設けていない）。
 - 使用済みのリフレッシュトークンがもう一度来たら、盗まれたとみなして同じ系列をまとめて失効させる。同じトークンのrefreshが同時に2つ届いた場合も、遅れた方を再使用として扱うため、系列が失効してログインし直しになる。
@@ -204,7 +227,7 @@ springdocが、起動中のAPIのコントローラーから仕様書を作り�
 - 題名と、アクセストークンの付け方（Bearer）だけを`OpenApiConfig`のBeanで足します。ログインしていなくても使えるパス（`SecurityConfig.PUBLIC_PATHS`）は、同じ一覧を使って仕様書でも鍵を付けません。Swagger UIの「Authorize」にアクセストークンを入れると、「Try it out」で送る要求に付きます。
 - 仕様書とSwagger UIのパスはログインしていなくても開け、アクセストークンを読みません。Swagger UIは自分のオリジンのスクリプトとインラインの書式を使うため、このパスだけCSPを`default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'`に緩めます。APIのCSPは変えません。
 - エラーの共通の形（[エラーの応答](#エラーの応答)）は、仕様書には出ません。
-- ローカル用です。本番の設定を作るときに`springdoc.api-docs.enabled`と`springdoc.swagger-ui.enabled`を`false`にし、外に出しません。
+- ローカル用です。本番では`springdoc.api-docs.enabled`と`springdoc.swagger-ui.enabled`が`false`で、開くと404になります。
 
 ## APIの一覧
 

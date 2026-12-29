@@ -603,6 +603,14 @@ class Checker:
         in_main = len(chdirs) == 1 and os.path.realpath(os.path.join(self.cwd, chdirs[0])) == TERRAFORM_MAIN
         if sub in {"apply", "destroy"} and not in_main:
             self.ask(f"terraform {sub} は -chdir=infra/terraform を付けた形以外は確認が必要")
+        # 計画ファイルは作った場所の構成と state を使うため、infra/terraform の外のものは確認にする。相対パスは -chdir の場所から数える。
+        # 値を空白で分けたオプション（-var-file ../x など）も同じ扱いになるが、確認が増えるだけで見逃しにはならない
+        if sub == "apply" and in_main:
+            for path in (a for a in after if not a.startswith("-")):
+                real = os.path.realpath(os.path.join(TERRAFORM_MAIN, path))
+                if GLOB_OR_EXPANSION.search(path) or not real.startswith(TERRAFORM_MAIN + os.sep):
+                    self.ask("infra/terraform の外にある計画ファイルの terraform apply は確認が必要")
+                    break
         if sub == "state" and nxt in {"pull", "push", "rm", "mv", "replace-provider"}:
             self.ask(f"terraform state {nxt} は state の秘密の表示・直接変更になるため確認が必要")
         if sub in {"import", "force-unlock", "console", "taint", "untaint"}:

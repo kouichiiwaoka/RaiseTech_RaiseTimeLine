@@ -13,7 +13,7 @@
 | Mapper | SQLの条件、並び順、件数、列の対応 | MyBatisと使い捨てのPostgreSQL | `*MapperTest`（`@MapperTest`） |
 | 部品 | 画像の書き直し、文字数の数え方、リクエストごとの記録、API仕様書の公開のパス、ログインの照合に使うユーザー | なし（Springもデータベースも使わない） | `ImageProcessorTest`、`CodePointSizeTest`、`RequestLogFilterTest`、`OpenApiConfigTest`、`LoginUserTest` |
 
-`RestartTest`は、アプリを起動し直して署名の鍵の扱いを確かめる結合テストです。`HealthControllerTest`と`ApiExceptionHandlerTest`も、アプリ全体とデータベースを起動する結合テストです。データベースを使わないものは、名前を`UnitTest`で終えて見分けます。
+`RestartTest`は、アプリを起動し直して署名の鍵の扱いを確かめる結合テストです。`ProductionProfileTest`は、本番のプロファイルでアプリを起動し、TLSを使うPostgreSQLにつなぐ結合テストです。`ProfileSettingsUnitTest`は、アプリの部品を起動せず、設定ファイルの値だけを確かめます。`HealthControllerTest`と`ApiExceptionHandlerTest`も、アプリ全体とデータベースを起動する結合テストです。データベースを使わないものは、名前を`UnitTest`で終えて見分けます。
 
 コントローラーのテストは、ログイン中の人を`jwt()`で渡します。投稿の部品は`MockPart`で作ります。`MockMultipartFile`は、`PostController`が読む`getParts()`に入らないためです。
 
@@ -133,6 +133,22 @@ Mapperのテストは、準備のデータを`TestRows`で入れ、各テスト�
 | 次のリクエストへ番号とユーザーが残らない | × | ○ |
 | パスワード、トークン、メールアドレス、検索の文字、読めないURLとCookieの値、DBの行の値がログに出ない | ○ | × |
 | 型の変換、JSONの読み取り、入力検証、DB、画像の読み込みの失敗と、断られるURLとヘッダーで、送った値がログに出ない | ○ | × |
+
+## プロファイルごとの設定の重なり
+
+結合は`ProductionProfileTest`、設定は`ProfileSettingsUnitTest`です。○はアサーションで確かめていること、×は確かめていないことを示します。
+
+| 確かめること | 結合 | 設定 |
+|---|---|---|
+| 指定が無ければローカルの値になり、テストの画像とログは開発用の場所に書かない | × | ○ |
+| 本番の値（待ち受け、DB、トークン、API仕様書、ログ） | × | ○ |
+| どちらでもないプロファイルでは、ゆるい設定にならない | × | ○ |
+| 本番で必要な値が無いか空なら、名前だけを挙げて起動しない（結合はパスワードが空の1例だけで、DBにつなぐ前に止まることを見る） | ○ | ○ |
+| 本番の設定で、CookieにSecureが付き、API仕様書が404になる | ○ | × |
+| DBとの接続が暗号化される | ○ | × |
+| 証明書の発行元か名前が違う、またはDBがTLSを使えないなら起動しない | ○ | × |
+
+本番の標準出力がJSONになることは、ログの設定がJVMに1つでほかのテストに影響するため、コンテナを起動して手で確かめます。
 
 ## サービスと結合テストの重なり
 

@@ -50,6 +50,7 @@ AWSとTerraformを操作するときの決まり。使うサービスと設定�
 | 操作 | 扱い |
 |---|---|
 | `terraform -chdir=infra/terraform apply`と`destroy`（`-auto-approve`などを付けた形も含む） | 確認なし |
+| `infra/terraform`の外にある計画ファイルを渡す`apply` | 確認。計画ファイルは、作った場所の構成とstateを使うため |
 | `infra/bootstrap`など、ほかの場所での`apply`と`destroy` | 確認 |
 | `-chdir`の無い`apply`と`destroy` | 確認 |
 | `-target`の指定 | 確認 |

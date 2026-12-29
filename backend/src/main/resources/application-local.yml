@@ -1,0 +1,27 @@
+# ローカルだけの設定。プロファイルを指定しなければ、これが使われる（application.ymlのspring.profiles.default）。
+# テストが上書きする値（app.images.local-dirとlogging.file.name）は、ここに書かずapplication.ymlに置く。
+# ここに書くと、src/test/resources/config/application.propertiesより優先され、テストが開発用の場所に書いてしまう。
+spring:
+  datasource:
+    # docker/compose.yaml のローカルDB。trust方式のためパスワードは無い
+    url: jdbc:postgresql://127.0.0.1:5433/raisetimeline
+    username: raisetimeline
+
+app:
+  jwt:
+    # 鍵が未設定なら、起動ごとに乱数の鍵を作る
+    require-secret: false
+    # ローカルはHTTPのため付けない
+    cookie-secure: false
+
+# API仕様書（/v3/api-docs）とSwagger UI（/swagger-ui.html）
+springdoc:
+  api-docs:
+    enabled: true
+  swagger-ui:
+    enabled: true
+
+logging:
+  pattern:
+    # 画面の文章にも、method・path・statusなどの項目を添える
+    level: "%5p %kvp{NONE}"

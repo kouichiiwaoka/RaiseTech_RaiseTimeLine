@@ -1,10 +1,12 @@
+# どの環境でも使う設定。環境で変わる値は、ローカルをapplication-local.yml、本番をapplication-prod.ymlに置く。
+# 安全に関わる値はここに厳しい方を書き、ローカルだけでゆるめる。
 spring:
   application:
     name: raisetimeline
+  profiles:
+    # プロファイルを指定しなければローカルにする
+    default: local
   datasource:
-    # docker/compose.yaml のローカルDB。trust方式のためパスワードは無い
-    url: jdbc:postgresql://127.0.0.1:5433/raisetimeline
-    username: raisetimeline
     hikari:
       data-source-properties:
         # DBのエラーの詳細には行の値（メールアドレスなど）が入り、例外と一緒にログに出るため、ドライバーに付けさせない
@@ -25,21 +27,24 @@ spring:
 app:
   jwt:
     # アクセストークンの署名の鍵（base64で32バイト以上）。環境変数APP_JWT_SECRETで渡し、ここには書かない。
-    # ローカルで未設定なら起動ごとに乱数の鍵を作る。本番の設定を作るときに require-secret を true にし、未設定なら起動しないようにする
     secret: ${APP_JWT_SECRET:}
-    require-secret: false
+    # 鍵が未設定なら起動しない
+    require-secret: true
     access-token-ttl: 5m
     refresh-token-ttl: 7d
-    # ローカルはHTTPのため付けない。本番の設定を作るときにtrueにする
-    cookie-secure: false
+    cookie-secure: true
   images:
-    # ローカルで画像を保存するディレクトリ（backendから見た場所）。Gitの対象外
+    # 画像を保存するディレクトリ（backendから見た場所）。Gitの対象外。本番では別の場所にする
     local-dir: data/images
 
-# API仕様書（/v3/api-docs）とSwagger UI（/swagger-ui.html）はspringdocの既定で有効。ローカル用で、
-# 本番の設定を作るときに springdoc.api-docs.enabled と springdoc.swagger-ui.enabled を false にする
+# API仕様書（/v3/api-docs）とSwagger UI（/swagger-ui.html）は、ローカルだけで有効にする
+springdoc:
+  api-docs:
+    enabled: false
+  swagger-ui:
+    enabled: false
 
-# ログの設計はdocs/monitoring-design.md。画面には文章、ファイルには1件1行のJSONで出す
+# ログの設計はdocs/monitoring-design.md。ローカルは画面に文章、ファイルに1件1行のJSONで出す。本番は標準出力にJSONで出す
 logging:
   file:
     # backendから見た場所。Gitの対象外。日ごとと10MBごとに分け、分けた古いファイルを約7日分残す（Spring Bootの標準）
@@ -51,9 +56,6 @@ logging:
   structured:
     format:
       file: logstash
-  pattern:
-    # 画面の文章にも、method・path・statusなどの項目を添える
-    level: "%5p %kvp{NONE}"
   level:
     # 読めないリクエストのURLやCookieを、値のままINFOで出すため止める
     org.apache.coyote.http11.Http11Processor: warn
