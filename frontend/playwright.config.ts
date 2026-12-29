@@ -1,4 +1,5 @@
 import { defineConfig } from '@playwright/test';
+import { E2E_INVITE_CODE } from './e2e/invite-code';
 
 /**
  * E2Eテスト（画面、API、DBをつないだ動き）。scripts/run-e2e.sh から実行し、直接は実行しない。
@@ -45,6 +46,8 @@ export default defineConfig({
         SPRING_DATASOURCE_URL: dbUrl,
         // M-1の「5分を過ぎたら401」を待たずに確かめるため、E2Eだけ期限を5秒にする
         APP_JWT_ACCESSTOKENTTL: '5s',
+        // 本番と同じく、招待コードが違えば登録できないことを確かめる
+        APP_INVITE_CODE: E2E_INVITE_CODE,
         APP_IMAGES_LOCALDIR: `${tmpDir}/images`,
         LOGGING_FILE_NAME: `${tmpDir}/logs/raisetimeline.log`,
       },

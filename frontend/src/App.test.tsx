@@ -48,11 +48,15 @@ function renderAt(path: string) {
 
 const bodyOf = (call: { init: RequestInit }) => JSON.parse(String(call.init.body));
 
-async function fillSignup(user: ReturnType<typeof userEvent.setup>, v: { email?: string; password?: string; handle?: string; displayName?: string }) {
+async function fillSignup(
+  user: ReturnType<typeof userEvent.setup>,
+  v: { email?: string; password?: string; handle?: string; displayName?: string; inviteCode?: string },
+) {
   if (v.email !== undefined) await user.type(screen.getByLabelText('メールアドレス'), v.email);
   if (v.password !== undefined) await user.type(screen.getByLabelText('パスワード'), v.password);
   if (v.handle !== undefined) await user.type(screen.getByLabelText('ユーザーID'), v.handle);
   if (v.displayName !== undefined) await user.type(screen.getByLabelText('表示名'), v.displayName);
+  if (v.inviteCode !== undefined) await user.type(screen.getByLabelText('招待コード'), v.inviteCode);
 }
 
 describe('起動時のログイン状態', () => {
@@ -101,6 +105,7 @@ describe('SCR-01 ユーザー登録', () => {
     expect(screen.getByText('パスワードを入力してください')).toBeInTheDocument();
     expect(screen.getByText('ユーザーIDを入力してください')).toBeInTheDocument();
     expect(screen.getByText('表示名を入力してください')).toBeInTheDocument();
+    expect(screen.getByLabelText('招待コード')).not.toHaveAttribute('aria-invalid');
     expect(screen.getByLabelText('メールアドレス')).toHaveFocus();
     expect(calls.map((c) => c.path)).toEqual(['/api/auth/refresh']);
   });
@@ -112,14 +117,20 @@ describe('SCR-01 ユーザー登録', () => {
     const user = userEvent.setup();
     renderAt('/signup');
     await screen.findByRole('heading', { name: 'ユーザー登録' });
-    await fillSignup(user, { email: ' Hanako@Example.com ', password: 'password123', handle: 'hanako', displayName: '  山田花子 ' });
+    await fillSignup(user, { email: ' Hanako@Example.com ', password: 'password123', handle: 'hanako', displayName: '  山田花子 ', inviteCode: ' DummyInviteCode1 ' });
     await user.keyboard('{Enter}');
     expect(screen.getByRole('button', { name: '送信中' })).toBeDisabled();
     release();
     expect(await screen.findByRole('heading', { name: 'タイムライン' })).toBeInTheDocument();
     const sent = calls.find((c) => c.path === '/api/auth/signup')!;
     expect(sent.init.method).toBe('POST');
-    expect(bodyOf(sent)).toEqual({ email: 'hanako@example.com', password: 'password123', handle: 'hanako', displayName: '山田花子' });
+    expect(bodyOf(sent)).toEqual({
+      email: 'hanako@example.com',
+      password: 'password123',
+      handle: 'hanako',
+      displayName: '山田花子',
+      inviteCode: 'DummyInviteCode1',
+    });
   });
 
   it('T-3 409なら登録済みの項目に文言を出し、入力を残す', async () => {
@@ -153,6 +164,22 @@ describe('SCR-01 ユーザー登録', () => {
     expect(screen.getByLabelText('表示名')).toHaveFocus();
   });
 
+  it('T-3c 招待コードの400なら招待コードの項目に理由を出し、入力を残す', async () => {
+    mockFetch({
+      '/api/auth/refresh': [UNAUTHORIZED],
+      '/api/auth/signup': [{ status: 400, body: { message: '入力内容を確かめてください', errors: [{ field: 'inviteCode', message: '招待コードが違います' }] } }],
+    });
+    const user = userEvent.setup();
+    renderAt('/signup');
+    await screen.findByRole('heading', { name: 'ユーザー登録' });
+    await fillSignup(user, { email: 'hanako@example.com', password: 'password123', handle: 'hanako', displayName: '花子', inviteCode: 'WrongInviteCode1' });
+    await user.click(screen.getByRole('button', { name: '登録する' }));
+    expect(await screen.findByText('招待コードが違います')).toHaveAttribute('id', 'inviteCode-err');
+    expect(screen.getByLabelText('招待コード')).toHaveFocus();
+    expect(screen.getByLabelText('招待コード')).toHaveValue('WrongInviteCode1');
+    expect(screen.getByLabelText('パスワード')).toHaveValue('password123');
+  });
+
   it('T-10b 通信に失敗したら文言を出し、入力を残してもう一度送れる', async () => {
     mockFetch({ '/api/auth/refresh': [UNAUTHORIZED], '/api/auth/signup': ['network'] });
     const user = userEvent.setup();
@@ -179,6 +206,19 @@ describe('SCR-02 ログイン', () => {
     expect(screen.getByLabelText('メールアドレス')).toHaveValue('hanako@example.com');
     expect(screen.getByLabelText('パスワード')).toHaveValue('');
     expect(screen.getByLabelText('パスワード')).toHaveFocus();
+  });
+
+  it('T-5c 429なら、しばらくログインできないというAPIの文言を出し、入力を残す', async () => {
+    const message = 'ログインの失敗が続いたため、しばらくログインできません。15分ほどたってからもう一度お試しください';
+    mockFetch({ '/api/auth/refresh': [UNAUTHORIZED], '/api/auth/login': [{ status: 429, body: { message, errors: [] } }] });
+    const user = userEvent.setup();
+    renderAt('/login');
+    await screen.findByRole('heading', { name: 'ログイン' });
+    await user.type(screen.getByLabelText('メールアドレス'), 'hanako@example.com');
+    await user.type(screen.getByLabelText('パスワード'), 'password123');
+    await user.click(screen.getByRole('button', { name: 'ログイン' }));
+    expect(await screen.findByText(message)).toBeInTheDocument();
+    expect(screen.getByLabelText('パスワード')).toHaveValue('password123');
   });
 
   it('T-5b 空で送った400も同じ文言にする', async () => {

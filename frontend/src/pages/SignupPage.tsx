@@ -6,7 +6,7 @@ import { useAuth } from '../auth/AuthContext';
 import { Field } from '../components/Field';
 import { validateSignup, type SignupErrors } from './validation';
 
-const FIELDS: (keyof SignupInput)[] = ['email', 'password', 'handle', 'displayName'];
+const FIELDS: (keyof SignupInput)[] = ['email', 'password', 'handle', 'displayName', 'inviteCode'];
 const CONFLICT: Partial<Record<keyof SignupInput, string>> = {
   email: 'このメールアドレスは使えません',
   handle: 'このユーザーIDは使えません',
@@ -17,7 +17,7 @@ export const SEND_FAILED = '送信できませんでした。もう一度お試�
 export function SignupPage() {
   const { signIn } = useAuth();
   const navigate = useNavigate();
-  const [values, setValues] = useState<SignupInput>({ email: '', password: '', handle: '', displayName: '' });
+  const [values, setValues] = useState<SignupInput>({ email: '', password: '', handle: '', displayName: '', inviteCode: '' });
   const [errors, setErrors] = useState<SignupErrors>({});
   const [formError, setFormError] = useState('');
   const [sending, setSending] = useState(false);
@@ -37,6 +37,7 @@ export function SignupPage() {
       password: values.password,
       handle: values.handle.trim(),
       displayName: values.displayName.trim(),
+      inviteCode: values.inviteCode.trim(),
     };
     const found = validateSignup(input);
     setErrors(found);
@@ -87,6 +88,7 @@ export function SignupPage() {
         <Field id="password" label="パスワード" hint="半角の英字・数字・記号で8文字以上" type="password" autoComplete="new-password" {...bind('password')} />
         <Field id="handle" label="ユーザーID" hint="半角の英小文字・数字・_で3〜15文字" autoComplete="username" {...bind('handle')} />
         <Field id="displayName" label="表示名" hint="30文字まで" {...bind('displayName')} />
+        <Field id="inviteCode" label="招待コード" hint="運営から案内されたコード。大文字と小文字を区別します" autoComplete="off" autoCapitalize="none" spellCheck={false} {...bind('inviteCode')} />
         <button className="btn primary" type="submit" disabled={sending}>
           {sending ? '送信中' : '登録する'}
         </button>

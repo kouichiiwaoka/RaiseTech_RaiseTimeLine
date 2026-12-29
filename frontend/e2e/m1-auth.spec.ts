@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
-import { bearer, expectNoUnbuiltFeatures, fillLogin, headerName, loginByApi, newUser, postByApi } from './helpers';
+import { bearer, expectNoUnbuiltFeatures, fillLogin, fillSignup, headerName, loginByApi, newUser, postByApi } from './helpers';
+import { E2E_INVITE_CODE } from './invite-code';
 
 /**
  * M-1 登録、ログインへの移動と元の画面への戻り、ログインの継続、アクセストークンの期限（docs/testing/test-cases.md）。
@@ -8,14 +9,16 @@ import { bearer, expectNoUnbuiltFeatures, fillLogin, headerName, loginByApi, new
 test('M-1 登録・ログイン・ログアウトと、トークンの期限', async ({ page, request }) => {
   const user = newUser('M1');
 
-  // 1. 新しいユーザーを登録すると、タイムラインが開く。ログアウトする
+  // 1. 招待コードが違うと理由が出て入力が残り、正しく直して登録すると、タイムラインが開く。ログアウトする
   await page.goto('/signup');
   await expect(page.getByRole('button', { name: '登録' })).toBeVisible();
   await expectNoUnbuiltFeatures(page); // ST-45-1（登録）
-  await page.getByLabel('メールアドレス').fill(user.email);
-  await page.getByLabel('パスワード').fill(user.password);
-  await page.getByLabel('ユーザーID').fill(user.handle);
-  await page.getByLabel('表示名').fill(user.displayName);
+  await fillSignup(page, user, 'WrongInviteCode1');
+  await expect(page.locator('#inviteCode-err')).toHaveText('招待コードが違います');
+  await expect(page).toHaveURL(/\/signup$/);
+  await expect(page.getByLabel('メールアドレス')).toHaveValue(user.email);
+  await expect(page.getByLabel('パスワード')).toHaveValue(user.password);
+  await page.getByLabel('招待コード').fill(E2E_INVITE_CODE);
   await page.getByRole('button', { name: '登録' }).click();
   await expect(page).toHaveURL('/');
   await expect(page.getByRole('heading', { name: 'タイムライン' })).toBeAttached();

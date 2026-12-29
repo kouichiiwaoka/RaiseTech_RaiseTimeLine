@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { card, fillLogin, newUser, signupByApi } from './helpers';
+import { card, fillLogin, fillSignup, newUser, signupByApi } from './helpers';
 
 /**
  * M-9 登録とログインの失敗の表示と、期限が切れた後の操作の継続（docs/testing/test-cases.md）。
@@ -11,11 +11,7 @@ test('M-9 登録の重複とログインの失敗の理由が出て、期限が�
 
   // 1. 登録済みのメールアドレスとユーザーIDで登録すると、2つの項目に理由が出る
   await page.goto('/signup');
-  await page.getByLabel('メールアドレス').fill(user.email);
-  await page.getByLabel('パスワード').fill(user.password);
-  await page.getByLabel('ユーザーID').fill(user.handle);
-  await page.getByLabel('表示名').fill(user.displayName);
-  await page.getByRole('button', { name: '登録する' }).click();
+  await fillSignup(page, user);
   await expect(page.locator('#email-err')).toHaveText('このメールアドレスは使えません');
   await expect(page.locator('#handle-err')).toHaveText('このユーザーIDは使えません');
   await expect(page).toHaveURL(/\/signup$/);
@@ -41,4 +37,21 @@ test('M-9 登録の重複とログインの失敗の理由が出て、期限が�
   expect(seen).toEqual(['/api/posts 401', '/api/auth/refresh 200', '/api/posts 201']);
   await page.reload();
   await expect(card(page, 'M9の期限が切れた後の投稿')).toHaveCount(1);
+
+  // 4. 別のユーザーで5回続けて失敗すると、正しいパスワードでも断られ、パスワードの誤りとは違う文言が出る
+  const blocked = newUser('M9の断られる人');
+  await signupByApi(request, blocked);
+  await page.getByRole('button', { name: 'ログアウト' }).click();
+  await expect(page).toHaveURL(/\/login$/);
+  for (let i = 1; i <= 5; i++) {
+    await fillLogin(page, { ...blocked, password: 'e2e-wrong-9999' });
+    // 応答が届くとパスワードが空になる。待たずに次を入れると、入れた値が消えることがある
+    await expect(page.getByLabel('パスワード'), `${i}回目の失敗`).toHaveValue('');
+    await expect(page.getByRole('alert')).toHaveText('メールアドレスかパスワードが違います');
+  }
+  await fillLogin(page, blocked);
+  await expect(page.getByRole('alert')).toHaveText(
+    'ログインの失敗が続いたため、しばらくログインできません。15分ほどたってからもう一度お試しください',
+  );
+  await expect(page).toHaveURL(/\/login$/);
 });
