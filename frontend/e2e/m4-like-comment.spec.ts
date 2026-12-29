@@ -61,6 +61,8 @@ test('M-4 いいねとコメントの数が読み込み直しても合い、投�
   await aPage.getByRole('link', { name: '戻る' }).click();
   await card(aPage, 'M4のAの投稿').locator('.body').click();
   await expect(aPage).toHaveURL(`/posts/${postId}`);
+  // URLは画面より先に変わる。投稿が2件ある一覧のボタンを押さないよう、詳細の1件に変わるのを待つ
+  await expect(aPost).toHaveCount(1);
   await aPost.getByRole('button', { name: '削除' }).click();
   await expect(aPage.getByRole('dialog')).toBeVisible();
   await aPage.evaluate(() => history.go(-2));

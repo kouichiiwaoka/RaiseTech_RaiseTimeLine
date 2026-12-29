@@ -18,7 +18,8 @@ services:
     volumes:
       - postgres-data:/var/lib/postgresql
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U raisetimeline -d raisetimeline"]
+      # -hを付けてTCPで確かめる。付けないと、初回の初期化の途中だけ動く仮のサーバーを準備完了と見なすことがある
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U raisetimeline -d raisetimeline"]
       interval: 5s
       timeout: 3s
       retries: 20

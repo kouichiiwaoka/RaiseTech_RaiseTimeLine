@@ -18,9 +18,11 @@
 | Vite | 8.4.2（`@vitejs/plugin-react` 6.3.1） | `frontend/package.json` |
 | Vitest | 5.1.2（jsdom 31.2.0、React Testing Library 16.3.3） | `frontend/package.json` |
 | カバレッジの道具 | JaCoCo 0.8.16（Gradleの`jacoco`プラグインで版を固定）、`@vitest/coverage-v8` 5.1.2（Vitestと同じ版） | `backend/build.gradle`、`frontend/package.json` |
+| 静的解析の道具 | Oxlint 1.100.0、Checkstyle 14.6.0（Gradleの`checkstyle`プラグイン）、SpotBugs 4.10.5（Gradleの`com.github.spotbugs` 6.5.15） | `frontend/package.json`、`backend/build.gradle` |
+| CI | GitHub Actionsの`ubuntu-24.04`。Temurin 25、Node.js 26、Google Chromeは実行環境に入っている版 | `.github/workflows/ci.yml` |
 | PIT | 1.31.1（Gradleの`info.solidsoft.pitest` 1.19.0、`pitest-junit5-plugin` 1.2.3、`pitest-history-plugin` 0.0.1） | `backend/build.gradle` |
 | Stryker | 10.2.0（`@stryker-mutator/core`と`@stryker-mutator/vitest-runner`） | `frontend/package.json` |
-| Playwright | 1.66.1（`@playwright/test`。ブラウザはダウンロードせず、手元のGoogle Chromeを使う） | `frontend/package.json` |
+| Playwright | 1.66.1（`@playwright/test`。ブラウザはダウンロードせず、入っているGoogle Chromeを使う） | `frontend/package.json` |
 | k6 | 手元は2.4.0（2026年12月28日にHomebrewで導入）。版の固定はしていない | - |
 | Node.jsの型定義 | `@types/node` 26.6.12（設定ファイルとE2Eテストの型チェックだけに使う） | `frontend/package.json` |
 | Node.js | 26（手元は26.7.0。版の固定はしていない） | - |
@@ -49,6 +51,9 @@
 | APIのビルド | Gradle | 付属のWrapperでバージョンをそろえられる |
 | APIのテスト | JUnit、Testcontainers、MyBatis Spring Boot Starter Test 4.1.0（MyBatis本体のStarterと同じ版に固定） | 本番と同じ種類のDBで制約まで確かめられる。`@MybatisTest`でMapperだけを起動して確かめられる |
 | 画面のテスト | Vitest、React Testing Library | Viteの設定を共用でき、利用者の操作に近い形で確かめられる |
+| 画面の静的解析 | Oxlint | TypeScript本体に依存せず、TypeScript 7.0でも使える。Reactのフックの誤りも調べられる。ESLintで使うtypescript-eslintは、2026年12月29日の時点でTypeScript 6.1未満までの対応 |
+| APIの静的解析 | Checkstyle、SpotBugs | Checkstyleは書き方、SpotBugsはコンパイル後のクラスから不具合になりやすいコードを調べ、見つけるものが重ならない |
+| CI | GitHub Actions | コードと同じGitHubで動き、結果をマージの条件にできる。公開リポジトリは無料で使える |
 | テストの検出力の確認 | PIT、Stryker | 実装を少しずつ壊し、失敗しないテストを見つけられる。JUnitとVitestのテストをそのまま使え、前回の結果を使い回せる |
 | E2Eテスト | Playwright | 本物のブラウザで画面、API、DBをつないで確かめられる。画面とAPIの起動と停止、時計の操作、複数の利用者を分けたブラウザのコンテキストがそろっている |
 | パフォーマンステスト（APIとDB） | k6 | 操作の割合と人数をコードで書け、95%の時間などの基準を外れると失敗の終了コードを返す。JavaもNode.jsの依存も足さずに使える |
@@ -262,5 +267,5 @@ RaiseTechの前の課題のアプリ（5173・8080・5432と、5174・8081・330
 | 項目 | 決める時期 |
 |---|---|
 | 本番のサーバーをAWS（ALB・EC2・RDS）に置くか、費用、独自ドメインとHTTPSの証明書、本番の起動の手順 | アプリがローカルで動いた後 |
-| 画面のデータ取得とフォームのライブラリ、CSSの書き方、静的解析の道具 | アプリの土台を作るとき |
+| 画面のデータ取得とフォームのライブラリ、CSSの書き方 | アプリの土台を作るとき |
 | 画面の技術とライブラリのパッチ版 | 画面の土台を作るとき |

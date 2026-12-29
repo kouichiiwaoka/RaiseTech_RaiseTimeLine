@@ -4,6 +4,9 @@ plugins {
     id 'jacoco'
     // ミューテーションテスト（operations/testing-rules.md 第3章）。ローカルで手で実行する
     id 'info.solidsoft.pitest' version '1.19.0'
+    // 静的解析（operations/testing-rules.md 第3章）。どちらもcheckに入り、buildでも動く
+    id 'checkstyle'
+    id 'com.github.spotbugs' version '6.5.15'
     id 'org.springframework.boot' version '4.2.0'
     id 'io.spring.dependency-management' version '1.1.7'
 }
@@ -52,6 +55,31 @@ dependencies {
 // プラグインの既定の版は古くJava 25のクラスを読めないため、版を固定する
 jacoco {
     toolVersion = '0.8.16'
+}
+
+// 規則はconfig/checkstyle/checkstyle.xml
+checkstyle {
+    toolVersion = '14.6.0'
+    maxWarnings = 0
+}
+
+// 意図した書き方で外す指摘は、理由と一緒にconfig/spotbugs/exclude.xmlに書く
+spotbugs {
+    toolVersion = '4.10.5'
+    excludeFilter = file('config/spotbugs/exclude.xml')
+}
+
+// 指摘の中身はbuild/reports/spotbugs/main.txtとmain.htmlに出る。CIは失敗したときにmain.txtをログに出す
+tasks.named('spotbugsMain') {
+    reports {
+        text.required = true
+        html.required = true
+    }
+}
+
+// 本体のコードだけを調べる
+tasks.named('spotbugsTest') {
+    enabled = false
 }
 
 // 報告は見るだけで、下限による失敗にはしない。testの後に自動では走らせない

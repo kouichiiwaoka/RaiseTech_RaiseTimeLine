@@ -1,0 +1,62 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  意図した書き方なので外す指摘。外すときは理由を書き、できるだけクラスとメソッドで絞る。
+-->
+<FindBugsFilter
+        xmlns="https://github.com/spotbugs/filter/3.0.0"
+        xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:schemaLocation="https://github.com/spotbugs/filter/3.0.0 https://raw.githubusercontent.com/spotbugs/spotbugs/master/spotbugs/etc/findbugsfilter.xsd">
+
+    <!-- コンストラクタでSpringから受け取るBeanは、共有するものなのでそのまま持つ -->
+    <Match>
+        <Class name="~jp\.raisetech\.raisetimeline\..*(Controller|Service)"/>
+        <Bug pattern="EI_EXPOSE_REP2"/>
+    </Match>
+
+    <!-- 応答のrecordの一覧と、書き直した画像のデータは、作った後に書き換えない -->
+    <Match>
+        <Class name="~jp\.raisetech\.raisetimeline\..*(Responses?(\$Page)?|ImageProcessor\$Processed)"/>
+        <Bug pattern="EI_EXPOSE_REP,EI_EXPOSE_REP2"/>
+    </Match>
+
+    <!-- 画像のディレクトリを作れなければ、例外で起動を止める -->
+    <Match>
+        <Class name="jp.raisetech.raisetimeline.image.LocalImageStorage"/>
+        <Bug pattern="CT_CONSTRUCTOR_THROW"/>
+    </Match>
+
+    <!-- Exifが壊れていて読めないときは、例外の種類によらず向きを直さない -->
+    <Match>
+        <Class name="jp.raisetech.raisetimeline.image.ImageProcessor"/>
+        <Method name="orientation"/>
+        <Bug pattern="REC_CATCH_EXCEPTION"/>
+    </Match>
+
+    <!-- 鍵は起動のときに1回だけ作るため、乱数も1回しか使わない -->
+    <Match>
+        <Class name="jp.raisetech.raisetimeline.auth.SecurityConfig"/>
+        <Method name="jwtSecretKey"/>
+        <Bug pattern="DMI_RANDOM_USED_ONLY_ONCE"/>
+    </Match>
+
+    <!-- sidとsubが無いトークンの例外は、この検証の中で受けて失敗にする -->
+    <Match>
+        <Class name="jp.raisetech.raisetimeline.auth.SecurityConfig"/>
+        <Method name="~lambda\$requiredClaims\$.*"/>
+        <Bug pattern="NP_NULL_ON_SOME_PATH_FROM_RETURN_VALUE"/>
+    </Match>
+
+    <!-- sidの無いトークンは、上の検証がデコードのときに断るため、ここには来ない -->
+    <Match>
+        <Class name="jp.raisetech.raisetimeline.auth.JwtService"/>
+        <Method name="familyIdIgnoringExpiry"/>
+        <Bug pattern="NP_NULL_ON_SOME_PATH_FROM_RETURN_VALUE"/>
+    </Match>
+
+    <!-- 認証に成功した結果には、必ずLoginUserが入る。失敗は例外になる -->
+    <Match>
+        <Class name="jp.raisetech.raisetimeline.auth.AuthController"/>
+        <Method name="login"/>
+        <Bug pattern="NP_NULL_ON_SOME_PATH_FROM_RETURN_VALUE"/>
+    </Match>
+</FindBugsFilter>
