@@ -1,5 +1,6 @@
 package jp.raisetech.raisetimeline.config;
 
+import java.util.ArrayList;
 import java.util.List;
 import org.springframework.beans.factory.config.BeanFactoryPostProcessor;
 import org.springframework.context.annotation.Bean;
@@ -23,7 +24,12 @@ public class ProductionSettingsCheck {
     @Bean
     static BeanFactoryPostProcessor requiredSettings(Environment env) {
         return beanFactory -> {
-            List<String> missing = REQUIRED.stream().filter(name -> isBlank(env.getProperty(name))).toList();
+            List<String> names = new ArrayList<>(REQUIRED);
+            // @ConditionalOnPropertyが大文字と小文字を区別しないため、合わせる
+            if ("s3".equalsIgnoreCase(env.getProperty("app.images.storage"))) {
+                names.add("APP_IMAGES_S3_BUCKET");
+            }
+            List<String> missing = names.stream().filter(name -> isBlank(env.getProperty(name))).toList();
             if (!missing.isEmpty()) {
                 throw new IllegalStateException("環境変数を設定してください: " + String.join("、", missing));
             }

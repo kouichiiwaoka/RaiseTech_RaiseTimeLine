@@ -47,6 +47,7 @@
 | DBの操作 | MyBatis（MyBatis Spring Boot Starter 4.1.0。Spring Bootの管理外のため版を`backend/build.gradle`で固定） | SQLをそのまま書けるため、一覧の続きの取得や件数の集計を、DB設計書の索引に合わせて書きやすい。SQLはMapperのXMLに書く。XMLは`src/main/resources/`の、インターフェースと同じパッケージの階層に同じ名前（例：`jp/raisetech/raisetimeline/post/PostMapper.xml`）で置き、`namespace`をインターフェースの完全修飾名にする。MyBatisがインターフェースと一緒に読むため、`mybatis.mapper-locations`は設定しない |
 | API仕様書 | springdoc-openapi 3.3.0（`springdoc-openapi-starter-webmvc-ui`。Spring Bootの管理外のため版を`backend/build.gradle`で固定） | コントローラーから仕様書（OpenAPI）とSwagger UIを自動で作れ、コードと仕様書がずれない。使い方は[API仕様書](#api仕様書) |
 | 写真の向きの読み取り | metadata-extractor 2.22.0（Spring Bootの管理外のため版を`backend/build.gradle`で固定） | JPEGのExifから向きを読める。画像の展開と書き直しはJava標準のImageIOで行う |
+| 画像のS3への保存 | AWS SDK for Java 2.61.8の`s3`（Spring Bootの管理外のため版を`backend/build.gradle`で固定） | ECSのタスクロールの認証情報を自動で使え、アクセスキーを渡さずに済む |
 | 表の作成と変更 | Flyway | 表の変更をSQLファイルで順番に管理できる |
 | APIのビルド | Gradle | 付属のWrapperでバージョンをそろえられる |
 | APIのテスト | JUnit、Testcontainers、MyBatis Spring Boot Starter Test 4.1.0（MyBatis本体のStarterと同じ版に固定） | 本番と同じ種類のDBで制約まで確かめられる。`@MybatisTest`でMapperだけを起動して確かめられる |
@@ -165,7 +166,7 @@ flowchart LR
 | トークン（`app.jwt`） | `require-secret`と`cookie-secure`が`false` | どちらも`true` |
 | ログ（`logging`） | 画面に文章、ファイルにJSON | 標準出力にJSON。ファイルには出さない |
 | API仕様書（`springdoc`） | 有効 | 無効 |
-| 画像の保存 | `backend/data/images` | S3にはまだ保存できない。できるまではコンテナの`/tmp/raisetimeline-images`に置き、コンテナを作り直すと消える |
+| 画像の保存（`app.images`） | ディレクトリ（`storage`が`local`）。`backend/data/images`に置く | S3（`storage`が`s3`）。バケット名を環境変数で渡す |
 
 #### 本番で渡す環境変数
 
@@ -180,6 +181,9 @@ flowchart LR
 | `DB_PASSWORD` | DBのパスワード。Springが`${`から`}`までを別の値に置き換えるため、`$`を含めない | 必須 | 秘密 |
 | `APP_JWT_SECRET` | アクセストークンの署名の鍵（base64で32バイト以上） | 必須 | 秘密 |
 | `DB_SSL_ROOT_CERT` | DBの証明書を確かめるCAのファイル。既定は、イメージに入れた東京リージョンのRDSのCA | - | - |
+| `APP_IMAGES_S3_BUCKET` | 画像用のS3のバケット名 | 画像をS3に保存するなら必須 | - |
+| `APP_IMAGES_STORAGE` | 画像の保存先。既定は`s3`。`local`にするとコンテナの`/tmp/raisetimeline-images`に置き、作り直すと消えるため、手元での確認だけに使う | - | - |
+| `AWS_REGION` | S3のバケットのリージョン。ECSが自動で渡す。既定は`ap-northeast-1` | - | - |
 
 #### コンテナのイメージ
 
@@ -213,7 +217,10 @@ flowchart LR
 ## 画像の保存
 
 - 保存と取得の処理をインターフェースに分け、ローカルではディレクトリに保存する。ディレクトリはGitの対象外にする。
-- 本番ではAmazon S3に保存する。インターフェースは変えず、実装だけを差し替える。
+- 本番ではAmazon S3に保存する。どちらに保存するかは`app.images.storage`（`local`か`s3`）で決まり、ほかの値なら起動しない。
+- S3の認証情報はAWS SDKの標準の探し方に任せ、ECSではタスクロールを使う。アクセスキーを渡す設定は無い。必要な権限は、オブジェクトの`s3:GetObject`・`s3:PutObject`・`s3:DeleteObject`と、バケットの`s3:ListBucket`。
+- S3に画像が無い（`NoSuchKey`）ときだけ404を返す。権限の誤り、バケット名の誤り、接続の失敗は500にして、原因をERRORのログに残す。投稿の削除で画像を消せなかったときは、ローカルと同じくWARNのログを残し、削除は成功にする。
+- 起動時にはS3につながるかを確かめない。S3の障害で、投稿の閲覧まで止めないため。
 - 画像は`/api/images/{id}`から返し、ログインしているかを毎回確かめる。保存先のURLは画面に渡さない。
 - 受け取った画像は、先に寸法だけを読んで画素数を確かめてから展開し、向きを直して保存し直す。これで付加情報が消える（色の情報のICCプロファイルも消える）。JPEGは品質0.9で保存する。メモリの使い過ぎを防ぐため、展開から保存し直すまではアプリ全体で同時に1枚だけにする。
 - 保存先のファイル名はUUIDで作り、利用者のファイル名は使わない。ローカルの保存先は`app.images.local-dir`（既定は`backend/data/images`）。
