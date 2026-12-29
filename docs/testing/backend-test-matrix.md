@@ -11,7 +11,7 @@
 | 例外の変換 | 例外と状態コードごとの説明、ログに残すかどうか | なし（Springもデータベースも使わない） | `ApiExceptionHandlerUnitTest` |
 | サービス | 入力の境界、権限や有無による分岐、失敗したときの後始末、Mapperや保存先を呼ぶ順番と渡す値 | なし（Springもデータベースも使わない。Mapperなどはモック） | `*ServiceTest` |
 | Mapper | SQLの条件、並び順、件数、列の対応 | MyBatisと使い捨てのPostgreSQL | `*MapperTest`（`@MapperTest`） |
-| 部品 | 画像の書き直し、文字数の数え方、リクエストごとの記録、API仕様書の公開のパス、ログインの照合に使うユーザー | なし（Springもデータベースも使わない） | `ImageProcessorTest`、`CodePointSizeTest`、`RequestLogFilterTest`、`OpenApiConfigTest`、`LoginUserTest` |
+| 部品 | 画像の書き直し、文字数の数え方、リクエストごとの記録、API仕様書の公開のパス、ログインの照合に使うユーザー、S3の応答の見分け | なし（アプリ全体もデータベースも使わない） | `ImageProcessorTest`、`S3ImageStorageTest`、`CodePointSizeTest`、`RequestLogFilterTest`、`OpenApiConfigTest`、`LoginUserTest` |
 
 `RestartTest`は、アプリを起動し直して署名の鍵の扱いを確かめる結合テストです。`ProductionProfileTest`は、本番のプロファイルでアプリを起動し、TLSを使うPostgreSQLにつなぐ結合テストです。`ProfileSettingsUnitTest`は、アプリの部品を起動せず、設定ファイルの値だけを確かめます。`HealthControllerTest`と`ApiExceptionHandlerTest`も、アプリ全体とデータベースを起動する結合テストです。データベースを使わないものは、名前を`UnitTest`で終えて見分けます。
 
@@ -97,6 +97,19 @@ Mapperのテストは、準備のデータを`TestRows`で入れ、各テスト�
 | 行が無い画像と、ファイルが無い画像は404 | ○ | ○ |
 | ファイルが無いとき、保存先の鍵をログに残す | × | ○ |
 | 保存先から読めないときは、404ではなく500 | × | ○ |
+| HEADや条件付きのGETでも、保存先の中身を閉じる | × | ○ |
+
+### 画像の保存先（S3ImageStorage）
+
+結合は`S3ImageApiTest`、部品は`S3ImageStorageTest`です。結合ではS3の代わりにs3mockのコンテナを、部品では決めた応答だけを返すサーバーを使い、AWSにはつなぎません。
+
+| 確かめること | 結合 | 部品 |
+|---|---|---|
+| 投稿の画像をS3に保存し、同じ中身を返し、投稿の削除で消す。ローカルのディレクトリには書かない | ○ | × |
+| S3に画像が無いことを、ほかの失敗と見分ける | ○ | ○ |
+| 権限の誤り、バケットの誤り、S3の障害、接続の失敗を、画像が無い場合と見分ける | × | ○ |
+| UUIDでない鍵をS3に送らない | × | ○ |
+| 設定の値で保存先が1つに決まり、知らない値なら保存先を作らず、バケット名が空なら起動しない | × | ○ |
 
 ### 例外の変換（ApiExceptionHandler、FallbackErrorController）
 
@@ -141,7 +154,8 @@ Mapperのテストは、準備のデータを`TestRows`で入れ、各テスト�
 | 確かめること | 結合 | 設定 |
 |---|---|---|
 | 指定が無ければローカルの値になり、テストの画像とログは開発用の場所に書かない | × | ○ |
-| 本番の値（待ち受け、DB、トークン、API仕様書、ログ） | × | ○ |
+| 本番の値（待ち受け、DB、トークン、API仕様書、ログ、画像の保存先） | × | ○ |
+| 本番の設定で、画像の保存先がS3になる | ○ | ○ |
 | どちらでもないプロファイルでは、ゆるい設定にならない | × | ○ |
 | 本番で必要な値が無いか空なら、名前だけを挙げて起動しない（結合はパスワードが空の1例だけで、DBにつなぐ前に止まることを見る） | ○ | ○ |
 | 本番の設定で、CookieにSecureが付き、API仕様書が404になる | ○ | × |

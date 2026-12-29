@@ -33,7 +33,8 @@ class ProfileSettingsUnitTest {
             "DB_NAME", "timeline",
             "DB_USERNAME", "app_user",
             "DB_PASSWORD", "dummy-password",
-            "APP_JWT_SECRET", "ZHVtbXktc2VjcmV0LWZvci10ZXN0LTMyLWJ5dGVzLWxvbmc=");
+            "APP_JWT_SECRET", "ZHVtbXktc2VjcmV0LWZvci10ZXN0LTMyLWJ5dGVzLWxvbmc=",
+            "APP_IMAGES_S3_BUCKET", "dummy-bucket");
 
     static ConfigurableApplicationContext load(String profile, Map<String, String> values) {
         List<String> args = new ArrayList<>();
@@ -85,6 +86,7 @@ class ProfileSettingsUnitTest {
                     .containsEntry("logServerErrorDetail", "false").doesNotContainKey("sslmode");
             assertThat(env.getProperty("app.jwt.require-secret")).isEqualTo("false");
             assertThat(env.getProperty("app.jwt.cookie-secure")).isEqualTo("false");
+            assertThat(env.getProperty("app.images.storage")).isEqualTo("local");
             assertThat(env.getProperty("springdoc.api-docs.enabled")).isEqualTo("true");
             assertThat(env.getProperty("springdoc.swagger-ui.enabled")).isEqualTo("true");
             assertThat(env.getProperty("logging.structured.format.console")).isNull();
@@ -117,12 +119,31 @@ class ProfileSettingsUnitTest {
                     .containsEntry("sslrootcert", "/app/rds-ca.pem");
             assertThat(env.getProperty("app.jwt.require-secret")).isEqualTo("true");
             assertThat(env.getProperty("app.jwt.cookie-secure")).isEqualTo("true");
-            assertThat(env.getProperty("app.images.local-dir")).isEqualTo("/tmp/raisetimeline-images");
+            assertThat(env.getProperty("app.images.storage")).isEqualTo("s3");
+            assertThat(env.getProperty("app.images.s3.bucket")).isEqualTo("dummy-bucket");
+            assertThat(env.getProperty("app.images.s3.region")).isEqualTo("ap-northeast-1");
             assertThat(env.getProperty("springdoc.api-docs.enabled")).isEqualTo("false");
             assertThat(env.getProperty("springdoc.swagger-ui.enabled")).isEqualTo("false");
             assertThat(env.getProperty("spring.main.banner-mode")).isEqualTo("off");
             assertThat(env.getProperty("logging.structured.format.console")).isEqualTo("logstash");
             assertThat(env.getProperty("logging.file.name")).isEmpty();
+        }
+    }
+
+    @Test
+    void 本番の画像の保存先とリージョンを環境変数で変えられる() {
+        Map<String, String> values = new LinkedHashMap<>(REQUIRED);
+        values.put("AWS_REGION", "us-west-2");
+        try (ConfigurableApplicationContext app = load("prod", values)) {
+            assertThat(app.getEnvironment().getProperty("app.images.s3.region")).isEqualTo("us-west-2");
+        }
+        // ディレクトリに保存するなら、バケット名は要らない
+        values.remove("APP_IMAGES_S3_BUCKET");
+        values.put("APP_IMAGES_STORAGE", "local");
+        try (ConfigurableApplicationContext app = load("prod", values)) {
+            ConfigurableEnvironment env = app.getEnvironment();
+            assertThat(env.getProperty("app.images.storage")).isEqualTo("local");
+            assertThat(env.getProperty("app.images.local-dir")).isEqualTo("/tmp/raisetimeline-images");
         }
     }
 
@@ -147,7 +168,7 @@ class ProfileSettingsUnitTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"DB_HOST", "DB_NAME", "DB_USERNAME", "DB_PASSWORD", "APP_JWT_SECRET"})
+    @ValueSource(strings = {"DB_HOST", "DB_NAME", "DB_USERNAME", "DB_PASSWORD", "APP_JWT_SECRET", "APP_IMAGES_S3_BUCKET"})
     void 本番で必要な値が無いか空なら名前だけを挙げて起動しない(String name) {
         Map<String, String> missing = new LinkedHashMap<>(REQUIRED);
         missing.remove(name);

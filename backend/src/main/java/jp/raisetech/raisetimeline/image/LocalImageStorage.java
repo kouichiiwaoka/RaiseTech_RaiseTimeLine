@@ -6,16 +6,14 @@ import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
-import java.util.regex.Pattern;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 
 /** 画像をローカルのディレクトリ（app.images.local-dir）に保存する。 */
 @Component
+@ConditionalOnProperty(name = "app.images.storage", havingValue = "local")
 public class LocalImageStorage implements ImageStorage {
-
-    /** UUIDの形だけを受け付け、ディレクトリの外（..や/を含む名前）を指せないようにする。 */
-    private static final Pattern KEY = Pattern.compile("[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}");
 
     private final Path dir;
 
@@ -44,9 +42,7 @@ public class LocalImageStorage implements ImageStorage {
     }
 
     Path path(String key) {
-        if (key == null || !KEY.matcher(key).matches()) {
-            throw new IllegalArgumentException("画像の鍵の形が正しくありません");
-        }
+        ImageStorage.requireKey(key);
         return dir.resolve(key);
     }
 }
