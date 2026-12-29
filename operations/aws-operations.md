@@ -92,13 +92,23 @@ AWSとTerraformを操作するときの決まり。使うサービスと設定�
 
 ## 秘密の値
 
-DBのパスワードとトークンの署名の鍵は、`infra/terraform/secrets.tf`が乱数で作り、SSM Parameter Storeに置く。stateと計画ファイルには残らず、人が値を見る必要も無い。
+DBのパスワード、トークンの署名の鍵、招待コードは、`infra/terraform/secrets.tf`が乱数で作り、SSM Parameter Storeに置く。stateと計画ファイルには残らない。人が値を見るのは[招待コード](#招待コード)だけで、ほかの2つは見る必要も無い。
 
-- 値を変えるときは、`secrets.tf`の`db_password_version`か`jwt_secret_version`を1つ上げて`apply`する。DBのパスワードは、SSMとRDSの両方が同時に変わる。
+- 値を変えるときは、`secrets.tf`の`db_password_version`、`jwt_secret_version`、`invite_code_version`のうち、変えるものを1つ上げて`apply`する。DBのパスワードは、SSMとRDSの両方が同時に変わる。
 - DBのパスワードを変える`apply`がRDSの変更で失敗したら、版をもう1つ上げてやり直す。同じ版のままでは、RDSに送り直されないことがあるため。RDSを残したままSSMのパラメータだけを作り直したときも、値がずれるため版を上げる。
 - 変えた後は、`apply`に`-replace=aws_ecs_task_definition.api`を付けてECSのタスクを作り直す。動いているタスクは、起動したときの値を使い続けるため。
 - 確認は`aws ssm describe-parameters`で行い、`--with-decryption`を付けて値を読むコマンド（`get-parameter`、`get-parameters-by-path`など）は使わない。
 - `apply`と`plan`の出力には、画像用のバケット名とECRのURLにアカウントIDが出る。Issue・PRに貼るときは伏せる。
+
+### 招待コード
+
+登録する人に配る、全員に共通の値。オーナーが値を見て、相手に直接伝える。クロは値を読まない。
+
+1. オーナーがAWSのコンソールで、東京リージョンのSystems Managerの「パラメータストア」を開く。
+2. `/raisetech-raisetimeline/invite-code`を選び、復号化した値を表示する。
+3. 値を相手に伝える。Issue・PR・リポジトリ・クロとのチャットには書かない。
+
+知らない人に広まったら、[秘密の値](#秘密の値)の手順で`invite_code_version`を上げ、ECSのタスクを作り直してから、新しい値を配り直す。タスクを作り直すまでは、前の値で登録できる。登録済みの人は、値を変えてもそのまま使える。`destroy`して作り直したときも、値が変わる。
 
 ## 認証情報
 

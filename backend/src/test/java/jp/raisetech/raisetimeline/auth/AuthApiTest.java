@@ -12,7 +12,10 @@ import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.stream.IntStream;
 import javax.crypto.spec.SecretKeySpec;
 import javax.sql.DataSource;
 import jp.raisetech.raisetimeline.HeldTransaction;
@@ -598,6 +601,88 @@ class AuthApiTest {
         assertThat(wrongEmail.body()).isEqualTo(LOGIN_FAILED);
         assertThat(wrongPassword.body()).isEqualTo(LOGIN_FAILED);
         assertThat(Browser.setCookie(wrongPassword, AuthController.REFRESH_COOKIE)).isNull();
+    }
+
+    HttpResponse<String> login(String email, String password) throws Exception {
+        return browser().post("/api/auth/login", loginJson(email, password));
+    }
+
+    void failLogins(String email, int times) throws Exception {
+        for (int i = 0; i < times; i++) {
+            HttpResponse<String> res = login(email, "wrong_pass" + i);
+            assertThat(res.statusCode()).as((i + 1) + "回目").isEqualTo(401);
+            assertThat(res.body()).isEqualTo(LOGIN_FAILED);
+        }
+    }
+
+    static final String LOGIN_BLOCKED = "{\"message\":\"ログインの失敗が続いたため、しばらくログインできません。"
+            + "15分ほどたってからもう一度お試しください\",\"errors\":[]}";
+
+    void assertBlocked(HttpResponse<String> res) {
+        assertThat(res.statusCode()).isEqualTo(429);
+        assertThat(res.body()).isEqualTo(LOGIN_BLOCKED);
+        assertThat(Browser.setCookie(res, AuthController.REFRESH_COOKIE)).isNull();
+    }
+
+    @Test
+    void ログインに5回続けて失敗すると正しいパスワードでも15分断りほかの人とログイン中の端末は使える() throws Exception {
+        Account a = signedUp();
+        Account other = signedUp();
+        // 大文字と小文字が違っても、同じメールアドレスとして数える
+        failLogins(a.email().toUpperCase(), 2);
+        failLogins(a.email(), 3);
+
+        assertBlocked(login(a.email(), PASSWORD));
+        assertThat(login(other.email(), PASSWORD).statusCode()).isEqualTo(200);
+        assertThat(a.browser().refresh().statusCode()).isEqualTo(200);
+
+        // 断っている間の試行は、時間を延ばさない
+        clock.advance(Duration.ofMinutes(15).minusSeconds(1));
+        assertBlocked(login(a.email(), PASSWORD));
+        clock.advance(Duration.ofSeconds(1));
+        assertThat(login(a.email(), PASSWORD).statusCode()).isEqualTo(200);
+    }
+
+    @Test
+    void ログインに成功すると失敗の回数は0に戻る() throws Exception {
+        Account a = signedUp();
+        failLogins(a.email(), 4);
+        assertThat(login(a.email(), PASSWORD).statusCode()).isEqualTo(200);
+        failLogins(a.email(), 4);
+        assertThat(login(a.email(), PASSWORD).statusCode()).isEqualTo(200);
+    }
+
+    @Test
+    void 登録の無いメールアドレスのログインも同じ回数で同じ応答になる() throws Exception {
+        String unknown = newHandle() + "@example.com";
+        failLogins(unknown, 5);
+        assertBlocked(login(unknown, PASSWORD));
+    }
+
+    @Test
+    void 誤ったログインが同時に10件届いても照合するのは5件だけ() throws Exception {
+        String email = signedUp().email();
+        assertOnlyFiveTried(email);
+        // 期限切れの行が残っていて、掃除と数え直しが重なる場合
+        clock.advance(Duration.ofMinutes(15));
+        assertOnlyFiveTried(email);
+    }
+
+    void assertOnlyFiveTried(String email) {
+        CountDownLatch start = new CountDownLatch(1);
+        try (ExecutorService pool = Executors.newFixedThreadPool(10)) {
+            List<CompletableFuture<Integer>> all = IntStream.range(0, 10).mapToObj(i -> CompletableFuture.supplyAsync(() -> {
+                try {
+                    start.await();
+                    return login(email, "wrong_pass" + i).statusCode();
+                } catch (Exception e) {
+                    throw new IllegalStateException(e);
+                }
+            }, pool)).toList();
+            start.countDown();
+            assertThat(all.stream().map(CompletableFuture::join))
+                    .containsExactlyInAnyOrder(401, 401, 401, 401, 401, 429, 429, 429, 429, 429);
+        }
     }
 
     @Test

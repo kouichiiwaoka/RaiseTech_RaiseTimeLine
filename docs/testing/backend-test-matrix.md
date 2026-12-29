@@ -11,7 +11,7 @@
 | 例外の変換 | 例外と状態コードごとの説明、ログに残すかどうか | なし（Springもデータベースも使わない） | `ApiExceptionHandlerUnitTest` |
 | サービス | 入力の境界、権限や有無による分岐、失敗したときの後始末、Mapperや保存先を呼ぶ順番と渡す値 | なし（Springもデータベースも使わない。Mapperなどはモック） | `*ServiceTest` |
 | Mapper | SQLの条件、並び順、件数、列の対応 | MyBatisと使い捨てのPostgreSQL | `*MapperTest`（`@MapperTest`） |
-| 部品 | 画像の書き直し、文字数の数え方、リクエストごとの記録、API仕様書の公開のパス、ログインの照合に使うユーザー、S3の応答の見分け | なし（アプリ全体もデータベースも使わない） | `ImageProcessorTest`、`S3ImageStorageTest`、`CodePointSizeTest`、`RequestLogFilterTest`、`OpenApiConfigTest`、`LoginUserTest` |
+| 部品 | 画像の書き直し、文字数の数え方、リクエストごとの記録、API仕様書の公開のパス、ログインの照合に使うユーザー、招待コードの比較と設定の形、S3の応答の見分け | なし（アプリ全体もデータベースも使わない） | `ImageProcessorTest`、`S3ImageStorageTest`、`CodePointSizeTest`、`RequestLogFilterTest`、`OpenApiConfigTest`、`LoginUserTest`、`InviteCodeTest` |
 
 `RestartTest`は、アプリを起動し直して署名の鍵の扱いを確かめる結合テストです。`ProductionProfileTest`は、本番のプロファイルでアプリを起動し、TLSを使うPostgreSQLにつなぐ結合テストです。`ProfileSettingsUnitTest`は、アプリの部品を起動せず、設定ファイルの値だけを確かめます。`HealthControllerTest`と`ApiExceptionHandlerTest`も、アプリ全体とデータベースを起動する結合テストです。データベースを使わないものは、名前を`UnitTest`で終えて見分けます。
 
@@ -158,6 +158,7 @@ Mapperのテストは、準備のデータを`TestRows`で入れ、各テスト�
 | 本番の設定で、画像の保存先がS3になる | ○ | ○ |
 | どちらでもないプロファイルでは、ゆるい設定にならない | × | ○ |
 | 本番で必要な値が無いか空なら、名前だけを挙げて起動しない（結合はパスワードが空の1例だけで、DBにつなぐ前に止まることを見る） | ○ | ○ |
+| 本番の設定で、招待コードが無いか違えば登録できない。コードが短ければ、値を出さずに起動しない | ○ | × |
 | 本番の設定で、CookieにSecureが付き、API仕様書が404になる | ○ | × |
 | DBとの接続が暗号化される | ○ | × |
 | 証明書の発行元か名前が違う、またはDBがTLSを使えないなら起動しない | ○ | × |
@@ -224,6 +225,19 @@ Mapperのテストは、準備のデータを`TestRows`で入れ、各テスト�
 | 72バイトを超えるパスワードは401 | ○ | ○ |
 | 72バイトを超えるパスワードは照合を呼ばない。ちょうど72バイトは照合する | × | ○ |
 | ログインの失敗を記録し、ユーザーを書かない。成功とDBの障害では記録しない（結合テストは記録があることだけを見る） | × | ○ |
+| 招待コードが違えば400。登録済みかどうかを調べない（結合は`ProductionProfileTest`で、400だけを見る） | × | ○ |
+| 失敗が続いたメールアドレスのログインは429で、記録する（記録の結合は`StructuredLogApiTest`） | ○ | ○ |
+| 照合の前に試行を数え、成功したときだけ0回に戻す。数えられなければ照合しない | × | ○ |
+| ログインに成功すると、失敗の回数が0に戻る | ○ | × |
+
+### ログインの試行回数（LoginAttemptService）
+
+| 確かめること | 結合 | サービス |
+|---|---|---|
+| 期限切れの行を掃除してから数える | × | ○ |
+| 上限の5回と、15分後の期限を渡す（結合テストは5回だけを見る） | × | ○ |
+| DBにはメールアドレスではなく、SHA-256のハッシュを渡す | × | ○ |
+| 成功したら、同じハッシュの行だけを消す | × | ○ |
 
 ### トークン（RefreshTokenService、JwtService）
 
@@ -318,6 +332,15 @@ Mapperのテストは、準備のデータを`TestRows`で入れ、各テスト�
 | 失効してもほかの系列は残る | ○ | ○ |
 | 失効済みの行の日時を上書きしない | × | ○ |
 
+### ログインの試行回数（LoginAttemptMapper）
+
+| 確かめること | 結合 | Mapper |
+|---|---|---|
+| 上限まで数え、その次は断る。ほかのメールアドレスに影響しない | ○ | ○ |
+| 断った試行で、回数と期限を変えない | ○ | ○ |
+| 期限の直前は断り、ちょうどから1回目に数え直す（結合テストは秒の単位） | ○ | ○ |
+| 指定した行だけを消す。掃除は期限切れの行だけを消す | × | ○ |
+
 ### 画像（ImageMapper）
 
 | 確かめること | 結合 | Mapper |
@@ -339,6 +362,7 @@ Mapperのテストは、準備のデータを`TestRows`で入れ、各テスト�
 | 削除の途中の投稿へのいいねとコメント（`FOR KEY SHARE`の待ち） | `LikeCommentApiTest` |
 | 同時のいいね、フォロー | `LikeCommentApiTest`、`UserApiTest` |
 | 同時の登録、同時のトークンの作り直し（`FOR UPDATE`の待ち） | `AuthApiTest` |
+| 同時のログインでも、上限より多く照合しないこと | `AuthApiTest` |
 | ログアウトとトークンの作り直しが重なっても、どちらが先でも系列が失効すること | `AuthApiTest` |
 | 1リクエストのSQLの回数が件数で増えないこと | `LikeCommentApiTest`、`UserApiTest`、`ImageApiTest` |
 | 表の制約、索引、投稿を消したときの連鎖 | `SchemaConstraintTest` |

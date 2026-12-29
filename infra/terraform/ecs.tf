@@ -44,6 +44,7 @@ resource "aws_ecs_task_definition" "api" {
     secrets = [
       { name = "DB_PASSWORD", valueFrom = aws_ssm_parameter.db_password.arn },
       { name = "APP_JWT_SECRET", valueFrom = aws_ssm_parameter.jwt_secret.arn },
+      { name = "APP_INVITE_CODE", valueFrom = aws_ssm_parameter.invite_code.arn },
     ]
 
     logConfiguration = {

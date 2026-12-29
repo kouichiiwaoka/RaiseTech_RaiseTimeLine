@@ -63,7 +63,7 @@ import tools.jackson.databind.json.JsonMapper;
  * Cookieで認証しないため、CSRFトークンは使わない。リフレッシュトークンのCookieはSameSite=Strictと、Pathをrefreshに絞って守る。
  */
 @Configuration
-@EnableConfigurationProperties(JwtProperties.class)
+@EnableConfigurationProperties({JwtProperties.class, SignupProperties.class})
 public class SecurityConfig {
 
     private static final Logger log = LoggerFactory.getLogger(SecurityConfig.class);

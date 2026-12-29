@@ -29,6 +29,7 @@ import org.springframework.core.env.StandardEnvironment;
 class ProfileSettingsUnitTest {
 
     static final Map<String, String> REQUIRED = Map.of(
+            "APP_INVITE_CODE", "DummyInviteCode1",
             "DB_HOST", "db.example.com",
             "DB_NAME", "timeline",
             "DB_USERNAME", "app_user",
@@ -86,6 +87,7 @@ class ProfileSettingsUnitTest {
                     .containsEntry("logServerErrorDetail", "false").doesNotContainKey("sslmode");
             assertThat(env.getProperty("app.jwt.require-secret")).isEqualTo("false");
             assertThat(env.getProperty("app.jwt.cookie-secure")).isEqualTo("false");
+            assertThat(env.getProperty("app.signup.require-invite-code")).isEqualTo("false");
             assertThat(env.getProperty("app.images.storage")).isEqualTo("local");
             assertThat(env.getProperty("springdoc.api-docs.enabled")).isEqualTo("true");
             assertThat(env.getProperty("springdoc.swagger-ui.enabled")).isEqualTo("true");
@@ -119,6 +121,8 @@ class ProfileSettingsUnitTest {
                     .containsEntry("sslrootcert", "/app/rds-ca.pem");
             assertThat(env.getProperty("app.jwt.require-secret")).isEqualTo("true");
             assertThat(env.getProperty("app.jwt.cookie-secure")).isEqualTo("true");
+            assertThat(env.getProperty("app.signup.require-invite-code")).isEqualTo("true");
+            assertThat(env.getProperty("app.signup.invite-code")).isEqualTo("DummyInviteCode1");
             assertThat(env.getProperty("app.images.storage")).isEqualTo("s3");
             assertThat(env.getProperty("app.images.s3.bucket")).isEqualTo("dummy-bucket");
             assertThat(env.getProperty("app.images.s3.region")).isEqualTo("ap-northeast-1");
@@ -161,6 +165,7 @@ class ProfileSettingsUnitTest {
             assertThat(env.getProperty("server.address")).isEqualTo("127.0.0.1");
             assertThat(env.getProperty("app.jwt.require-secret")).isEqualTo("true");
             assertThat(env.getProperty("app.jwt.cookie-secure")).isEqualTo("true");
+            assertThat(env.getProperty("app.signup.require-invite-code")).isEqualTo("true");
             assertThat(env.getProperty("springdoc.api-docs.enabled")).isEqualTo("false");
             assertThat(env.getProperty("springdoc.swagger-ui.enabled")).isEqualTo("false");
             assertThat(env.getProperty("spring.datasource.url")).isNull();
@@ -168,7 +173,8 @@ class ProfileSettingsUnitTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"DB_HOST", "DB_NAME", "DB_USERNAME", "DB_PASSWORD", "APP_JWT_SECRET", "APP_IMAGES_S3_BUCKET"})
+    @ValueSource(strings = {"DB_HOST", "DB_NAME", "DB_USERNAME", "DB_PASSWORD", "APP_JWT_SECRET", "APP_INVITE_CODE",
+            "APP_IMAGES_S3_BUCKET"})
     void 本番で必要な値が無いか空なら名前だけを挙げて起動しない(String name) {
         Map<String, String> missing = new LinkedHashMap<>(REQUIRED);
         missing.remove(name);
@@ -184,6 +190,7 @@ class ProfileSettingsUnitTest {
         assertThat(failure).hasMessageContaining("環境変数を設定してください: " + name);
         assertThat(failure.toString())
                 .doesNotContain(REQUIRED.get("DB_PASSWORD"))
-                .doesNotContain(REQUIRED.get("APP_JWT_SECRET"));
+                .doesNotContain(REQUIRED.get("APP_JWT_SECRET"))
+                .doesNotContain(REQUIRED.get("APP_INVITE_CODE"));
     }
 }

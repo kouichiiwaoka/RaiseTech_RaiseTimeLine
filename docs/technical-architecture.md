@@ -148,7 +148,7 @@ Terraformのコードは`infra/terraform`にあります。
 | RDS | DB名とユーザー名は`raisetimeline`。アプリはこのマスターユーザーで接続する。保存時に暗号化し、TLSの無い接続は、RDSの既定のパラメータグループ（`rds.force_ssl`が1）が断る。版は自動で上げない |
 | S3（画像用） | 公開アクセスとACLを止め、S3の鍵（SSE-S3）で暗号化する。版は残さない |
 | ECR | 同じタグの上書きを断り、push時に脆弱性を検査する。新しい5件だけを残す |
-| SSM Parameter Store | `/raisetech-raisetimeline/db-password`（`DB_PASSWORD`）と`/raisetech-raisetimeline/jwt-secret`（`APP_JWT_SECRET`）。どちらもTerraformが英数字の乱数で作るSecureStringで、stateには値が残らない |
+| SSM Parameter Store | `/raisetech-raisetimeline/db-password`（`DB_PASSWORD`）、`/raisetech-raisetimeline/jwt-secret`（`APP_JWT_SECRET`）、`/raisetech-raisetimeline/invite-code`（`APP_INVITE_CODE`）。どれもTerraformが英数字の乱数で作るSecureStringで、stateには値が残らない |
 
 秘密の値の変え方は[AWSの操作の「秘密の値」](../operations/aws-operations.md#秘密の値)にあります。
 
@@ -158,7 +158,7 @@ Terraformのコードは`infra/terraform`にあります。
 |---|---|
 | タスク | ARM、0.5 vCPU、2GBを1つ。起動に時間がかかるため、開始から120秒はヘルスチェックの失敗で作り直さない。新しい版が起動できなければ前の版に戻す |
 | 内部ALB | 80番で受けて8082番へ渡す。ヘルスチェックは`/api/health`を15秒ごと。アイドルタイムアウトは標準の60秒で、APIの接続の維持（75秒）より短くする |
-| 実行ロール | イメージの取得、ロググループへの書き込み、2つの秘密の値の受け渡し |
+| 実行ロール | イメージの取得、ロググループへの書き込み、3つの秘密の値の受け渡し |
 | タスクロール | 画像用のS3の`GetObject`・`PutObject`・`DeleteObject`・`ListBucket` |
 | ログ | CloudWatch Logsの`/raisetech-raisetimeline/api`。保存期間は7日 |
 
@@ -206,6 +206,7 @@ Terraformのコードは`infra/terraform`にあります。
 | 待ち受けるアドレス（`server.address`） | `127.0.0.1` | `0.0.0.0`。ALBから届くようにする |
 | DBの接続（`spring.datasource`） | ローカルのDBに固定。TLSは使わない | 接続先を環境変数で渡す。TLSを使い、証明書の発行元と接続先の名前も確かめる（`sslmode=verify-full`）。確かめられなければ起動しない |
 | トークン（`app.jwt`） | `require-secret`と`cookie-secure`が`false` | どちらも`true` |
+| 招待コード（`app.signup`） | `require-invite-code`が`false`。未設定なら確かめずに登録できる | `true`。無いか、半角の英数字で16文字以上でなければ起動しない |
 | ログ（`logging`） | 画面に文章、ファイルにJSON | 標準出力にJSON。ファイルには出さない |
 | API仕様書（`springdoc`） | 有効 | 無効 |
 | 画像の保存（`app.images`） | ディレクトリ（`storage`が`local`）。`backend/data/images`に置く | S3（`storage`が`s3`）。バケット名を環境変数で渡す |
@@ -222,6 +223,7 @@ Terraformのコードは`infra/terraform`にあります。
 | `DB_USERNAME` | DBのユーザー名 | 必須 | - |
 | `DB_PASSWORD` | DBのパスワード。Springが`${`から`}`までを別の値に置き換えるため、`$`を含めない | 必須 | 秘密 |
 | `APP_JWT_SECRET` | アクセストークンの署名の鍵（base64で32バイト以上） | 必須 | 秘密 |
+| `APP_INVITE_CODE` | 登録に要る、利用者に共通の招待コード（半角の英数字で16文字以上） | 必須 | 秘密 |
 | `DB_SSL_ROOT_CERT` | DBの証明書を確かめるCAのファイル。既定は、イメージに入れた東京リージョンのRDSのCA | - | - |
 | `APP_IMAGES_S3_BUCKET` | 画像用のS3のバケット名 | 画像をS3に保存するなら必須 | - |
 | `APP_IMAGES_STORAGE` | 画像の保存先。既定は`s3`。`local`にするとコンテナの`/tmp/raisetimeline-images`に置き、作り直すと消えるため、手元での確認だけに使う | - | - |
@@ -252,6 +254,8 @@ Terraformのコードは`infra/terraform`にあります。
 - アクセストークンの検証ではDBを見ないため、ログアウトや再使用の検知で系列を失効させても、発行済みのアクセストークンは期限（最長5分）まで使える。
 - Cookieで認証しないため、CSRFトークンは使わない。Cookieを使うrefreshは、`SameSite=Strict`で別のサイトからの送信を防ぐ。このため画面とAPIは同じサイトに置く。
 - パスワードはBCryptでハッシュにする。
+- 登録は招待コードで限る。登録の回数は制限しないため、推測できないよう16文字以上を求める。
+- ログインの失敗が続いたメールアドレスは、パスワードを照合せずに断る（[ログインのルール](functional-specification.md#ログインf-02)）。回数はDBに置き、APIを再起動しても、タスクを増やしても続ける（[データベース設計書](database-design.md#ログインの試行回数の保存)）。
 - XSS対策として、APIの応答に`Content-Security-Policy: default-src 'none'; frame-ancestors 'none'`と`Referrer-Policy: no-referrer`を付ける。`X-Content-Type-Options: nosniff`・`X-Frame-Options: DENY`・`Cache-Control: no-store`などはSpring Securityの既定で付く。画面（HTML）を返す側のCSPは、画面の配信を作るときに決める。
 - `<img>`はAuthorizationヘッダーを付けられないため、画面は`/api/images/{id}`をJavaScriptでアクセストークンを付けて取り、Blobから作ったURL（`URL.createObjectURL`）を`<img>`に渡す。投稿カードと拡大表示（MDL-03）は同じURLを使い、投稿カードが画面から外れたら解放する。画面を返す側のCSPを決めるときは、`img-src`に`blob:`を含める。
 - 投稿カードの画像は、画像の枠が画面に入る（手前200pxまで近づく）まで取らない。JavaScriptで取るため`<img>`の`loading="lazy"`は効かず、枠を`IntersectionObserver`で監視して、入ったらその投稿の画像をまとめて取る。200px手前から取るのは、スクロールで空の枠を見せないためで、枠の中の画像のボタンは`aspect-ratio`で高さを持つため、取る前でも入ったかを正しく判定できる。一度取ったら監視をやめ、スクロールで外れても取り直さない。詳細画面（SCR-04）の投稿も同じ部品のため同じ扱いで、先頭にあるためすぐに取る。`IntersectionObserver`が無いブラウザでは、すぐに取る。
@@ -313,12 +317,12 @@ springdocが、起動中のAPIのコントローラーから仕様書を作り�
 
 | API | リクエストの項目 | 応答の項目 |
 |---|---|---|
-| `POST /api/auth/signup` | `email`、`password`、`handle`、`displayName` | `accessToken`、`tokenType`（`Bearer`）、`expiresIn`（秒）、`user`（`id`、`email`、`handle`、`displayName`） |
+| `POST /api/auth/signup` | `email`、`password`、`handle`、`displayName`、`inviteCode`（ローカルで招待コードが未設定なら省略できる） | `accessToken`、`tokenType`（`Bearer`）、`expiresIn`（秒）、`user`（`id`、`email`、`handle`、`displayName`） |
 | `POST /api/auth/login` | `email`、`password` | 同上 |
 | `POST /api/auth/refresh` | -（Cookieの`refresh_token`） | 同上 |
 | `GET /api/auth/me` | - | `id`、`email`、`handle`、`displayName` |
 
-登録済みの409は、`errors`の`field`に`email`か`handle`（両方なら両方）を返します。ログインの失敗は、メールアドレスとパスワードのどちらが違っても同じ401です。ログインのリクエストを400にするのは、項目が空か欠けている場合と、メールアドレスが254文字を超えるかNUL（U+0000）を含む場合だけです。refreshで使えないリフレッシュトークン（無い、知らない値、期限切れ、使用済み、失効済み）は401で、Cookieを消します。アクセストークンが無いか正しくない`POST /api/auth/logout`も401です。`/api`の存在しないパスは、アクセストークンが無ければ404より先に401になります。
+登録では、ほかの項目の形、招待コード、登録済みかの順に確かめ、誤りがあればそこで止めます。招待コードの誤りは400で、`errors`の`field`に`inviteCode`、理由に「招待コードを入力してください」か「招待コードが違います」を返します。登録済みの409は、`errors`の`field`に`email`か`handle`（両方なら両方）を返します。ログインの失敗は、メールアドレスとパスワードのどちらが違っても同じ401です。失敗が続いて断ったログインは429で、`message`に「ログインの失敗が続いたため、しばらくログインできません。15分ほどたってからもう一度お試しください」、`errors`に空の配列を返します。ログインのリクエストを400にするのは、項目が空か欠けている場合と、メールアドレスが254文字を超えるかNUL（U+0000）を含む場合だけです。refreshで使えないリフレッシュトークン（無い、知らない値、期限切れ、使用済み、失効済み）は401で、Cookieを消します。アクセストークンが無いか正しくない`POST /api/auth/logout`も401です。`/api`の存在しないパスは、アクセストークンが無ければ404より先に401になります。
 
 一覧は、項目の配列と、続きがあるかを返します。投稿には、投稿した人の表示名とユーザーID、いいねの数、自分がいいねしたか、コメントの数を含めます。
 
@@ -377,6 +381,7 @@ springdocが、起動中のAPIのコントローラーから仕様書を作り�
 | 404 | 対象の投稿・コメント・画像・ユーザーが無い |
 | 409 | メールアドレスかユーザーIDが登録済み。どちらの項目かを返す |
 | 413 | 画像が1枚5MBを超える、またはリクエスト全体が上限を超える |
+| 429 | 同じメールアドレスのログインの失敗が続いたため、しばらく断っている |
 | 500 | サーバーの異常。内部の詳細は返さない |
 
 リクエスト全体の上限は25MBとします。5MBの画像4枚と本文を送れる大きさです。

@@ -26,6 +26,8 @@ public class AuthService {
     private static final Logger log = LoggerFactory.getLogger(AuthService.class);
 
     static final String LOGIN_FAILED_MESSAGE = "メールアドレスかパスワードが違います";
+    static final String LOGIN_BLOCKED_MESSAGE = "ログインの失敗が続いたため、しばらくログインできません。"
+            + LoginAttemptService.LOCK.toMinutes() + "分ほどたってからもう一度お試しください";
     static final ErrorResponse.FieldError EMAIL_TAKEN = new ErrorResponse.FieldError("email", "このメールアドレスは使えません");
     static final ErrorResponse.FieldError HANDLE_TAKEN = new ErrorResponse.FieldError("handle", "このユーザーIDは使えません");
 
@@ -35,15 +37,22 @@ public class AuthService {
     private final UserMapper users;
     private final PasswordEncoder passwordEncoder;
     private final AuthenticationManager authenticationManager;
+    private final InviteCode inviteCode;
+    private final LoginAttemptService loginAttempts;
 
-    public AuthService(UserMapper users, PasswordEncoder passwordEncoder, AuthenticationManager authenticationManager) {
+    public AuthService(UserMapper users, PasswordEncoder passwordEncoder, AuthenticationManager authenticationManager,
+            InviteCode inviteCode, LoginAttemptService loginAttempts) {
         this.users = users;
         this.passwordEncoder = passwordEncoder;
         this.authenticationManager = authenticationManager;
+        this.inviteCode = inviteCode;
+        this.loginAttempts = loginAttempts;
     }
 
     /** 登録する。メールアドレスかユーザーIDが登録済みなら409で、重なった項目を返す。 */
     public User signup(SignupRequest req) {
+        // 登録済みかどうかを、招待コードを知らない人に答えないため、先に確かめる
+        inviteCode.check(req.inviteCode());
         String email = normalizeEmail(req.email());
         List<ErrorResponse.FieldError> taken = new ArrayList<>();
         if (users.existsByEmail(email)) {
@@ -65,14 +74,25 @@ public class AuthService {
         return users.findById(id);
     }
 
-    /** メールアドレスとパスワードを照合する。どちらが違っても同じ401を返す。 */
+    /**
+     * メールアドレスとパスワードを照合する。どちらが違っても同じ401を返す。
+     * 失敗が続いたメールアドレスは、登録の有無によらず、照合せずに429を返す。
+     * 401の例外で試行の回数が取り消されるため、@Transactionalを付けない（{@link LoginAttemptService}）。
+     */
     public Authentication authenticate(LoginRequest req) {
+        String email = normalizeEmail(req.email());
+        if (!loginAttempts.tryStart(email)) {
+            log.atInfo().addKeyValue("event", "login_blocked").log("失敗が続いているため、ログインを断りました");
+            throw new ApiException(HttpStatus.TOO_MANY_REQUESTS, LOGIN_BLOCKED_MESSAGE);
+        }
         if (req.password().getBytes(StandardCharsets.UTF_8).length > BCRYPT_MAX_BYTES) {
             throw loginFailed();
         }
         try {
-            return authenticationManager.authenticate(
-                    UsernamePasswordAuthenticationToken.unauthenticated(normalizeEmail(req.email()), req.password()));
+            Authentication authentication = authenticationManager.authenticate(
+                    UsernamePasswordAuthenticationToken.unauthenticated(email, req.password()));
+            loginAttempts.reset(email);
+            return authentication;
         } catch (BadCredentialsException e) {
             // メールアドレスが無い場合も、DaoAuthenticationProviderはBadCredentialsExceptionにする。
             // DBの障害（InternalAuthenticationServiceException）などは401にせず、500としてログに残す
