@@ -13,7 +13,8 @@
 
 | 作業 | 従うもの |
 |---|---|
-| ファイルの編集を始める前（Issueとブランチの準備）、コミット・push・PR・マージ、「マージして、次の作業は〇〇です」の依頼 | [Git運用](operations/git-workflow.md) |
+| ファイルの編集を始める前（Issueとブランチの準備）、コミット・push・PR・マージ | [Git運用](operations/git-workflow.md) |
+| 「マージして、次の作業は〇〇です」の依頼 | `/merge-and-start-next`と[Git運用](operations/git-workflow.md) |
 | 実装・機能修正 | `/plan-and-make`。テストと統合前の仕上げまで続けて行う |
 | 文書の作成・編集 | `/edit-project-docs`と[文書運用ルール](operations/documentation-rules.md) |
 | テストの計画・実行 | `/plan-and-run-tests`と[テスト運用ルール](operations/testing-rules.md) |

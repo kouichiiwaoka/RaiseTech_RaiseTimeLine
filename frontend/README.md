@@ -48,7 +48,7 @@ npm run --prefix frontend build
 npm run --prefix frontend lint
 ```
 
-`lint`は、Oxlintで誤りにつながる書き方を調べます。警告も失敗になります。規則は`frontend/.oxlintrc.json`にあります。静的解析とテストは、PRのたびにGitHub Actionsでも実行します。
+`lint`は、Oxlintで誤りにつながる書き方を調べます。警告も失敗になります。規則は`frontend/.oxlintrc.json`にあります。静的解析とテストは、PRのたびにGitHub Actionsでも実行します（文書だけのPRを除く）。
 
 `build`は、画面と、設定ファイル・E2Eテストの型チェックをしてから`frontend/dist/`へ書き出します。
 

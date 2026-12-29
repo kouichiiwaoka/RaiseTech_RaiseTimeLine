@@ -49,7 +49,7 @@ E2Eテストでは、M-1の「ログアウトから5分」を待たずに確か�
 
 実行しなくても分かる誤りは、静的解析で見つけます。画面はOxlintと型チェック、バックエンドはCheckstyleとSpotBugsを使います。書式は調べません。
 
-PRの作成と更新、mainへのpushのたびに、GitHub Actionsで静的解析、単体と結合のテスト、E2Eテストの全件を実行します。すべて成功しないと、mainへマージできません。環境はLinuxで、DBは実行ごとに用意し、ブラウザはGoogle Chromeを使います。ジョブの内容は[テスト運用ルール](../operations/testing-rules.md#ciで実行するもの)にあります。
+PRの作成と更新のたびに、GitHub Actionsで静的解析、単体と結合のテスト、E2Eテストの全件を実行します。文書だけのPRでは飛ばします。すべて成功しないと、mainへマージできません。環境はLinuxで、DBは実行ごとに用意し、ブラウザはGoogle Chromeを使います。ジョブの内容は[テスト運用ルール](../operations/testing-rules.md#ciで実行するもの)にあります。
 
 ### テストの検出力の確認
 
