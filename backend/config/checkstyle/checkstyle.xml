@@ -1,0 +1,56 @@
+<?xml version="1.0"?>
+<!DOCTYPE module PUBLIC
+        "-//Checkstyle//DTD Checkstyle Configuration 1.3//EN"
+        "https://checkstyle.org/dtds/configuration_1_3.dtd">
+<!--
+  誤りと読み違いにつながる書き方だけを調べる。書式（字下げ、行の長さなど）は見ない。
+  規則を足すときは、今のコードの書き方に合うものを選ぶ。
+-->
+<module name="Checker">
+    <property name="charset" value="UTF-8"/>
+    <property name="severity" value="error"/>
+
+    <module name="FileTabCharacter"/>
+    <module name="NewlineAtEndOfFile"/>
+
+    <module name="TreeWalker">
+        <!-- import -->
+        <module name="AvoidStarImport"/>
+        <module name="RedundantImport"/>
+        <module name="UnusedImports"/>
+
+        <!-- 誤りになりやすい書き方 -->
+        <module name="CovariantEquals"/>
+        <module name="DefaultComesLast"/>
+        <module name="EmptyStatement"/>
+        <module name="EqualsHashCode"/>
+        <module name="FallThrough"/>
+        <module name="InnerAssignment"/>
+        <module name="NoFinalizer"/>
+        <module name="StringLiteralEquality"/>
+        <module name="UnusedLocalVariable"/>
+
+        <!-- 読み違いを防ぐ書き方 -->
+        <module name="ArrayTypeStyle"/>
+        <module name="MissingOverride"/>
+        <module name="ModifierOrder"/>
+        <module name="MultipleVariableDeclarations"/>
+        <module name="NeedBraces"/>
+        <module name="OneStatementPerLine"/>
+        <module name="UpperEll"/>
+
+        <!-- 名前 -->
+        <!-- ロガーの名前は小文字のlogにそろえている -->
+        <module name="ConstantName">
+            <property name="format" value="^(log|[A-Z][A-Z0-9]*(_[A-Z0-9]+)*)$"/>
+        </module>
+        <module name="LocalVariableName"/>
+        <module name="MemberName"/>
+        <module name="PackageName"/>
+        <module name="ParameterName"/>
+        <!-- テストの@Nestedのクラスには日本語の名前を付ける -->
+        <module name="TypeName">
+            <property name="format" value="^[A-Z\p{IsHan}\p{IsHiragana}\p{IsKatakana}][a-zA-Z0-9\p{IsHan}\p{IsHiragana}\p{IsKatakana}ー]*$"/>
+        </module>
+    </module>
+</module>

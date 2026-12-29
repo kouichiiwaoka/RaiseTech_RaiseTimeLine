@@ -86,6 +86,16 @@ backend/gradlew -p backend test --rerun
 
 APIを通しで確かめる結合テストと、コントローラーと例外の変換だけを確かめるテスト（`*UnitTest`）、サービスの判断だけを確かめるテスト（`*ServiceTest`）、MyBatisのMapperだけを確かめるテスト（`*MapperTest`）があります。コントローラーとサービスのテストはDBを使わないため、`--tests '*UnitTest' --tests '*ServiceTest'`を付けて絞れば、Docker Desktopを起動せずに実行できます。どの層で何を確かめているかは[バックエンドのテストの層と重なり](../docs/testing/backend-test-matrix.md)にあります。
 
+### 静的解析
+
+```bash
+backend/gradlew -p backend checkstyleMain checkstyleTest spotbugsMain
+```
+
+Checkstyleで書き方、SpotBugsで不具合になりやすいコードを調べます。指摘があると失敗し、内容は`backend/build/reports/checkstyle/`と`backend/build/reports/spotbugs/`に出ます。`build`でも動きます。規則と外し方は[テスト運用ルール](../operations/testing-rules.md#静的解析の規則と外し方)にあります。
+
+静的解析とテストは、PRのたびにGitHub Actionsでも実行します。
+
 ## エラーの応答の形
 
 ```json
@@ -113,4 +123,5 @@ APIを通しで確かめる結合テストと、コントローラーと例外�
 | `src/main/java/jp/raisetech/raisetimeline/` | 機能ごとのパッケージ（`health`・`error`・`auth`（ログインとSpring Securityの設定）・`post`・`image`・`like`・`comment`・`user`（プロフィール・検索・フォロー）・`validation`・`logging`（リクエストごとの記録）・`openapi`（API仕様書の題名と認証の付け方）） |
 | `src/main/resources/application.yml` | ローカルの待ち受けとDBの接続先、アップロードの上限、トークンの期限と鍵の扱い（`app.jwt`）、ログの出し方、MyBatisの設定 |
 | `src/main/resources/db/migration/` | Flywayのマイグレーション |
+| `config/` | 静的解析の規則（`checkstyle/checkstyle.xml`）と、外す指摘と理由（`spotbugs/exclude.xml`） |
 | `src/test/java/` | テスト。`TestcontainersConfiguration`がテスト用のDBを用意し、`@MapperTest`がMapperだけ、`@ControllerTest`がコントローラーだけのテストの設定をまとめる |

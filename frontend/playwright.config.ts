@@ -25,7 +25,7 @@ export default defineConfig({
   outputDir: `${tmpDir}/test-results`,
   use: {
     baseURL: 'http://127.0.0.1:5185',
-    // ブラウザはダウンロードせず、このMacのGoogle Chromeを使う
+    // ブラウザはダウンロードせず、入っているGoogle Chromeを使う
     channel: 'chrome',
     headless: true,
     trace: 'off',

@@ -9,7 +9,6 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import java.time.OffsetDateTime;
-import java.util.List;
 import java.util.stream.LongStream;
 import jp.raisetech.raisetimeline.error.ApiException;
 import jp.raisetech.raisetimeline.error.ErrorResponse;

@@ -44,6 +44,12 @@ npm test --prefix frontend
 npm run --prefix frontend build
 ```
 
+```bash
+npm run --prefix frontend lint
+```
+
+`lint`は、Oxlintで誤りにつながる書き方を調べます。警告も失敗になります。規則は`frontend/.oxlintrc.json`にあります。静的解析とテストは、PRのたびにGitHub Actionsでも実行します。
+
 `build`は、画面と、設定ファイル・E2Eテストの型チェックをしてから`frontend/dist/`へ書き出します。
 
 アプリ全体を描画する画面のテストと、フォーム・部品・フックを1つずつ確かめるテストがあります。どのテストが何を確かめているかは[フロントエンドのテストの層と重なり](../docs/testing/frontend-test-matrix.md)にあります。
@@ -60,7 +66,7 @@ scripts/run-e2e.sh
 
 - PostgreSQLのコンテナの中に使い捨てのDB`raisetimeline_e2e`を作り、終わったら（中断しても）消します。開発用のDBには書き込みません。
 - APIを8092番、画面を5185番で起動し、終わったら止めます。開発用の8082・5175番と同時に動かせます。8092・5185番が使用中なら実行しません。
-- ブラウザは、このMacのGoogle Chromeを使います。画像とログは一時ディレクトリに書きます。
+- ブラウザは、入っているGoogle Chromeを使います。画像とログは一時ディレクトリに書きます。
 - 失敗したときだけ、その時の画面の画像を一時ディレクトリに残します。場所は失敗の表示に出ます。動画とトレースは、トークンやCookieが入ることがあるため残しません。
 - `npx playwright test`を直接実行すると、DBの用意が無いため止まります。
 
@@ -91,6 +97,7 @@ scripts/run-e2e.sh
 | `src/test/` | 画面のテストで共用するAPIの偽物と準備 |
 | `e2e/` | E2Eテスト（M-1からM-5、M-8、M-9）と共用の補助 |
 | `perf/` | 画面の表示の速さの測定（[テスト運用ルール](../operations/testing-rules.md#10-パフォーマンステスト)）。`scripts/run-perf.sh browser`から使う |
+| `.oxlintrc.json` | 静的解析（Oxlint）の規則 |
 | `playwright.config.ts` | E2Eテストの設定。`scripts/run-e2e.sh`から使う |
 | `stryker.config.json`、`stryker-ignore-empty-deps.mjs` | ミューテーションテスト（[テスト運用ルール](../operations/testing-rules.md#ミューテーションテスト)）の設定と、除外の部品 |
 | `tsconfig.node.json` | 設定ファイル、E2Eテスト、`perf/`の型チェックの設定 |

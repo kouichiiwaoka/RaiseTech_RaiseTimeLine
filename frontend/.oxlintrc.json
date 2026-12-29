@@ -1,0 +1,23 @@
+{
+  "$schema": "./node_modules/oxlint/configuration_schema.json",
+  // 誤りにつながる書き方だけを調べる。書式は見ない
+  "plugins": ["typescript", "unicorn", "oxc", "react", "import"],
+  "categories": { "correctness": "error" },
+  "rules": {
+    "react/rules-of-hooks": "error",
+    "react/exhaustive-deps": "error",
+    // 使わない引数は、名前を_で始めて示す
+    "no-unused-vars": ["error", { "argsIgnorePattern": "^_" }],
+    // React Compiler向けの規則。Compilerを使っていないため外す
+    "react/refs": "off",
+    "react/set-state-in-effect": "off"
+  },
+  "overrides": [
+    {
+      // テストの準備のuseFakeObserverはフックではなく、ファイルの先頭で呼ぶ
+      "files": ["src/**/*.test.tsx"],
+      "rules": { "react/rules-of-hooks": "off" }
+    }
+  ],
+  "ignorePatterns": ["dist", "coverage", "reports", ".stryker-tmp"]
+}

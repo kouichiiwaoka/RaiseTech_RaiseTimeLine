@@ -85,6 +85,7 @@ function ProfilePage({ handle }: { handle: string }) {
     load();
     // Stryker disable next-line BlockStatement: 画面が消えた後の状態の更新はReactが無視し、番号は次の読み込みでも増える
     return () => {
+      // oxlint-disable-next-line react/exhaustive-deps -- DOMではなく読み込みの番号で、消えるときの最新の値を進める
       gen.current++;
     };
   },
