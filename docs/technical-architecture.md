@@ -152,6 +152,16 @@ Terraformのコードは`infra/terraform`にあります。
 
 秘密の値の変え方は[AWSの操作の「秘密の値」](../operations/aws-operations.md#秘密の値)にあります。
 
+### 本番のAPIの実行
+
+| 対象 | 設定 |
+|---|---|
+| タスク | ARM、0.5 vCPU、2GBを1つ。起動に時間がかかるため、開始から120秒はヘルスチェックの失敗で作り直さない。新しい版が起動できなければ前の版に戻す |
+| 内部ALB | 80番で受けて8082番へ渡す。ヘルスチェックは`/api/health`を15秒ごと。アイドルタイムアウトは標準の60秒で、APIの接続の維持（75秒）より短くする |
+| 実行ロール | イメージの取得、ロググループへの書き込み、2つの秘密の値の受け渡し |
+| タスクロール | 画像用のS3の`GetObject`・`PutObject`・`DeleteObject`・`ListBucket` |
+| ログ | CloudWatch Logsの`/raisetech-raisetimeline/api`。保存期間は7日 |
+
 ### 作るときに守る設定
 
 - 通信はセキュリティグループで絞る。ALBの80番はCloudFrontからだけ、Fargateの8082番はALBからだけ、RDSの5432番はFargateからだけ受ける。

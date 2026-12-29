@@ -1,6 +1,6 @@
 # AWSの操作
 
-AWSとTerraformを操作するときの決まり。使うサービスと設定は[技術構成書の本番の構成](../docs/technical-architecture.md#本番の構成)が正本。`infra/bootstrap`のstateのバケットと予算の通知、`infra/terraform`のネットワーク、RDS、画像用のS3、ECR、秘密の値までコードがある。`infra/terraform`の分は、使わない間は`destroy`されている。
+AWSとTerraformを操作するときの決まり。使うサービスと設定は[技術構成書の本番の構成](../docs/technical-architecture.md#本番の構成)が正本。`infra/bootstrap`のstateのバケットと予算の通知、`infra/terraform`のネットワーク、RDS、画像用のS3、ECR、秘密の値、内部ALB、ECS Fargateまでコードがある。`infra/terraform`の分は、使わない間は`destroy`されている。
 
 ## 決まっていること
 
@@ -73,6 +73,19 @@ AWSとTerraformを操作するときの決まり。使うサービスと設定�
 - backend（stateの保存先）の変更
 - IAMユーザーやアクセスキーの作成
 - Terraform以外で作られたリソースの削除
+
+## APIのイメージの配置
+
+`infra/terraform`の`plan`と`apply`には、動かすイメージのタグを`-var api_image_tag=<タグ>`で渡す。今のタグは`terraform -chdir=infra/terraform output api_image_tag`で分かる。`destroy`には要らない。
+
+1. コミット済みのコードから、リポジトリのルートでビルドする。タグは同じ名前で上書きできないため、コミットの短いSHAにする。
+   `docker buildx build --platform linux/arm64 --provenance=false -t <ECRのURL>:<タグ> --load backend`
+2. ECRにログインする。このコマンドは認証情報を扱うためクロには禁止で、オーナーが自分の端末で実行する。有効な時間は12時間。
+   `aws ecr get-login-password --profile raisetimeline --region ap-northeast-1 | docker login --username AWS --password-stdin "$(terraform -chdir=infra/terraform output -raw ecr_repository_url | cut -d/ -f1)"`
+3. `docker push <ECRのURL>:<タグ>`でpushする。
+4. `terraform -chdir=infra/terraform apply -var api_image_tag=<タグ>`で、タスクを入れ替える。
+
+`destroy`の後は、ECRも消えている。先に4を実行するとECRなどが作られ、イメージが無いためECSのサービスで失敗する。1から3の後に、4をもう一度実行する。
 
 ## 秘密の値
 
