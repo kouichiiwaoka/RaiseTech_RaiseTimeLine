@@ -17,7 +17,8 @@ spring:
 
 app:
   images:
-    # S3に保存できるようになるまでの置き場所。コンテナを作り直すと消える
+    storage: ${APP_IMAGES_STORAGE:s3}
+    # 手元のコンテナの確認で、localにしたときの置き場所。コンテナを作り直すと消える
     local-dir: /tmp/raisetimeline-images
 
 logging:

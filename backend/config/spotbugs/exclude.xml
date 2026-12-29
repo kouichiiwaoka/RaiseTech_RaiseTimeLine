@@ -9,7 +9,7 @@
 
     <!-- コンストラクタでSpringから受け取るBeanは、共有するものなのでそのまま持つ -->
     <Match>
-        <Class name="~jp\.raisetech\.raisetimeline\..*(Controller|Service)"/>
+        <Class name="~jp\.raisetech\.raisetimeline\..*(Controller|Service|S3ImageStorage)"/>
         <Bug pattern="EI_EXPOSE_REP2"/>
     </Match>
 

@@ -17,7 +17,7 @@ RaiseTimeLineのAPIです。使う技術と版は[技術構成書](../docs/techn
 - リクエストごとに番号を付け、応答の`X-Request-Id`ヘッダーで返し、ログに残す（[ローカルのログ](#ローカルのログ)）
 - 起動中は`http://127.0.0.1:8082/swagger-ui.html`でAPI仕様書（Swagger UI）を開ける（[API仕様書](../docs/technical-architecture.md#api仕様書)）。ログインせずに開ける。本番では無効
 
-画像の保存先はローカルのディレクトリだけで、S3にはまだ保存できません。
+画像の保存先は設定で選びます。ローカルではディレクトリ、本番ではS3です（[画像の保存](../docs/technical-architecture.md#画像の保存)）。S3への保存はS3の代わりのコンテナで確かめた段階で、本物のS3ではまだ確かめていません。
 
 ログインを試すときは、登録かログインの応答の`accessToken`を`Authorization: Bearer <accessToken>`ヘッダーに付けて送ります。アクセストークンは5分で切れるため、`refresh_token`のCookieを付けて`POST /api/auth/refresh`を呼んで取り直します。
 
@@ -100,10 +100,11 @@ docker cp raisetimeline-check-db:/var/lib/postgresql/18/docker/ca.crt /tmp/raise
 ```
 
 ```bash
-# DBと同じネットワークで、本番と同じ大きさ（0.5 vCPU、2GB）に制限してAPIを起動する
+# DBと同じネットワークで、本番と同じ大きさ（0.5 vCPU、2GB）に制限してAPIを起動する。画像はS3でなくコンテナの中に置く
 docker run -d --rm --platform linux/arm64 --name raisetimeline-check-api --network container:raisetimeline-check-db \
   --cpus 0.5 --memory 2g -v /tmp/raisetimeline-check-ca.crt:/run/ca.crt:ro -e DB_SSL_ROOT_CERT=/run/ca.crt \
   -e DB_HOST=localhost -e DB_NAME=timeline -e DB_USERNAME=app_user -e DB_PASSWORD=dummy-password \
+  -e APP_IMAGES_STORAGE=local \
   -e APP_JWT_SECRET=ZHVtbXktc2VjcmV0LWZvci10ZXN0LTMyLWJ5dGVzLWxvbmc= raisetimeline-api
 ```
 
@@ -129,7 +130,7 @@ IntelのMacでは、ARMのイメージはエミュレーションで動くため
 backend/gradlew -p backend test --rerun
 ```
 
-テストはTestcontainersで使い捨てのPostgreSQL（`postgres:18.7`）を起動して使い、ローカルのDB（5433番）にはつながりません。Docker Desktopが止まっていると失敗します。DBを使うテストは`@Transactional`で最後にロールバックします。ログインのAPIのテストは実際のサーバーに送るためコミットされますが、DBはテストが終わるとコンテナごと消えます。
+テストはTestcontainersで使い捨てのPostgreSQL（`postgres:18.7`）を起動して使い、ローカルのDB（5433番）にはつながりません。S3に保存するテストは、S3の代わりになるコンテナ（`adobe/s3mock:5.2.3`）を使い、AWSにはつながりません。Docker Desktopが止まっていると失敗します。DBを使うテストは`@Transactional`で最後にロールバックします。ログインのAPIのテストは実際のサーバーに送るためコミットされますが、DBはテストが終わるとコンテナごと消えます。
 
 APIを通しで確かめる結合テストと、コントローラーと例外の変換だけを確かめるテスト（`*UnitTest`）、サービスの判断だけを確かめるテスト（`*ServiceTest`）、MyBatisのMapperだけを確かめるテスト（`*MapperTest`）があります。コントローラーとサービスのテストはDBを使わないため、`--tests '*UnitTest' --tests '*ServiceTest'`を付けて絞れば、Docker Desktopを起動せずに実行できます。どの層で何を確かめているかは[バックエンドのテストの層と重なり](../docs/testing/backend-test-matrix.md)にあります。
 

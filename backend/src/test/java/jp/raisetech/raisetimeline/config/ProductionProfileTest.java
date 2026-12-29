@@ -10,6 +10,8 @@ import java.util.List;
 import java.util.Map;
 import jp.raisetech.raisetimeline.RaiseTimeLineApplication;
 import jp.raisetech.raisetimeline.auth.Browser;
+import jp.raisetech.raisetimeline.image.ImageStorage;
+import jp.raisetech.raisetimeline.image.S3ImageStorage;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
@@ -67,7 +69,8 @@ class ProductionProfileTest {
         List<String> args = new ArrayList<>(List.of(
                 "--spring.profiles.active=prod",
                 "--server.port=0",
-                "--app.images.local-dir=" + dir.resolve("images"),
+                // 本番の既定のまま、S3を使う部品も作る。画像は送らないため、AWSにはつながらない
+                "--APP_IMAGES_S3_BUCKET=dummy-bucket",
                 // つながらない場合に、再試行で30秒待たない
                 "--spring.datasource.hikari.connection-timeout=3000"));
         Map.of("DB_HOST", target.getHost(),
@@ -102,6 +105,8 @@ class ProductionProfileTest {
             Boolean encrypted = app.getBean(JdbcTemplate.class)
                     .queryForObject("SELECT ssl FROM pg_stat_ssl WHERE pid = pg_backend_pid()", Boolean.class);
             assertThat(encrypted).isTrue();
+
+            assertThat(app.getBean(ImageStorage.class)).isInstanceOf(S3ImageStorage.class);
 
             Browser browser = new Browser(Integer.parseInt(app.getEnvironment().getProperty("local.server.port")));
             assertThat(browser.get("/api/health").body()).isEqualTo("{\"status\":\"ok\",\"db\":\"ok\"}");

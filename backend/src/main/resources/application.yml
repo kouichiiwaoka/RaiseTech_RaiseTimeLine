@@ -34,8 +34,14 @@ app:
     refresh-token-ttl: 7d
     cookie-secure: true
   images:
-    # 画像を保存するディレクトリ（backendから見た場所）。Gitの対象外。本番では別の場所にする
+    # 画像の保存先。local（ディレクトリ）かs3。ほかの値なら起動しない
+    storage: local
+    # localのときに保存するディレクトリ（backendから見た場所）。Gitの対象外。本番では別の場所にする
     local-dir: data/images
+    # s3のときのバケット。AWS_REGIONはECSが自動で渡す
+    s3:
+      bucket: ${APP_IMAGES_S3_BUCKET:}
+      region: ${AWS_REGION:ap-northeast-1}
 
 # API仕様書（/v3/api-docs）とSwagger UI（/swagger-ui.html）は、ローカルだけで有効にする
 springdoc:

@@ -5,20 +5,24 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.request;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.nio.file.NoSuchFileException;
+import java.util.concurrent.atomic.AtomicBoolean;
 import jp.raisetech.raisetimeline.ControllerTest;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
+import org.springframework.http.HttpMethod;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
@@ -54,6 +58,27 @@ class ImageControllerUnitTest {
         getImage("44").andExpect(status().isOk())
                 .andExpect(content().contentType(contentType))
                 .andExpect(content().bytes(data));
+    }
+
+    /** 閉じないと、S3への接続が1回ごとに残る。 */
+    @ParameterizedTest
+    @CsvSource({"GET,", "GET,*", "HEAD,", "HEAD,*"})
+    void 本文を返さない場合も保存先の中身を閉じる(String method, String ifNoneMatch) throws Exception {
+        AtomicBoolean closed = new AtomicBoolean();
+        when(images.findById(IMAGE)).thenReturn(new ImageMapper.StoredImage(KEY, "image/png"));
+        when(storage.open(KEY)).thenReturn(new ByteArrayInputStream(new byte[] {1}) {
+            @Override
+            public void close() {
+                closed.set(true);
+            }
+        });
+
+        var request = request(HttpMethod.valueOf(method), "/api/images/44").with(jwt().jwt(j -> j.subject("11")));
+        if (ifNoneMatch != null) {
+            request.header("If-None-Match", ifNoneMatch);
+        }
+        mvc.perform(request);
+        assertThat(closed).isTrue();
     }
 
     // I-2
