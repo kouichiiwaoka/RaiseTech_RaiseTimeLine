@@ -15,7 +15,7 @@ RaiseTimeLineのAPIです。使う技術と版は[技術構成書](../docs/techn
 - 応答にXSS対策のヘッダー（`Content-Security-Policy`など）を付ける
 - エラーを[共通の形](#エラーの応答の形)で返す
 - リクエストごとに番号を付け、応答の`X-Request-Id`ヘッダーで返し、ログに残す（[ローカルのログ](#ローカルのログ)）
-- 起動中は`http://127.0.0.1:8082/swagger-ui.html`でAPI仕様書（Swagger UI）を開ける（[API仕様書](../docs/technical-architecture.md#api仕様書)）。ログインせずに開ける。本番の設定はまだ無く、作るときに無効にする
+- 起動中は`http://127.0.0.1:8082/swagger-ui.html`でAPI仕様書（Swagger UI）を開ける（[API仕様書](../docs/technical-architecture.md#api仕様書)）。ログインせずに開ける。本番では無効
 
 画像の保存先はローカルのディレクトリだけで、S3にはまだ保存できません。
 
@@ -59,7 +59,7 @@ scripts/stop-local.sh
 | API | 127.0.0.1:8082 |
 | PostgreSQL（[docker/compose.yaml](../docker/compose.yaml)） | 127.0.0.1:5433。DB名・ユーザー名は`raisetimeline` |
 
-ローカルのDBはパスワードを持たないtrust方式です。`.env`は要りません。このMacのほかのプロセスからは認証なしで入れるため、架空のデータだけを入れます。データはDockerのボリューム`raisetimeline_postgres-data`に残ります。パスワードの無いDBと`application.yml`の接続先はローカル用で、本番では使いません。
+ローカルのDBはパスワードを持たないtrust方式です。`.env`は要りません。このMacのほかのプロセスからは認証なしで入れるため、架空のデータだけを入れます。データはDockerのボリューム`raisetimeline_postgres-data`に残ります。パスワードの無いDBと`application-local.yml`の接続先はローカル用で、本番では使いません。
 
 ## ローカルのログ
 
@@ -73,7 +73,54 @@ grep '<X-Request-Idの値>' backend/logs/raisetimeline.log
 
 ## 本番での起動
 
-本番はAWSのECS Fargateで動かすと決めましたが、まだ作っていません（[技術構成書の本番の構成](../docs/technical-architecture.md#本番の構成)）。起動・停止の手順と設定の渡し方は、作るときに`docs/deployment.md`にまとめ、ここからリンクします。
+本番はAWSのECS Fargateで動かすと決めましたが、まだ作っていません（[技術構成書の本番の構成](../docs/technical-architecture.md#本番の構成)）。起動・停止の手順は、作るときに`docs/deployment.md`にまとめ、ここからリンクします。
+
+本番のイメージと設定は用意してあります。渡す値は[本番で渡す環境変数](../docs/technical-architecture.md#本番で渡す環境変数)にあります。
+
+### 本番のイメージのビルドと確認
+
+リポジトリのルートで実行します。本番のCPU（ARM）向けのイメージです。IntelのMacでも、このままビルドできます。
+
+```bash
+docker buildx build --platform linux/arm64 --load -t raisetimeline-api backend
+```
+
+本番の設定はTLSを使えるDBにしかつながらないため、ローカルのDB（5433番）では起動しません。ローカルで試すときは、テスト用のスクリプトでTLSを有効にした使い捨てのDBを使います。値はすべて架空のものです。
+
+```bash
+# TLSだけを受けるDB。APIを確かめるポート（18082）もここで開ける
+docker run -d --rm --name raisetimeline-check-db -p 127.0.0.1:18082:8082 \
+  -e TLS_NAMES=DNS:localhost -e POSTGRES_DB=timeline -e POSTGRES_USER=app_user -e POSTGRES_PASSWORD=dummy-password \
+  -v "$PWD/backend/src/test/resources/tls/enable-tls.sh:/docker-entrypoint-initdb.d/enable-tls.sh:ro" postgres:18.7
+```
+
+```bash
+# DBの準備が終わってから（10秒ほど）、証明書を確かめるCAを取り出す
+docker cp raisetimeline-check-db:/var/lib/postgresql/18/docker/ca.crt /tmp/raisetimeline-check-ca.crt
+```
+
+```bash
+# DBと同じネットワークで、本番と同じ大きさ（0.5 vCPU、2GB）に制限してAPIを起動する
+docker run -d --rm --platform linux/arm64 --name raisetimeline-check-api --network container:raisetimeline-check-db \
+  --cpus 0.5 --memory 2g -v /tmp/raisetimeline-check-ca.crt:/run/ca.crt:ro -e DB_SSL_ROOT_CERT=/run/ca.crt \
+  -e DB_HOST=localhost -e DB_NAME=timeline -e DB_USERNAME=app_user -e DB_PASSWORD=dummy-password \
+  -e APP_JWT_SECRET=ZHVtbXktc2VjcmV0LWZvci10ZXN0LTMyLWJ5dGVzLWxvbmc= raisetimeline-api
+```
+
+起動には1分ほどかかります。起動に失敗するとコンテナがログごと消えるため、原因を調べるときは`-d`を外して実行します。
+
+```bash
+# 起動したら応答する
+curl -s http://127.0.0.1:18082/api/health
+# => {"status":"ok","db":"ok"}
+```
+
+```bash
+# API、DBの順に止める。どちらも止めると消える
+docker stop raisetimeline-check-api raisetimeline-check-db
+```
+
+IntelのMacでは、ARMのイメージはエミュレーションで動くため、起動に時間がかかります。速さやメモリを測るときは、`--platform linux/amd64`でビルドしたイメージを使います。
 
 ## テスト
 
@@ -120,8 +167,11 @@ Checkstyleで書き方、SpotBugsで不具合になりやすいコードを調�
 
 | 場所 | 内容 |
 |---|---|
-| `src/main/java/jp/raisetech/raisetimeline/` | 機能ごとのパッケージ（`health`・`error`・`auth`（ログインとSpring Securityの設定）・`post`・`image`・`like`・`comment`・`user`（プロフィール・検索・フォロー）・`validation`・`logging`（リクエストごとの記録）・`openapi`（API仕様書の題名と認証の付け方）） |
-| `src/main/resources/application.yml` | ローカルの待ち受けとDBの接続先、アップロードの上限、トークンの期限と鍵の扱い（`app.jwt`）、ログの出し方、MyBatisの設定 |
+| `src/main/java/jp/raisetech/raisetimeline/` | 機能ごとのパッケージ（`health`・`error`・`auth`（ログインとSpring Securityの設定）・`post`・`image`・`like`・`comment`・`user`（プロフィール・検索・フォロー）・`validation`・`logging`（リクエストごとの記録）・`openapi`（API仕様書の題名と認証の付け方）・`config`（本番で必要な値の確認）） |
+| `src/main/resources/application.yml` | どの環境でも使う設定。アップロードの上限、トークンの期限と鍵の扱い（`app.jwt`）、ログ、MyBatis |
+| `src/main/resources/application-local.yml` | ローカルだけの設定。DBの接続先、鍵とCookieのゆるめ方、API仕様書。プロファイルを指定しなければ使われる |
+| `src/main/resources/application-prod.yml` | 本番だけの設定。DBの接続先とTLS、待ち受け、標準出力のログ |
+| `Dockerfile`、`.dockerignore` | 本番のイメージの作り方と、ビルドに渡すファイル |
 | `src/main/resources/db/migration/` | Flywayのマイグレーション |
 | `config/` | 静的解析の規則（`checkstyle/checkstyle.xml`）と、外す指摘と理由（`spotbugs/exclude.xml`） |
 | `src/test/java/` | テスト。`TestcontainersConfiguration`がテスト用のDBを用意し、`@MapperTest`がMapperだけ、`@ControllerTest`がコントローラーだけのテストの設定をまとめる |

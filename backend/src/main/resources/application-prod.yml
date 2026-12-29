@@ -1,0 +1,33 @@
+# 本番だけの設定。backend/Dockerfileのイメージが、環境変数SPRING_PROFILES_ACTIVEで選ぶ。
+# 渡す環境変数はdocs/technical-architecture.md「本番で渡す環境変数」。足りなければProductionSettingsCheckが起動を止める。
+spring:
+  main:
+    # 標準出力をJSONだけにする
+    banner-mode: "off"
+  datasource:
+    url: jdbc:postgresql://${DB_HOST}:${DB_PORT:5432}/${DB_NAME}
+    username: ${DB_USERNAME}
+    password: ${DB_PASSWORD}
+    hikari:
+      data-source-properties:
+        # 暗号化に加えて、証明書の発行元と接続先の名前も確かめる
+        sslmode: verify-full
+        # 既定は、イメージに入れたRDSのCA
+        sslrootcert: ${DB_SSL_ROOT_CERT:/app/rds-ca.pem}
+
+app:
+  images:
+    # S3に保存できるようになるまでの置き場所。コンテナを作り直すと消える
+    local-dir: /tmp/raisetimeline-images
+
+logging:
+  file:
+    # 空にすると、ファイルに出さない
+    name: ""
+  structured:
+    format:
+      console: logstash
+
+server:
+  # ALBから届くよう、すべてのアドレスで待ち受ける
+  address: 0.0.0.0

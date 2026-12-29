@@ -1,0 +1,7 @@
+# イメージのビルドに要るものだけを渡す。投稿の画像、ログ、秘密のファイルを含めないため、許すものを書く
+*
+!gradlew
+!settings.gradle
+!build.gradle
+!gradle
+!src/main
