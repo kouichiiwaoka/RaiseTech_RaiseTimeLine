@@ -17,7 +17,7 @@ RaiseTimeLineのAPIです。使う技術と版は[技術構成書](../docs/techn
 - リクエストごとに番号を付け、応答の`X-Request-Id`ヘッダーで返し、ログに残す（[ローカルのログ](#ローカルのログ)）
 - 起動中は`http://127.0.0.1:8082/swagger-ui.html`でAPI仕様書（Swagger UI）を開ける（[API仕様書](../docs/technical-architecture.md#api仕様書)）。ログインせずに開ける。本番では無効
 
-画像の保存先は設定で選びます。ローカルではディレクトリ、本番ではS3です（[画像の保存](../docs/technical-architecture.md#画像の保存)）。S3への保存はS3の代わりのコンテナで確かめた段階で、本物のS3ではまだ確かめていません。
+画像の保存先は設定で選びます。ローカルではディレクトリ、本番ではS3です（[画像の保存](../docs/technical-architecture.md#画像の保存)）。自動テストは、S3の代わりのコンテナを使います。
 
 ログインを試すときは、登録かログインの応答の`accessToken`を`Authorization: Bearer <accessToken>`ヘッダーに付けて送ります。アクセストークンは5分で切れるため、`refresh_token`のCookieを付けて`POST /api/auth/refresh`を呼んで取り直します。
 
@@ -73,7 +73,7 @@ grep '<X-Request-Idの値>' backend/logs/raisetimeline.log
 
 ## 本番での起動
 
-本番はAWSのECS Fargateで動かすと決めましたが、まだ作っていません（[技術構成書の本番の構成](../docs/technical-architecture.md#本番の構成)）。起動・停止の手順は、作るときに`docs/deployment.md`にまとめ、ここからリンクします。
+本番はAWSのECS Fargateで動かします（[技術構成書の本番の構成](../docs/technical-architecture.md#本番の構成)）。イメージの配置は[AWSの操作](../operations/aws-operations.md#apiのイメージの配置)にあります。起動・停止の手順は、スクリプトを作るときに`docs/deployment.md`にまとめ、ここからリンクします。
 
 本番のイメージと設定は用意してあります。渡す値は[本番で渡す環境変数](../docs/technical-architecture.md#本番で渡す環境変数)にあります。
 

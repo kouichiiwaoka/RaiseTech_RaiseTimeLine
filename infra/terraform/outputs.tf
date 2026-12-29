@@ -11,7 +11,7 @@ output "images_bucket" {
 }
 
 output "api_image_tag" {
-  description = "動いているAPIのイメージのタグ。次の plan に同じ値を渡す"
+  description = "最後に apply で指定したAPIのイメージのタグ。起動に失敗して前の版に戻ったときは、動いているものと違う"
   value       = var.api_image_tag
 }
 

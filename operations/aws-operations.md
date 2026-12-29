@@ -76,7 +76,7 @@ AWSとTerraformを操作するときの決まり。使うサービスと設定�
 
 ## APIのイメージの配置
 
-`infra/terraform`の`plan`と`apply`には、動かすイメージのタグを`-var api_image_tag=<タグ>`で渡す。今のタグは`terraform -chdir=infra/terraform output api_image_tag`で分かる。`destroy`には要らない。
+`infra/terraform`の`plan`と`apply`には、動かすイメージのタグを`-var api_image_tag=<タグ>`で渡す。最後に指定したタグは`terraform -chdir=infra/terraform output api_image_tag`で分かる。起動に失敗して前の版に戻ったときは、動いているタグと違う。`destroy`には要らない。
 
 1. コミット済みのコードから、リポジトリのルートでビルドする。タグは同じ名前で上書きできないため、コミットの短いSHAにする。
    `docker buildx build --platform linux/arm64 --provenance=false -t <ECRのURL>:<タグ> --load backend`
@@ -85,7 +85,10 @@ AWSとTerraformを操作するときの決まり。使うサービスと設定�
 3. `docker push <ECRのURL>:<タグ>`でpushする。
 4. `terraform -chdir=infra/terraform apply -var api_image_tag=<タグ>`で、タスクを入れ替える。
 
-`destroy`の後は、ECRも消えている。先に4を実行するとECRなどが作られ、イメージが無いためECSのサービスで失敗する。1から3の後に、4をもう一度実行する。
+`destroy`の後はECRも消えているため、次の順で作り直す。最初の`apply`は、イメージが無いためECSのサービスで失敗する見込みで、この順はまだ試していない。
+
+1. これからpushするタグを渡して、上の4を実行する。ECRなどが作られ、ECSのサービスで失敗する。
+2. 上の1から4を順に実行する。
 
 ## 秘密の値
 
@@ -93,7 +96,7 @@ DBのパスワードとトークンの署名の鍵は、`infra/terraform/secrets
 
 - 値を変えるときは、`secrets.tf`の`db_password_version`か`jwt_secret_version`を1つ上げて`apply`する。DBのパスワードは、SSMとRDSの両方が同時に変わる。
 - DBのパスワードを変える`apply`がRDSの変更で失敗したら、版をもう1つ上げてやり直す。同じ版のままでは、RDSに送り直されないことがあるため。RDSを残したままSSMのパラメータだけを作り直したときも、値がずれるため版を上げる。
-- 変えた後は、ECSのタスクを作り直す。動いているタスクは、起動したときの値を使い続けるため。
+- 変えた後は、`apply`に`-replace=aws_ecs_task_definition.api`を付けてECSのタスクを作り直す。動いているタスクは、起動したときの値を使い続けるため。
 - 確認は`aws ssm describe-parameters`で行い、`--with-decryption`を付けて値を読むコマンド（`get-parameter`、`get-parameters-by-path`など）は使わない。
 - `apply`と`plan`の出力には、画像用のバケット名とECRのURLにアカウントIDが出る。Issue・PRに貼るときは伏せる。
 

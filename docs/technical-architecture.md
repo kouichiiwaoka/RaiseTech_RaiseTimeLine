@@ -81,7 +81,7 @@ flowchart LR
 
 ## ローカルと本番の違い
 
-本番はAWSに順に作っている途中で、アプリはまだ動いていません。Terraformのコードができた範囲は[AWSの操作](../operations/aws-operations.md)にあり、本番の列は目標の設定です。アプリの側の設定は実装済みで、値は[本番のためにアプリで変える箇所](#本番のためにアプリで変える箇所)にあります。
+本番はAWSに順に作っている途中です。APIはFargateで動きますが、CloudFrontと画面がまだ無いため、利用者は使えません。Terraformのコードができた範囲は[AWSの操作](../operations/aws-operations.md)にあり、本番の列は目標の設定です。アプリの側の設定は実装済みで、値は[本番のためにアプリで変える箇所](#本番のためにアプリで変える箇所)にあります。
 
 | 項目 | ローカル | 本番 |
 |---|---|---|
@@ -170,7 +170,7 @@ Terraformのコードは`infra/terraform`にあります。
 - 画面を返す応答に、CloudFrontでCSPなどのヘッダーを付ける。`img-src`に`blob:`を含める理由は[ログインの方式](#ログインの方式)にある。
 - [VPCオリジンの条件](https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/private-content-vpc-origins.html)に合わせ、ALBのサブネットはAZ IDが`apne1-az3`のAZを避け、VPCにインターネットゲートウェイを付ける。
 - CloudFrontは従量課金で使う。定額の[FreeとProのプラン](https://aws.amazon.com/cloudfront/pricing/)は、VPCの中のオリジンに対応していない。
-- CloudFrontがALBの応答を待つ時間は[標準で30秒](https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/DownloadDistValuesOrigin.html)。大きい画像4枚の投稿はローカルのコンテナで約40秒かかった（[コンテナのイメージ](#コンテナのイメージ)）ため、本番でも測り、足りなければ延ばす。
+- CloudFrontがALBの応答を待つ時間は[標準で30秒](https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/DownloadDistValuesOrigin.html)。大きい画像4枚の投稿は、本番のFargateで1件なら約27秒、2件同時なら約47秒かかった（[コンテナのイメージ](#コンテナのイメージ)）ため、CloudFrontで待つ時間を延ばす。
 - 画像もSpring Bootを通して返し、ログインしているかを確かめる。ブラウザやCloudFrontから画像用のS3へは直接つながない。
 - 画像用のS3へは、無料のゲートウェイエンドポイントを通す。タスクロールには`s3:ListBucket`も付ける。無いと、[ファイルが無いときに404でなく403が返り](https://docs.aws.amazon.com/AmazonS3/latest/API/API_GetObject.html)、欠落と権限の誤りを見分けられない。
 - 画像の展開に最大で約480MBを使うため、`MaxRAMPercentage`でヒープの上限を広げる（イメージで設定済み）。標準の4分の1（2GBなら512MB）のままにしない。
@@ -234,7 +234,8 @@ Terraformのコードは`infra/terraform`にあります。
 - Temurin 25のJREを使い、root以外のユーザーで動かす。書き込むのは`/tmp`だけ。
 - ヒープの上限はメモリの70%（2GBなら約1.4GB）にする。4,000万画素の16ビットの透過PNGの展開と書き直しに、計算で約480MBを使うため。メモリが足りなくなったら終了し、ECSに作り直させる。
 - 0.5 vCPUとメモリ2GBに制限したローカルのコンテナ（2026年12月29日、x86）では、4,000万画素の画像4枚の投稿を2件同時に受けても、メモリの最大は約1.6GBだった。
-- 同じ条件で、起動に約45秒、4,000万画素の画像4枚（JPEGと16ビットのPNGが2枚ずつ）の投稿1件に約40秒かかった。CloudFrontの標準の30秒を超えるため、待つ時間を延ばすか、CPUを増やす。
+- 同じ条件で、起動に約45秒、4,000万画素の画像4枚（JPEGと16ビットのPNGが2枚ずつ）の投稿1件に約40秒かかった。
+- 本番のFargate（ARM、2026年12月29日）では、起動に約24秒、同じ条件の投稿1件に24〜27秒、2件同時に38秒と47秒、1枚の取得に0.4秒以内だった。投稿の間もヘルスチェックは成功し続けた。APIと同じタスクの中から送った値で、ALBとCloudFrontは通っていない。
 - 受け取った画像の一時ファイルは、リクエストが終わるとTomcatが消す。
 
 ## ログインの方式
