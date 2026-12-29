@@ -10,6 +10,16 @@ output "images_bucket" {
   value       = aws_s3_bucket.images.bucket
 }
 
+output "api_image_tag" {
+  description = "動いているAPIのイメージのタグ。次の plan に同じ値を渡す"
+  value       = var.api_image_tag
+}
+
+output "api_log_group" {
+  description = "APIのログのロググループ"
+  value       = aws_cloudwatch_log_group.api.name
+}
+
 output "db_host" {
   description = "DB_HOST に渡す名前"
   value       = aws_db_instance.main.address

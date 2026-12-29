@@ -32,3 +32,6 @@ logging:
 server:
   # ALBから届くよう、すべてのアドレスで待ち受ける
   address: 0.0.0.0
+  tomcat:
+    # ALBのアイドルタイムアウト（60秒）より長くする。先にAPIが接続を閉じると、ALBが502を返すことがある
+    keep-alive-timeout: 75s
