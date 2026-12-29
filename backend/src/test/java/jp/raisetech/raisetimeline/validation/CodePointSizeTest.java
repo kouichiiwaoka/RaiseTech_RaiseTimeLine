@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import jakarta.validation.Validation;
 import jakarta.validation.Validator;
+import java.util.List;
 import org.junit.jupiter.api.Test;
 
 class CodePointSizeTest {
@@ -30,6 +31,6 @@ class CodePointSizeTest {
 
     @Test
     void nullは対象外() {
-        assertThat(valid(null)).isTrue();
+        assertThat(valid(null)).isFalse();
     }
 }

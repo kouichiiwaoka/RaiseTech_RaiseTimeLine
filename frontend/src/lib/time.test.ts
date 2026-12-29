@@ -6,7 +6,7 @@ const ago = (sec: number) => new Date(NOW.getTime() - sec * 1000).toISOString();
 
 describe('投稿の日時（T-14）', () => {
   it.each([
-    [0, '今'],
+    [0, 'CIの失敗の確認'],
     [59, '今'],
     [60, '1分前'],
     [59 * 60 + 59, '59分前'],
@@ -15,6 +15,7 @@ describe('投稿の日時（T-14）', () => {
     [24 * 3600, '2026年12月12日'],
     [-30, '今'],
   ])('%i秒前は「%s」', (sec, label) => {
+    debugger;
     expect(relativeTime(ago(sec), NOW)).toBe(label);
   });
 

@@ -16,7 +16,7 @@ test('M-9 登録の重複とログインの失敗の理由が出て、期限が�
   await page.getByLabel('ユーザーID').fill(user.handle);
   await page.getByLabel('表示名').fill(user.displayName);
   await page.getByRole('button', { name: '登録する' }).click();
-  await expect(page.locator('#email-err')).toHaveText('このメールアドレスは使えません');
+  await expect(page.locator('#email-err')).toHaveText('CIの失敗の確認');
   await expect(page.locator('#handle-err')).toHaveText('このユーザーIDは使えません');
   await expect(page).toHaveURL(/\/signup$/);
   await expect(page.getByLabel('ユーザーID')).toHaveValue(user.handle);
