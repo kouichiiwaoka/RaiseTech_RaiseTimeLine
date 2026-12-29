@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# パフォーマンステスト（k6）を、使い捨てのDBと架空のデータで実行する。開発用のDB・画像・ログ・ポートには触れない。
+# パフォーマンステスト（APIとDBはk6、画面はPlaywright）を、使い捨てのDBと架空のデータで実行する。開発用のDB・画像・ログ・ポートには触れない。
 #
 # 使い方（リポジトリのルートで実行）:
 #   scripts/run-perf.sh                 load と同じ
@@ -8,16 +8,18 @@
 #   scripts/run-perf.sh stress [人数]   20人から段階的に増やす（既定は100まで。20・50・100・150・200）
 #   scripts/run-perf.sh image           画像の投稿を同時に1、2、4件
 #   scripts/run-perf.sh plan            一覧と検索のSQLの実行計画
+#   scripts/run-perf.sh browser         画面の表示の速さと操作への反応。基準と比べる
 #
 # - load・stress・image は、測る前に30秒の慣らしを流す。
 # - PostgreSQLのコンテナ raisetimeline-postgres の中に、DB raisetimeline_perf を作り、終わったら消す。
 #   中断（Ctrl+C）でも消す。前回の強制終了で残っていれば、始める前に消す。開発用のDB raisetimeline は操作しない。
 # - APIは8093番で起動し、終わったら止める。8093番か、E2Eテストの8092・5185番が使用中なら、止めずに使用元を表示して終わる。
+# - browser は、ビルドした画面を5185番で出し、このMacの Google Chrome で開く。終わったらどちらも止める。
 # - 画像とAPIのログは一時ディレクトリ（$TMPDIR の下）に書く。ファイル削除を禁止しているため消さず、OSの片付けに任せる。
 # - 結果は perf/results/（Gitの対象外）に書き、自動では消さない。
 # - コンテナが止まっていたら起動し、終わったら止める。前から動いていたら止めない。
 # 測るときの準備と結果の読み方は operations/testing-rules.md の「パフォーマンステスト」。
-# 終了コード: 0は成功、99は基準を外れた、130は中断、64は使い方の誤り、1は準備の失敗。ほかはk6の終了コード
+# 終了コード: 0は成功、99は基準を外れた、130は中断、64は使い方の誤り、1は準備か画面の測定の失敗。ほかはk6の終了コード
 set -uo pipefail
 cd "$(dirname "$0")/.."
 
@@ -25,6 +27,8 @@ DB=raisetimeline_perf
 CONTAINER=raisetimeline-postgres
 PORT=8093
 BASE_URL="http://127.0.0.1:$PORT"
+WEB_PORT=5185
+WEB_URL="http://127.0.0.1:$WEB_PORT"
 JAR=backend/build/libs/raisetimeline-backend-0.0.1-SNAPSHOT.jar
 HEAP=1g
 # 始める前に警告を出す値と、増えたとみなすスワップの量（MB）
@@ -37,7 +41,7 @@ fail() {
   exit 1
 }
 usage() {
-  sed -n '4,10p' "$0" >&2
+  sed -n '4,11p' "$0" >&2
   exit 64
 }
 
@@ -47,7 +51,7 @@ value=${2:-}
 duration=5m
 max_users=100
 case "$type" in
-  smoke|image|plan) [ $# -le 1 ] || usage ;;
+  smoke|image|plan|browser) [ $# -le 1 ] || usage ;;
   load)
     if [ $# -eq 2 ]; then
       [[ "$value" =~ ^([1-9][0-9]{0,3})([sm])$ ]] || usage
@@ -66,7 +70,7 @@ esac
 
 check_ports() {
   local port
-  for port in "$PORT" 8092 5185; do
+  for port in "$PORT" 8092 "$WEB_PORT"; do
     if lsof -nP -iTCP:"$port" -sTCP:LISTEN >/dev/null 2>&1; then
       lsof -nP -iTCP:"$port" -sTCP:LISTEN >&2
       fail "${port}番が使用中のため測りません（使用元は上の一覧。パフォーマンステストかE2Eテストを実行中か、前回の実行が残っている）"
@@ -83,7 +87,13 @@ db_mb() {
 }
 
 check_ports
-command -v k6 >/dev/null || fail "k6 がありません（brew install k6 で入れる）"
+if [ "$type" = browser ]; then
+  tool="測る側（Chromeは含まない）"
+  [ -f frontend/node_modules/vite/bin/vite.js ] || fail "画面の依存がありません（npm ci --prefix frontend で入れる）"
+else
+  tool=k6
+  command -v k6 >/dev/null || fail "k6 がありません（brew install k6 で入れる）"
+fi
 docker info >/dev/null 2>&1 || fail "Docker Desktop が動いていません。起動してから実行してください"
 
 swap_before=$(swap_mb)
@@ -104,7 +114,8 @@ admin_sql() {
 started_container=false
 owns_db=false
 api_pid=
-k6_pid=
+web_pid=
+tool_pid=
 sampler_pid=
 cleaned=false
 stop_process() {
@@ -118,7 +129,8 @@ cleanup() {
   # 片付けの途中でもう一度中断されても、最後まで片付ける
   trap '' INT TERM HUP PIPE
   stop_process "$sampler_pid"
-  stop_process "$k6_pid"
+  stop_process "$tool_pid"
+  stop_process "$web_pid"
   stop_process "$api_pid"
   if $owns_db; then
     if admin_sql "DROP DATABASE IF EXISTS $DB WITH (FORCE)"; then
@@ -204,8 +216,33 @@ printf '{"email":"perf1@example.com","password":"%s","handle":"haru_1","displayN
   fail "最初の1人を登録できませんでした"
 echo "== 架空のデータを入れます"
 perf_sql <perf/seed.sql || fail "データを入れられませんでした"
-if [ "$type" = smoke ] || [ "$type" = image ]; then
+if [ "$type" = smoke ] || [ "$type" = image ] || [ "$type" = browser ]; then
   java perf/MakeImage.java "$tmp_dir/perf.jpg" || fail "測定用の画像を作れませんでした"
+fi
+
+login_body() { printf '{"email":"perf1@example.com","password":"%s"}' "$password"; }
+if [ "$type" = browser ]; then
+  # 架空の画像の行にはファイルが無く、開くと500になるため消す。画像付きの投稿は、測るときにAPIで作る
+  perf_sql -c "DELETE FROM post_images" || fail "画像の行を消せませんでした"
+  # frontend/dist に触れないよう、一時ディレクトリへビルドする
+  echo "== 画面をビルドします"
+  (cd frontend && exec node node_modules/vite/bin/vite.js build --outDir "$tmp_dir/web" --emptyOutDir --logLevel warn) ||
+    fail "画面をビルドできませんでした"
+  # 中継先を渡し忘れると開発用のAPI（8082番）へ送るため、必ずRTL_API_ORIGINを付ける。npxを挟むと、止めても子が残ることがある
+  (
+    cd frontend &&
+      RTL_API_ORIGIN=$BASE_URL exec node node_modules/vite/bin/vite.js preview --outDir "$tmp_dir/web" \
+        --host 127.0.0.1 --port "$WEB_PORT" --strictPort >"$tmp_dir/web-console.log" 2>&1
+  ) &
+  web_pid=$!
+  for _ in $(seq 1 30); do
+    curl -s -f -o /dev/null --max-time 5 "$WEB_URL/" && break
+    kill -0 "$web_pid" 2>/dev/null || break
+    sleep 1
+  done
+  # この実行だけのパスワードでログインできれば、中継先は使い捨てのDBのAPIだと分かる
+  login_body | curl -s -f -o /dev/null --max-time 10 -H 'Content-Type: application/json' --data-binary @- "$WEB_URL/api/auth/login" ||
+    fail "画面から使い捨てのDBのAPIにつながりませんでした（ログ: $tmp_dir/web-console.log）"
 fi
 
 mkdir -p perf/results
@@ -219,22 +256,28 @@ started_at=$(date +%s)
 # ビルドとデータの投入で増えた分を含めないよう、測り始める直前の値と比べる
 swap_before=$(swap_mb)
 echo "== 測ります: $type"
-K6_AUTO_EXTENSION_RESOLUTION=false PERF_TYPE=$type PERF_BASE_URL=$BASE_URL PERF_PASSWORD=$password \
-  PERF_DURATION=$duration PERF_MAX_USERS=$max_users PERF_IMAGE="$tmp_dir/perf.jpg" \
-  PERF_SUMMARY="$tmp_dir/summary.md" PERF_JSON="$PWD/perf/results/$name.json" \
-  k6 run --no-usage-report $quiet perf/scenarios.ts &
-k6_pid=$!
-# 5秒ごとに、スワップ、API、k6、DBのメモリ（MB）を記録する。このスクリプトが無くなれば終わる
+if [ "$type" = browser ]; then
+  PERF_WEB_URL=$WEB_URL PERF_PASSWORD=$password PERF_IMAGE="$tmp_dir/perf.jpg" \
+    PERF_SUMMARY="$tmp_dir/summary.md" PERF_JSON="$PWD/perf/results/$name.json" \
+    node frontend/perf/browser.ts &
+else
+  K6_AUTO_EXTENSION_RESOLUTION=false PERF_TYPE=$type PERF_BASE_URL=$BASE_URL PERF_PASSWORD=$password \
+    PERF_DURATION=$duration PERF_MAX_USERS=$max_users PERF_IMAGE="$tmp_dir/perf.jpg" \
+    PERF_SUMMARY="$tmp_dir/summary.md" PERF_JSON="$PWD/perf/results/$name.json" \
+    k6 run --no-usage-report $quiet perf/scenarios.ts &
+fi
+tool_pid=$!
+# 5秒ごとに、スワップ、API、測る側、DBのメモリ（MB）を記録する。このスクリプトが無くなれば終わる
 (
   while kill -0 $$ 2>/dev/null; do
-    echo "$(swap_mb) $(rss_mb "$api_pid") $(rss_mb "$k6_pid") $(db_mb)"
+    echo "$(swap_mb) $(rss_mb "$api_pid") $(rss_mb "$tool_pid") $(db_mb)"
     sleep 5
   done
 ) >"$tmp_dir/memory.txt" 2>/dev/null &
 sampler_pid=$!
-wait "$k6_pid"
+wait "$tool_pid"
 status=$?
-k6_pid=
+tool_pid=
 stop_process "$sampler_pid"
 sampler_pid=
 swap_after=$(swap_mb)
@@ -246,7 +289,7 @@ fi
 
 peaks=$(awk -v after="$swap_after" 'NF == 4 { for (i = 1; i <= 4; i++) if ($i > m[i]) m[i] = $i }
   END { if (after > m[1]) m[1] = after; print m[1] + 0, m[2] + 0, m[3] + 0, m[4] + 0 }' "$tmp_dir/memory.txt")
-read -r swap_peak api_peak k6_peak db_peak <<<"$peaks"
+read -r swap_peak api_peak tool_peak db_peak <<<"$peaks"
 note="なし"
 if [ $((swap_peak - swap_before)) -ge "$SWAP_GROWTH_MB" ]; then
   note="参考値。測る間にスワップが$((swap_peak - swap_before))MB増えたため、ディスクを待つ時間が混ざっているおそれがある"
@@ -261,11 +304,11 @@ dirty=
   [ "$type" != load ] || echo "- 測った時間: $duration"
   echo "- データ: ユーザー2,000、投稿10万、いいね50万、コメント20万、フォロー5万（測り始めの件数）"
   echo "- スワップ: 前${swap_before}MB、最大${swap_peak}MB、後${swap_after}MB"
-  echo "- メモリの最大（スワップに出た分は入らない）: API ${api_peak}MB（ヒープの上限${HEAP}）、k6 ${k6_peak}MB、DBのコンテナ ${db_peak}MB"
+  echo "- メモリの最大（スワップに出た分は入らない）: API ${api_peak}MB（ヒープの上限${HEAP}）、${tool} ${tool_peak}MB、DBのコンテナ ${db_peak}MB"
   echo "- 注意: $note"
   echo "- 終了コード: $status"
   echo
-  cat "$tmp_dir/summary.md"
+  if [ -f "$tmp_dir/summary.md" ]; then cat "$tmp_dir/summary.md"; else echo "測定が途中で失敗したため、結果の表は無い。"; fi
 } >"$result"
 sed -n '3,10p' "$result"
 echo "== 結果: $result"
