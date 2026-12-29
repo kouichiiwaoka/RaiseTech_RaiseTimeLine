@@ -1,27 +1,57 @@
-# PRとmainへのpushで、静的解析とテストをすべて実行する（operations/testing-rules.md 第3章）。
+# PRで、静的解析とテストをすべて実行する。文書だけのPRでは飛ばす（operations/testing-rules.md 第3章）。
 #
-# - 5つのジョブの成功が、mainへのマージの条件になっている（operations/git-workflow.md「mainの保護」）。
+# - 5つのジョブ（changes以外）の成功が、mainへのマージの条件になっている（operations/git-workflow.md「mainの保護」）。
 #   ジョブの名前を変えるときは、GitHubのルールセットの必須チェックも一緒に変える。
-# - 変えたファイルで実行を絞らない。必須のチェックが動かないPRは、マージできなくなるため。
+# - 文書だけのPRは、onのpathsではなくジョブのifで飛ばす。ifで飛ばしたジョブは成功として扱われるが、
+#   pathsで絞ると必須のチェックが届かず、マージできなくなるため。
+# - mainでは動かさない。最新のmainの取り込みを必須にしていて、PRで確かめた内容と同じになるため。
 # - パフォーマンステストとミューテーションテストは入れない。ローカルで手で実行する。
 # - アクションはコミットのSHAで固定し、版を右に書く。
 name: CI
 
 on:
   pull_request:
-  push:
-    branches: [main]
 
 permissions:
   contents: read
 
-# 同じPRに新しいpushが来たら、古い実行を止める。mainの実行は止めない
+# 同じPRに新しいpushが来たら、古い実行を止める
 concurrency:
-  group: ci-${{ github.event.pull_request.number || github.sha }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  group: ci-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
 
 jobs:
+  # 変更が文書だけかを調べる。文書は*.md、docs/、test-questionsで、それ以外はすべてコードとして扱う。
+  # 5つのジョブはdocs_onlyがtrueのときだけ飛ばす。このジョブが失敗すると値が空になり、5つとも動く
+  changes:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      docs_only: ${{ steps.diff.outputs.docs_only }}
+    steps:
+      # PRのマージ結果のコミットと、その親（HEAD^1がマージ先）を取る
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      # --no-renamesは、コードを.mdの名前に変えたときに、元のファイルの削除も数えるため
+      - name: 文書だけの変更かを調べる
+        id: diff
+        run: |
+          git diff --name-only --no-renames HEAD^1 HEAD
+          status=0
+          git diff --quiet --no-renames HEAD^1 HEAD -- . ':(exclude)*.md' ':(exclude)docs' ':(exclude)test-questions' || status=$?
+          case "$status" in
+            0) docs_only=true ;;
+            1) docs_only=false ;;
+            *) exit "$status" ;;
+          esac
+          echo "docs_only=$docs_only"
+          echo "docs_only=$docs_only" >> "$GITHUB_OUTPUT"
+
   backend-lint:
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.docs_only != 'true' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
@@ -43,6 +73,8 @@ jobs:
           fi
 
   backend-test:
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.docs_only != 'true' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
@@ -73,6 +105,8 @@ jobs:
           EOF
 
   frontend-lint:
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.docs_only != 'true' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
@@ -93,6 +127,8 @@ jobs:
         run: npm run --prefix frontend typecheck
 
   frontend-test:
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.docs_only != 'true' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
@@ -112,6 +148,8 @@ jobs:
         run: npm run --prefix frontend build
 
   e2e:
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.docs_only != 'true' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:

@@ -94,7 +94,7 @@ backend/gradlew -p backend checkstyleMain checkstyleTest spotbugsMain
 
 Checkstyleで書き方、SpotBugsで不具合になりやすいコードを調べます。指摘があると失敗し、内容は`backend/build/reports/checkstyle/`と`backend/build/reports/spotbugs/`に出ます。`build`でも動きます。規則と外し方は[テスト運用ルール](../operations/testing-rules.md#静的解析の規則と外し方)にあります。
 
-静的解析とテストは、PRのたびにGitHub Actionsでも実行します。
+静的解析とテストは、PRのたびにGitHub Actionsでも実行します（文書だけのPRを除く）。
 
 ## エラーの応答の形
 
