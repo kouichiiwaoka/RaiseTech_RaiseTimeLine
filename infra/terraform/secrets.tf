@@ -8,6 +8,8 @@ locals {
   db_password_version = 1
   # トークンの署名の鍵の版。上げると、発行済みのアクセストークンは使えなくなる
   jwt_secret_version = 1
+  # 招待コードの版。上げてタスクを作り直した後は、前のコードでは登録できなくなる
+  invite_code_version = 1
 }
 
 # 乱数を作るだけで、Secrets Managerには何も保存しない（費用もかからない）。
@@ -21,6 +23,13 @@ ephemeral "aws_secretsmanager_random_password" "db" {
 ephemeral "aws_secretsmanager_random_password" "jwt" {
   password_length     = 64
   exclude_punctuation = true
+}
+
+# 登録に要る、利用者に共通の招待コード。人が入力するため、APIが受け付ける最短の16文字にし、見分けにくい文字を除く
+ephemeral "aws_secretsmanager_random_password" "invite_code" {
+  password_length     = 16
+  exclude_punctuation = true
+  exclude_characters  = "0O1lI"
 }
 
 resource "aws_ssm_parameter" "db_password" {
@@ -37,6 +46,14 @@ resource "aws_ssm_parameter" "jwt_secret" {
   type             = "SecureString"
   value_wo         = ephemeral.aws_secretsmanager_random_password.jwt.random_password
   value_wo_version = local.jwt_secret_version
+}
+
+resource "aws_ssm_parameter" "invite_code" {
+  name             = "/${local.name_prefix}/invite-code"
+  description      = "APP_INVITE_CODE"
+  type             = "SecureString"
+  value_wo         = ephemeral.aws_secretsmanager_random_password.invite_code.random_password
+  value_wo_version = local.invite_code_version
 }
 
 # RDSには、乱数を直接ではなく、SSMに書いた値を読み直して渡す。

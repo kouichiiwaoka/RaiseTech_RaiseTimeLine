@@ -47,12 +47,14 @@ import tools.jackson.databind.json.JsonMapper;
  * ログのファイルに出るJSONを、実際のサーバーに送って確かめる（docs/monitoring-design.md「ログの設計」）。
  * ファイルはほかのテストと共用のため、応答のX-Request-Idか、テストを始めた位置で行を選ぶ。
  */
-@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = "server.address=127.0.0.1")
+@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
+        properties = {"server.address=127.0.0.1", "app.signup.invite-code=" + StructuredLogApiTest.INVITE_CODE})
 @Import({TestcontainersConfiguration.class, StructuredLogApiTest.BrokenFilterConfig.class,
         StructuredLogApiTest.JsonController.class, StructuredLogApiTest.DbFailureController.class})
 class StructuredLogApiTest {
 
     static final String PASSWORD = "Secret_pass_77";
+    static final String INVITE_CODE = "LogInviteCode123";
 
     /** コントローラーに届く前に壊れるフィルター。テストのヘッダーが付いたときだけ動く。 */
     @TestConfiguration(proxyBeanMethods = false)
@@ -93,7 +95,7 @@ class StructuredLogApiTest {
 
         @GetMapping("/api/test/db-failure/signup")
         void signup() {
-            auth.signup(new SignupRequest("zzdb@example.com", "zzpass_77", "zzdb", "zz\u0000name"));
+            auth.signup(new SignupRequest("zzdb@example.com", "zzpass_77", "zzdb", "zz\u0000name", INVITE_CODE));
         }
 
         @GetMapping("/api/test/db-failure/login")
@@ -162,8 +164,12 @@ class StructuredLogApiTest {
     }
 
     static HttpResponse<String> signup(Browser b, String handle) throws Exception {
+        return signup(b, handle, INVITE_CODE);
+    }
+
+    static HttpResponse<String> signup(Browser b, String handle, String inviteCode) throws Exception {
         return b.post("/api/auth/signup", "{\"email\":\"" + handle + "@example.com\",\"password\":\"" + PASSWORD
-                + "\",\"handle\":\"" + handle + "\",\"displayName\":\"x\"}");
+                + "\",\"handle\":\"" + handle + "\",\"displayName\":\"x\",\"inviteCode\":\"" + inviteCode + "\"}");
     }
 
     static HttpResponse<String> login(Browser b, String handle, String password) throws Exception {
@@ -235,6 +241,22 @@ class StructuredLogApiTest {
         assertThat(lines.getLast().get("status").asInt()).isEqualTo(500);
         // Tomcatが番号の無いERRORを重ねて出さない
         assertThat(written().lines().filter(l -> l.contains("フィルターの故障"))).hasSize(1);
+    }
+
+    @Test
+    void 断ったログインを記録し招待コードとメールアドレスを書かない() throws Exception {
+        signup("log_block");
+        assertThat(signup(new Browser(port), "log_block2", "WrongInviteCode9").statusCode()).isEqualTo(400);
+        for (int i = 0; i < 5; i++) {
+            assertThat(login(new Browser(port), "log_block", "wrong_pass").statusCode()).isEqualTo(401);
+        }
+        HttpResponse<String> blocked = login(new Browser(port), "log_block", PASSWORD);
+
+        assertThat(blocked.statusCode()).isEqualTo(429);
+        assertThat(linesOf(blocked)).extracting(l -> l.get("event").asString())
+                .containsExactly("login_blocked", "request_completed");
+        assertThat(written()).doesNotContain(INVITE_CODE, "WrongInviteCode9", "log_block@example.com", "log_block2",
+                PASSWORD, "wrong_pass");
     }
 
     @Test

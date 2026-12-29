@@ -118,10 +118,10 @@ class AuthControllerUnitTest {
     // C-1
     @Test
     void 登録すると201でトークンと自分の情報とCookieを返し表示名は空白を除いて渡す() throws Exception {
-        when(auth.signup(new SignupRequest("hanako@example.com", PASSWORD, "hanako", "花子"))).thenReturn(HANAKO);
+        when(auth.signup(new SignupRequest("hanako@example.com", PASSWORD, "hanako", "花子", "my-code"))).thenReturn(HANAKO);
         issueTokens();
 
-        send("/api/auth/signup", with(SIGNUP, "displayName", " 　花子\n"))
+        send("/api/auth/signup", with(with(SIGNUP, "inviteCode", "my-code"), "displayName", " 　花子\n"))
                 .andExpect(status().isCreated())
                 .andExpect(content().string(SESSION))
                 .andExpect(refreshCookie("new-refresh", SEVEN_DAYS));

@@ -18,7 +18,7 @@ public class ProductionSettingsCheck {
 
     /** application-prod.ymlとapplication.ymlが読む環境変数のうち、既定値の無いもの。 */
     private static final List<String> REQUIRED =
-            List.of("DB_HOST", "DB_NAME", "DB_USERNAME", "DB_PASSWORD", "APP_JWT_SECRET");
+            List.of("DB_HOST", "DB_NAME", "DB_USERNAME", "DB_PASSWORD", "APP_JWT_SECRET", "APP_INVITE_CODE");
 
     /** Beanを作る前に動かすため、BeanFactoryPostProcessorにする。 */
     @Bean

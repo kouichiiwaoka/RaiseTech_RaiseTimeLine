@@ -114,6 +114,8 @@ pitest {
 
 tasks.named('test') {
     useJUnitPlatform()
+    // 実行する人のシェルに招待コードがあっても、登録のテストの結果を変えない
+    environment.remove('APP_INVITE_CODE')
     // 実行する人のシェルの設定や~/.awsの認証情報で、テストが本物のS3につながらないようにする
     environment.remove('APP_IMAGES_STORAGE')
     environment.remove('APP_IMAGES_S3_BUCKET')

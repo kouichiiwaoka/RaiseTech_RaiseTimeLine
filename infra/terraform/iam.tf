@@ -50,8 +50,12 @@ data "aws_iam_policy_document" "execution" {
 
   # SSMの標準の鍵で暗号化したSecureStringは、kms:Decryptを足さなくても受け渡せる
   statement {
-    actions   = ["ssm:GetParameters"]
-    resources = [aws_ssm_parameter.db_password.arn, aws_ssm_parameter.jwt_secret.arn]
+    actions = ["ssm:GetParameters"]
+    resources = [
+      aws_ssm_parameter.db_password.arn,
+      aws_ssm_parameter.jwt_secret.arn,
+      aws_ssm_parameter.invite_code.arn,
+    ]
   }
 }
 

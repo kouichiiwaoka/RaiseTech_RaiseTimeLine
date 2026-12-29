@@ -3,6 +3,8 @@ package jp.raisetech.raisetimeline.config;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import java.io.PrintWriter;
+import java.io.StringWriter;
 import java.nio.file.Path;
 import java.sql.SQLException;
 import java.util.ArrayList;
@@ -79,7 +81,8 @@ class ProductionProfileTest {
                 "DB_USERNAME", target.getUsername(),
                 "DB_PASSWORD", target.getPassword(),
                 "DB_SSL_ROOT_CERT", dir.resolve(caFile).toString(),
-                "APP_JWT_SECRET", ProfileSettingsUnitTest.REQUIRED.get("APP_JWT_SECRET"))
+                "APP_JWT_SECRET", ProfileSettingsUnitTest.REQUIRED.get("APP_JWT_SECRET"),
+                "APP_INVITE_CODE", ProfileSettingsUnitTest.REQUIRED.get("APP_INVITE_CODE"))
                 .forEach((name, value) -> args.add("--" + name + "=" + value));
         // 同じ名前の引数が2つあると両方が使われるため、置き換える
         for (String value : replaced) {
@@ -100,6 +103,22 @@ class ProductionProfileTest {
     }
 
     @Test
+    void 招待コードが短ければ値を出さずに起動しない() {
+        assertThatThrownBy(() -> startApp(db, "ca.crt", "--APP_INVITE_CODE=ShortInviteCod1").close())
+                .hasStackTraceContaining("app.signup.invite-code（環境変数APP_INVITE_CODE）は半角の英数字で16文字以上にしてください")
+                .satisfies(e -> {
+                    StringWriter trace = new StringWriter();
+                    e.printStackTrace(new PrintWriter(trace));
+                    assertThat(trace.toString()).doesNotContain("ShortInviteCod1");
+                });
+    }
+
+    static String signupJson(String inviteCode) {
+        return "{\"email\":\"prod@example.com\",\"password\":\"pass_word1\",\"handle\":\"prod\",\"displayName\":\"x\""
+                + inviteCode + "}";
+    }
+
+    @Test
     void TLSでDBにつなぎCookieにSecureを付けAPI仕様書を出さない() throws Exception {
         try (ConfigurableApplicationContext app = startApp(db, "ca.crt")) {
             Boolean encrypted = app.getBean(JdbcTemplate.class)
@@ -112,8 +131,15 @@ class ProductionProfileTest {
 
             Browser browser = new Browser(Integer.parseInt(app.getEnvironment().getProperty("local.server.port")));
             assertThat(browser.get("/api/health").body()).isEqualTo("{\"status\":\"ok\",\"db\":\"ok\"}");
-            var signup = browser.post("/api/auth/signup",
-                    "{\"email\":\"prod@example.com\",\"password\":\"pass_word1\",\"handle\":\"prod\",\"displayName\":\"x\"}");
+            // 招待コードが無いか違えば登録できず、正しければ登録できる
+            var noCode = browser.post("/api/auth/signup", signupJson(""));
+            assertThat(noCode.statusCode()).isEqualTo(400);
+            assertThat(noCode.body()).isEqualTo("{\"message\":\"入力内容を確かめてください\",\"errors\":["
+                    + "{\"field\":\"inviteCode\",\"message\":\"招待コードを入力してください\"}]}");
+            var wrongCode = browser.post("/api/auth/signup", signupJson(",\"inviteCode\":\"DummyInviteCode2\""));
+            assertThat(wrongCode.statusCode()).isEqualTo(400);
+            assertThat(wrongCode.body()).contains("{\"field\":\"inviteCode\",\"message\":\"招待コードが違います\"}");
+            var signup = browser.post("/api/auth/signup", signupJson(",\"inviteCode\":\"DummyInviteCode1\""));
             assertThat(signup.statusCode()).isEqualTo(201);
             assertThat(signup.headers().firstValue("Set-Cookie").orElseThrow())
                     .startsWith("refresh_token=").contains("; Secure");

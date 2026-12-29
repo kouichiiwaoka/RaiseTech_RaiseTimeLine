@@ -13,6 +13,9 @@ app:
     require-secret: false
     # ローカルはHTTPのため付けない
     cookie-secure: false
+  signup:
+    # 招待コードが未設定なら、確かめずに登録できる
+    require-invite-code: false
 
 # API仕様書（/v3/api-docs）とSwagger UI（/swagger-ui.html）
 springdoc:
