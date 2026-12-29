@@ -1,6 +1,6 @@
 # AWSの操作
 
-AWSとTerraformを操作するときの決まり。使うサービスと設定は[技術構成書の本番の構成](../docs/technical-architecture.md#本番の構成)が正本。リソースはまだ作っていない。
+AWSとTerraformを操作するときの決まり。使うサービスと設定は[技術構成書の本番の構成](../docs/technical-architecture.md#本番の構成)が正本。`infra/bootstrap`のstateのバケットと予算の通知、`infra/terraform`のネットワークまで作成済み。
 
 ## 決まっていること
 
@@ -14,7 +14,7 @@ AWSとTerraformを操作するときの決まり。使うサービスと設定�
 | stateのバケットを作る場所 | `infra/bootstrap`。`infra/terraform`を`destroy`してもstateの置き場所が消えないように分ける。この構成自体のstateは手元に置き、コミットしない |
 | 動かす時間 | 確認や発表のときだけ。使わない間は`infra/terraform`のリソースをデータも含めてすべて`destroy`する（[使わない間の`destroy`](#使わない間のdestroy)） |
 | 予算の通知 | AWS Budgetsで、アカウント全体の費用が月5ドルを超えたらメールで知らせる。`destroy`のし忘れに気付くために置く。通知だけで、リソースは自動で消えない。`destroy`で消えないよう`infra/bootstrap`で作る |
-| Terraformの品質の確認 | 前の課題の`check-terraform-quality`スキルを、今回の構成に合わせて移して使う。まだ移していない |
+| Terraformの品質の確認 | [check-terraform-quality](../.claude/skills/check-terraform-quality/SKILL.md)スキルで確かめる |
 | 配置・起動・停止のスクリプト | 前の課題のものはEC2用のため移さず、Fargateに合わせて新しく作る。まだ作っていない |
 
 予算の通知先のメールアドレスとAWSアカウントのIDは、リポジトリの文書とコードに書かない。
@@ -28,6 +28,17 @@ AWSとTerraformを操作するときの決まり。使うサービスと設定�
 - オーナーがプロファイル`raisetimeline`を手元に用意している
 
 インターネットへの公開（CloudFrontの作成）は、これに加えて[公開の条件](../docs/requirements.md#公開の条件)を満たしてから行う。
+
+## 初回の準備
+
+`infra/bootstrap`を先に作り、できたバケットを`infra/terraform`のstateの置き場所にする。`terraform.tfvars`と`backend.hcl`はコミットされない。クロは`*.tfvars`を読み書きしないため、1はオーナーが行う。
+
+1. 2つの構成の`terraform.tfvars.example`を同じ場所の`terraform.tfvars`へコピーし、アカウントIDを書く。`infra/bootstrap`には予算の通知先のメールアドレスも書く。
+2. `terraform -chdir=infra/bootstrap init`を実行し、`plan`の内容を報告してから`apply`する（`apply`は確認になる）。
+3. `infra/terraform/backend.hcl.example`を`backend.hcl`へコピーし、2の出力の`tfstate_bucket`の値を書く。
+4. `terraform -chdir=infra/terraform init -backend-config=backend.hcl`を実行する（確認になる）。
+
+`infra/bootstrap`のstateは手元にしか無い。失ったときは、作り直さずに`terraform import`で取り込む。
 
 ## 使わない間のdestroy
 

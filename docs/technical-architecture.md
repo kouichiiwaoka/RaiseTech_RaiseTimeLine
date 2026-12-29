@@ -24,6 +24,8 @@
 | Stryker | 10.2.0（`@stryker-mutator/core`と`@stryker-mutator/vitest-runner`） | `frontend/package.json` |
 | Playwright | 1.66.1（`@playwright/test`。ブラウザはダウンロードせず、入っているGoogle Chromeを使う） | `frontend/package.json` |
 | k6 | 手元は2.4.0（2026年12月28日にHomebrewで導入）。版の固定はしていない | - |
+| Terraform | 1.17系（手元は1.17.2）。AWSプロバイダは6.75.0 | `infra/terraform/versions.tf`、`infra/bootstrap/main.tf`、それぞれの`.terraform.lock.hcl` |
+| Terraformの点検の道具 | tflintのAWS用プラグインは0.50.0。tflint本体とTrivyの版は固定していない | `infra/terraform/.tflint.hcl` |
 | Node.jsの型定義 | `@types/node` 26.6.12（設定ファイルとE2Eテストの型チェックだけに使う） | `frontend/package.json` |
 | Node.js | 26（手元は26.7.0。版の固定はしていない） | - |
 
@@ -120,6 +122,25 @@ flowchart LR
 - ALBを内部向けにするのは、パスワードとトークンをインターネットに平文で流さないためです。独自ドメインが無いと、公開したALBに証明書を付けられません。VPCオリジンなら、CloudFrontとALBの間はインターネットを通りません。
 - Fargateをパブリックサブネットに置いてパブリックIPを付けるのは、ECRなどへの通信に有料のNATゲートウェイを使わないためです。外からの受信は、下のセキュリティグループで止めます。
 
+### 本番のネットワーク
+
+Terraformのコードは`infra/terraform`にあります。AWSにはまだ作っていません。
+
+| 項目 | 設定 |
+|---|---|
+| VPC | `10.30.0.0/16` |
+| AZ | AZ IDが`apne1-az1`と`apne1-az4`の2つ。AZの名前との対応はアカウントごとに違うため、IDで指定する |
+| パブリックサブネット | `10.30.1.0/24`、`10.30.2.0/24`。Fargateを置く。インターネットゲートウェイへの経路と、S3のゲートウェイエンドポイントを付ける |
+| プライベートサブネット | `10.30.11.0/24`、`10.30.12.0/24`。内部ALBとRDSを置く。VPCの外への経路は無い |
+
+セキュリティグループで通す通信は次だけです。
+
+| 対象 | 受信 | 送信 |
+|---|---|---|
+| 内部ALB | CloudFront（AWSが管理するIPの一覧）から80番 | Fargateの8082番 |
+| Fargate | ALBから8082番 | RDSの5432番、443番（ECR、SSM、CloudWatch Logs、S3。宛先のIPが決まらないため宛先は絞らない） |
+| RDS | Fargateから5432番 | なし |
+
 ### 作るときに守る設定
 
 - 通信はセキュリティグループで絞る。ALBの80番はCloudFrontからだけ、Fargateの8082番はALBからだけ、RDSの5432番はFargateからだけ受ける。
@@ -138,7 +159,7 @@ flowchart LR
 
 ### 費用の目安
 
-本番は確認や発表のときだけ作り、使わない間はデータも含めてすべて`destroy`します（[使わない間の`destroy`](../operations/aws-operations.md#使わない間のdestroy)）。費用は作ってから消すまで1時間に約0.09ドルで、月に20時間なら約1.8ドルです。消している間に残るのはstateのS3バケットだけで、費用はほぼかかりません。
+本番は確認や発表のときだけ作り、使わない間はデータも含めてすべて`destroy`します（[使わない間の`destroy`](../operations/aws-operations.md#使わない間のdestroy)）。費用は作ってから消すまで1時間に約0.09ドルで、月に20時間なら約1.8ドルです。消している間に残るのはstateのS3バケットと予算の通知だけで、費用はほぼかかりません。
 
 次の表は、東京リージョンで月に730時間動かし続けた場合の、税別の金額です（2026年12月29日に確認）。
 

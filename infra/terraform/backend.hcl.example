@@ -1,0 +1,3 @@
+# backend.hcl にコピーし、infra/bootstrap の出力 tfstate_bucket の値を書く（backend.hcl はコミットしない）。
+# 下の値は架空の値。
+bucket = "raisetech-raisetimeline-tfstate-123456789012"
