@@ -81,7 +81,7 @@ flowchart LR
 
 ## ローカルと本番の違い
 
-本番はAWSに順に作っている途中です。APIはFargateで動きますが、CloudFrontと画面がまだ無いため、利用者は使えません。Terraformのコードができた範囲は[AWSの操作](../operations/aws-operations.md)にあり、本番の列は目標の設定です。アプリの側の設定は実装済みで、値は[本番のためにアプリで変える箇所](#本番のためにアプリで変える箇所)にあります。
+本番はAWSにあり、確認や発表のときだけ作って動かします。操作の決まりは[AWSの操作](../operations/aws-operations.md)にあります。アプリの側の設定の値は[本番のためにアプリで変える箇所](#本番のためにアプリで変える箇所)にあります。
 
 | 項目 | ローカル | 本番 |
 |---|---|---|
@@ -99,7 +99,7 @@ flowchart LR
 
 ## 本番の構成
 
-本番はAWSの東京リージョンに置き、サーバー（EC2）を持たない構成にします。下の図は完成したときの形で、Terraformのコードができた範囲は[AWSの操作](../operations/aws-operations.md)にあります。
+本番はAWSの東京リージョンに置き、サーバー（EC2）を持たない構成にします。Terraformのコードは`infra/terraform`にあります。
 
 ![AWSの構成。ブラウザはCloudFrontにつなぎ、画面はS3、APIは内部ALBを通してFargateのSpring Bootが返す。Spring BootがRDSと画像用のS3を使う](diagrams/aws-architecture.drawio.svg)
 
@@ -123,8 +123,6 @@ flowchart LR
 - Fargateをパブリックサブネットに置いてパブリックIPを付けるのは、ECRなどへの通信に有料のNATゲートウェイを使わないためです。外からの受信は、下のセキュリティグループで止めます。
 
 ### 本番のネットワーク
-
-Terraformのコードは`infra/terraform`にあります。
 
 | 項目 | 設定 |
 |---|---|
@@ -162,6 +160,19 @@ Terraformのコードは`infra/terraform`にあります。
 | タスクロール | 画像用のS3の`GetObject`・`PutObject`・`DeleteObject`・`ListBucket` |
 | ログ | CloudWatch Logsの`/raisetech-raisetimeline/api`。保存期間は7日 |
 
+### 本番の入口と画面の配信
+
+| 対象 | 設定 |
+|---|---|
+| 画面（`/api/*`以外） | HTTPで来たらHTTPSへ移す。圧縮して返す。`assets/`は1年、`index.html`は`no-cache`で置く。無いファイルはS3の403のまま返す |
+| 画面のURL | 最後の区切りに`.`が無いパスを、CloudFront Functionsで`/index.html`に書き換える（`infra/terraform/functions/rewrite-spa-url.js`） |
+| 画面のヘッダー | CSPは`default-src 'none'`から始め、自分のオリジンのスクリプト、書式、通信と、`blob:`の画像だけを許す。`Strict-Transport-Security`（1年）、`X-Content-Type-Options`、`X-Frame-Options`、`Referrer-Policy`も付ける |
+| API（`/api/*`） | HTTPSだけを受け、HTTPは403で断る。キャッシュせず、ヘッダー、Cookie、クエリをすべてALBへ渡す。ヘッダーはSpring Securityが付けたまま返す |
+| ALBの応答を待つ時間 | 60秒。ALBのアイドルタイムアウトと同じ |
+| 配信の範囲 | 日本を含む`PriceClass_200`。証明書は`cloudfront.net`のもの。WAFとアクセスログは、使うときだけ動かす環境のため付けない |
+
+60秒を超えるとCloudFrontが504を返し、画面には保存できなかった旨が出ます。CloudFrontは投稿を送り直しませんが、APIの側では保存が終わることがあります。待つ時間を延ばすときは、ALBのアイドルタイムアウトと、それより長くするAPIの接続の維持（75秒）も一緒に延ばします。
+
 ### 作るときに守る設定
 
 - 通信はセキュリティグループで絞る。ALBの80番はCloudFrontからだけ、Fargateの8082番はALBからだけ、RDSの5432番はFargateからだけ受ける。
@@ -170,7 +181,7 @@ Terraformのコードは`infra/terraform`にあります。
 - 画面を返す応答に、CloudFrontでCSPなどのヘッダーを付ける。`img-src`に`blob:`を含める理由は[ログインの方式](#ログインの方式)にある。
 - [VPCオリジンの条件](https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/private-content-vpc-origins.html)に合わせ、ALBのサブネットはAZ IDが`apne1-az3`のAZを避け、VPCにインターネットゲートウェイを付ける。
 - CloudFrontは従量課金で使う。定額の[FreeとProのプラン](https://aws.amazon.com/cloudfront/pricing/)は、VPCの中のオリジンに対応していない。
-- CloudFrontがALBの応答を待つ時間は[標準で30秒](https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/DownloadDistValuesOrigin.html)。大きい画像4枚の投稿は、本番のFargateで1件なら約27秒、2件同時なら約47秒かかった（[コンテナのイメージ](#コンテナのイメージ)）ため、CloudFrontで待つ時間を延ばす。
+- CloudFrontがALBの応答を待つ時間は[標準で30秒](https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/DownloadDistValuesOrigin.html)。大きい画像4枚の投稿は、CloudFrontを通して1件で約28秒、2件同時で最大約50秒かかった（[コンテナのイメージ](#コンテナのイメージ)）ため、待つ時間を60秒に延ばす。余裕は約10秒で、3件以上が重なると超える見込み。
 - 画像もSpring Bootを通して返し、ログインしているかを確かめる。ブラウザやCloudFrontから画像用のS3へは直接つながない。
 - 画像用のS3へは、無料のゲートウェイエンドポイントを通す。タスクロールには`s3:ListBucket`も付ける。無いと、[ファイルが無いときに404でなく403が返り](https://docs.aws.amazon.com/AmazonS3/latest/API/API_GetObject.html)、欠落と権限の誤りを見分けられない。
 - 画像の展開に最大で約480MBを使うため、`MaxRAMPercentage`でヒープの上限を広げる（イメージで設定済み）。標準の4分の1（2GBなら512MB）のままにしない。
@@ -237,7 +248,7 @@ Terraformのコードは`infra/terraform`にあります。
 - ヒープの上限はメモリの70%（2GBなら約1.4GB）にする。4,000万画素の16ビットの透過PNGの展開と書き直しに、計算で約480MBを使うため。メモリが足りなくなったら終了し、ECSに作り直させる。
 - 0.5 vCPUとメモリ2GBに制限したローカルのコンテナ（2026年12月29日、x86）では、4,000万画素の画像4枚の投稿を2件同時に受けても、メモリの最大は約1.6GBだった。
 - 同じ条件で、起動に約45秒、4,000万画素の画像4枚（JPEGと16ビットのPNGが2枚ずつ）の投稿1件に約40秒かかった。
-- 本番のFargate（ARM、2026年12月29日）では、起動に約24秒、同じ条件の投稿1件に24〜27秒、2件同時に38秒と47秒、1枚の取得に0.4秒以内だった。投稿の間もヘルスチェックは成功し続けた。APIと同じタスクの中から送った値で、ALBとCloudFrontは通っていない。
+- 本番のFargate（ARM、2026年12月29日）では、起動に約24秒、同じ条件の投稿1件に24〜27秒、2件同時に38秒と47秒、1枚の取得に0.4秒以内だった。投稿の間もヘルスチェックは成功し続けた。APIと同じタスクの中から送った値。CloudFrontとALBを通すと、1件に27.9秒、2件同時に40.9秒と50.1秒だった（手元のMacから送り、送信の時間を含む）。
 - 受け取った画像の一時ファイルは、リクエストが終わるとTomcatが消す。
 
 ## ログインの方式
@@ -256,8 +267,8 @@ Terraformのコードは`infra/terraform`にあります。
 - パスワードはBCryptでハッシュにする。
 - 登録は招待コードで限る。登録の回数は制限しないため、推測できないよう16文字以上を求める。
 - ログインの失敗が続いたメールアドレスは、パスワードを照合せずに断る（[ログインのルール](functional-specification.md#ログインf-02)）。回数はDBに置き、APIを再起動しても、タスクを増やしても続ける（[データベース設計書](database-design.md#ログインの試行回数の保存)）。
-- XSS対策として、APIの応答に`Content-Security-Policy: default-src 'none'; frame-ancestors 'none'`と`Referrer-Policy: no-referrer`を付ける。`X-Content-Type-Options: nosniff`・`X-Frame-Options: DENY`・`Cache-Control: no-store`などはSpring Securityの既定で付く。画面（HTML）を返す側のCSPは、画面の配信を作るときに決める。
-- `<img>`はAuthorizationヘッダーを付けられないため、画面は`/api/images/{id}`をJavaScriptでアクセストークンを付けて取り、Blobから作ったURL（`URL.createObjectURL`）を`<img>`に渡す。投稿カードと拡大表示（MDL-03）は同じURLを使い、投稿カードが画面から外れたら解放する。画面を返す側のCSPを決めるときは、`img-src`に`blob:`を含める。
+- XSS対策として、APIの応答に`Content-Security-Policy: default-src 'none'; frame-ancestors 'none'`と`Referrer-Policy: no-referrer`を付ける。`X-Content-Type-Options: nosniff`・`X-Frame-Options: DENY`・`Cache-Control: no-store`などはSpring Securityの既定で付く。本番の画面（HTML）を返す側のCSPは[本番の入口と画面の配信](#本番の入口と画面の配信)にある。
+- `<img>`はAuthorizationヘッダーを付けられないため、画面は`/api/images/{id}`をJavaScriptでアクセストークンを付けて取り、Blobから作ったURL（`URL.createObjectURL`）を`<img>`に渡す。投稿カードと拡大表示（MDL-03）は同じURLを使い、投稿カードが画面から外れたら解放する。このため、画面を返す側のCSPの`img-src`に`blob:`を含める。
 - 投稿カードの画像は、画像の枠が画面に入る（手前200pxまで近づく）まで取らない。JavaScriptで取るため`<img>`の`loading="lazy"`は効かず、枠を`IntersectionObserver`で監視して、入ったらその投稿の画像をまとめて取る。200px手前から取るのは、スクロールで空の枠を見せないためで、枠の中の画像のボタンは`aspect-ratio`で高さを持つため、取る前でも入ったかを正しく判定できる。一度取ったら監視をやめ、スクロールで外れても取り直さない。詳細画面（SCR-04）の投稿も同じ部品のため同じ扱いで、先頭にあるためすぐに取る。`IntersectionObserver`が無いブラウザでは、すぐに取る。
 - 期限切れ・失効したリフレッシュトークンの行を消す仕組みはまだ無い。
 

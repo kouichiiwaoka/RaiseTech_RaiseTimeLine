@@ -20,6 +20,16 @@ output "api_log_group" {
   value       = aws_cloudwatch_log_group.api.name
 }
 
+output "app_url" {
+  description = "利用者に配るURL。destroy して作り直すと変わる"
+  value       = "https://${aws_cloudfront_distribution.main.domain_name}"
+}
+
+output "frontend_bucket" {
+  description = "ビルドした画面を置くバケット"
+  value       = aws_s3_bucket.frontend.bucket
+}
+
 output "db_host" {
   description = "DB_HOST に渡す名前"
   value       = aws_db_instance.main.address

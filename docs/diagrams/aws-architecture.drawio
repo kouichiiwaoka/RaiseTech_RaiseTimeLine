@@ -137,7 +137,7 @@
         </mxCell>
 
         <!-- 凡例 -->
-        <mxCell id="legend" value="まだ作っていない構成　　赤い点線の枠: セキュリティグループ（通信の許可リスト）　　黒い点線の矢印: タスクからの送信だけ" style="text;html=1;align=left;verticalAlign=middle;fontSize=11;fontColor=#555555;" vertex="1" parent="1">
+        <mxCell id="legend" value="赤い点線の枠: セキュリティグループ（通信の許可リスト）　　黒い点線の矢印: タスクからの送信だけ" style="text;html=1;align=left;verticalAlign=middle;fontSize=11;fontColor=#555555;" vertex="1" parent="1">
           <mxGeometry x="200" y="850" width="800" height="30" as="geometry" />
         </mxCell>
       </root>

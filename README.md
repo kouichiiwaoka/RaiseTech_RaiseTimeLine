@@ -6,7 +6,7 @@
 
 ## ローカルでの起動
 
-ローカルでのAPIとDBの起動・停止、テストの方法は[backend/README.md](backend/README.md)、画面の起動とテスト、画面・API・DBをつないだE2Eテストは[frontend/README.md](frontend/README.md)にあります。本番はAWSに置くと決めましたが、まだ作っていません（[本番の構成](docs/technical-architecture.md#本番の構成)）。
+ローカルでのAPIとDBの起動・停止、テストの方法は[backend/README.md](backend/README.md)、画面の起動とテスト、画面・API・DBをつないだE2Eテストは[frontend/README.md](frontend/README.md)にあります。本番はAWSにあり、確認や発表のときだけ動かします（[本番の構成](docs/technical-architecture.md#本番の構成)、[AWSの操作](operations/aws-operations.md)）。
 
 ## 設計書
 
