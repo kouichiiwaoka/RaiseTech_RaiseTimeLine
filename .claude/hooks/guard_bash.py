@@ -81,6 +81,8 @@ CURL_VERSION_LIST = re.compile(
 GLOB_OR_EXPANSION =re.compile(r"[$*?\[{~\\]")
 # リポジトリのルート（.claude/hooks/ の2つ上）。この中のファイルはシェルから書き換えず、Edit・Write で編集する（CLAUDE.md）
 REPO_ROOT = os.path.realpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
+# apply・destroy を確認なしで通す Terraform の作業場所（settings.json の allow と対応）
+TERRAFORM_MAIN = os.path.join(REPO_ROOT, "infra", "terraform")
 
 
 def read_script(path):
@@ -594,14 +596,13 @@ class Checker:
         sub = next((a for a in rest if not a.startswith("-")), "")
         after = rest[rest.index(sub) + 1:] if sub else []
         nxt = next((a for a in after if not a.startswith("-")), "")
-        if any(a.startswith("-target") for a in rest):
+        if any(re.match(r"^--?target", a) for a in rest):
             self.ask("terraform の -target 指定は確認が必要")
-        # -chdir 付きの apply は settings.json の allow で通すため、削除・作り直し・確認の省略になる形だけをここで止める
-        flags = {"-" + a.lstrip("-").split("=", 1)[0] for a in after if a.startswith("-")}
-        if sub == "destroy":
-            self.ask("terraform destroy は AWS のリソースを削除するため確認が必要")
-        if sub == "apply" and flags & {"-destroy", "-auto-approve", "-replace", "-target"}:
-            self.ask("terraform apply の -destroy / -auto-approve / -replace / -target 指定は確認が必要")
+        # infra/terraform の apply・destroy は settings.json の allow で通す。state の置き場所と予算の通知がある infra/bootstrap などは確認にする
+        chdirs = [a.partition("=")[2] for a in args if a.startswith("-chdir")]
+        in_main = len(chdirs) == 1 and os.path.realpath(os.path.join(self.cwd, chdirs[0])) == TERRAFORM_MAIN
+        if sub in {"apply", "destroy"} and not in_main:
+            self.ask(f"terraform {sub} は -chdir=infra/terraform を付けた形以外は確認が必要")
         if sub == "state" and nxt in {"pull", "push", "rm", "mv", "replace-provider"}:
             self.ask(f"terraform state {nxt} は state の秘密の表示・直接変更になるため確認が必要")
         if sub in {"import", "force-unlock", "console", "taint", "untaint"}:

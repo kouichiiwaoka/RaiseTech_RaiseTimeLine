@@ -28,8 +28,8 @@ Claude Codeに読ませる規則と、動きを制限する設定を、どこに
 
 | 場所 | 対象 | 働き |
 |---|---|---|
-| `.claude/hooks/guard_bash.py` | Bash | ファイルの削除、Gitの破壊的な操作、秘密のファイルの読み取り、DBとコンテナの削除などを拒否する。シェルでのリポジトリのファイルの書き換え、登録していないスクリプト、`aws`コマンドでの変更、`terraform destroy`などは確認にする |
-| `.claude/settings.json` | 各ツール | `deny`でworktree・Codex MCP・秘密のファイルの読み取りなどを禁止し、`allow`で読み取り、登録済みスクリプト、`-chdir`付きの`terraform apply`などを確認なしにする。`ask`で`-chdir`の無い`terraform apply`やリモートブランチの削除を確認にする |
+| `.claude/hooks/guard_bash.py` | Bash | ファイルの削除、Gitの破壊的な操作、秘密のファイルの読み取り、DBとコンテナの削除などを拒否する。シェルでのリポジトリのファイルの書き換え、登録していないスクリプト、`aws`コマンドでの変更、`infra/terraform`以外での`terraform apply`と`destroy`などは確認にする |
+| `.claude/settings.json` | 各ツール | `deny`でworktree・Codex MCP・秘密のファイルの読み取りなどを禁止し、`allow`で読み取り、登録済みスクリプト、`infra/terraform`での`terraform apply`と`destroy`などを確認なしにする。`ask`でリモートブランチの削除などを確認にする |
 | `~/.claude/hooks/guard_exfil.py` | Bash・WebFetch | データを外へ送るコマンド、秘密の場所に触れるコマンド、クエリ付きのURLを確認にする |
 | `~/.claude/hooks/check_ja_style.py` | Write・Edit | `.md`と`.txt`の日本語の書き方を検査し、見つかると止める |
 | `~/.claude/hooks/guard_devtools_url.py` | Chrome DevTools MCP | 127.0.0.1・localhost以外のURLを拒否する |
