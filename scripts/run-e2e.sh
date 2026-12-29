@@ -2,7 +2,7 @@
 # E2Eテスト（Playwright）を、使い捨てのDBで実行する。開発用のDB・画像・ログ・ポートには触れない。
 #
 # 使い方（リポジトリのルートで実行）:
-#   scripts/run-e2e.sh                     5本すべて
+#   scripts/run-e2e.sh                     7本すべて
 #   scripts/run-e2e.sh e2e/m1-auth.spec.ts 1本に絞る（引数は playwright test にそのまま渡す）
 #
 # - PostgreSQLのコンテナ raisetimeline-postgres の中に、DB raisetimeline_e2e を作り、終わったら消す。

@@ -15,7 +15,7 @@ const API_ORIGIN = 'http://127.0.0.1:8092';
 
 export default defineConfig({
   testDir: './e2e',
-  // 5本はユーザーを別々に作るが、M-2は時計を操作するため、1本ずつ順に動かす
+  // テストごとにユーザーを別々に作るが、M-2は時計を操作するため、1本ずつ順に動かす
   workers: 1,
   fullyParallel: false,
   timeout: 90_000,
@@ -29,7 +29,7 @@ export default defineConfig({
     channel: 'chrome',
     headless: true,
     trace: 'off',
-    screenshot: 'off',
+    screenshot: 'only-on-failure',
     video: 'off',
   },
   webServer: [
