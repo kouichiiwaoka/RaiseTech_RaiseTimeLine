@@ -73,7 +73,7 @@ grep '<X-Request-Idの値>' backend/logs/raisetimeline.log
 
 ## 本番での起動
 
-本番の置き場所（AWSかどうか）は未決定です（[技術構成書の未決定事項](../docs/technical-architecture.md#未決定事項)）。決まったら、起動・停止・設定の渡し方を`docs/deployment.md`にまとめ、ここからリンクします。
+本番はAWSのECS Fargateで動かすと決めましたが、まだ作っていません（[技術構成書の本番の構成](../docs/technical-architecture.md#本番の構成)）。起動・停止の手順と設定の渡し方は、作るときに`docs/deployment.md`にまとめ、ここからリンクします。
 
 ## テスト
 

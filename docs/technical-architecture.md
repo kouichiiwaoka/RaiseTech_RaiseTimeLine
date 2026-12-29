@@ -62,7 +62,7 @@
 
 ## 全体の構造
 
-次の図はローカルの構造です。本番の構造は[本番の構成案](#本番の構成案awsで公開する場合)にあります。
+次の図はローカルの構造です。本番の構造は[本番の構成](#本番の構成)にあります。
 
 ```mermaid
 flowchart LR
@@ -78,39 +78,90 @@ flowchart LR
 
 ## ローカルと本番の違い
 
+本番はAWSに置くことを決めた段階で、まだ作っていません。本番の列は目標の設定です。
+
 | 項目 | ローカル | 本番 |
 |---|---|---|
-| 画面の配信 | Viteの開発サーバー（127.0.0.1:5175） | 未決定。AWSならEC2のnginxがビルドした画面を返す |
-| API | Spring Boot（127.0.0.1:8082） | 未決定。AWSならEC2のSpring Boot。8082番は外から受けない |
-| DB | Docker ComposeのPostgreSQL（127.0.0.1:5433）。パスワードの無いtrust方式 | 未決定。AWSならRDSのPostgreSQL。パスワードで接続する |
+| 画面の配信 | Viteの開発サーバー（127.0.0.1:5175） | ビルドした画面をS3に置き、CloudFrontから返す |
+| API | Spring Boot（127.0.0.1:8082） | ECS FargateのSpring Boot。8082番はALBからだけ受ける |
+| DB | Docker ComposeのPostgreSQL（127.0.0.1:5433）。パスワードの無いtrust方式 | RDSのPostgreSQL。パスワードとTLSで接続する |
 | 画像の保存先 | ローカルのディレクトリ（Gitの対象外） | Amazon S3 |
-| 通信 | HTTP | HTTPS。Cookieに`Secure`を付ける |
+| 秘密の値 | 要らない（JWTの鍵は未設定なら起動ごとに作る） | SSM Parameter Storeに置き、環境変数で渡す |
+| 通信 | HTTP | ブラウザとCloudFrontの間はHTTPS。Cookieに`Secure`を付ける |
 | 起動・停止の手順 | [backend/README.md](../backend/README.md#ローカルでの起動と停止) | 未決定。決まったら`docs/deployment.md`に書く |
 
 自動テストは、ローカルのDBとは別に、Testcontainersが使い捨てのPostgreSQLを立てて使います。E2Eテストは、ローカルのPostgreSQLのコンテナの中に使い捨てのDB`raisetimeline_e2e`を作り、画面を127.0.0.1:5185、APIを127.0.0.1:8092で動かします（`scripts/run-e2e.sh`）。パフォーマンステストは、同じコンテナの中に使い捨てのDB`raisetimeline_perf`を作り、APIを127.0.0.1:8093で動かします（`scripts/run-perf.sh`）。画面を測る`browser`では、ビルドした画面を127.0.0.1:5185で動かします。どちらも開発用のDB、画像、ログ、ポートとは分けています。
 
 監視の項目とログの設計は[監視運用設計書](monitoring-design.md)にあります。
 
-## 本番の構成案（AWSで公開する場合）
+## 本番の構成
 
-画像の保存先にAmazon S3を使うことは決定しています。サーバーをAWSに置くかは未決定で、次の図は、置く場合に考えているALB・EC2・RDSを前提にした案です。
+本番はAWSの東京リージョンに置き、サーバー（EC2）を持たない構成にします。まだ作っていません。
 
-![AWSの構成案。ブラウザからALB、EC2の順に通信し、EC2がRDSとS3を使う](diagrams/aws-architecture.drawio.svg)
+![AWSの構成。ブラウザはCloudFrontにつなぎ、画面はS3、APIは内部ALBを通してFargateのSpring Bootが返す。Spring BootがRDSと画像用のS3を使う](diagrams/aws-architecture.drawio.svg)
 
 図を変えるときは、元ファイルの[aws-architecture.drawio](diagrams/aws-architecture.drawio)をdraw.ioで編集し、SVGに書き出し直します。
 
-| 場所 | 役割と設定の案 |
+| 場所 | 役割と設定 |
 |---|---|
-| ALB | インターネットからの入口。HTTPSを受けてEC2へ渡す。2つ以上のAZのサブネットが要る |
-| EC2 | nginxがビルドしたReactの画面を返し、`/api`で始まるリクエストを同じEC2のSpring Bootへ渡す。画面とAPIが同じオリジンになり、CORSの設定が要らない。台数は1台から始める |
-| RDS | 投稿などのデータとリフレッシュトークンを保存する。インターネットからは接続できないようにする |
-| S3 | 投稿の画像を保存する。公開アクセスをすべて止め、読み書きはEC2のIAMロールだけに許可する |
+| CloudFront | インターネットからのただ1つの入口。HTTPSを受け、`/api/*`は内部ALBへ、ほかは画面用のS3へ渡す。画面とAPIが同じオリジンになり、CORSの設定が要らない |
+| S3（画面用） | ビルドしたReactの画面を置く。公開アクセスをすべて止め、CloudFrontからだけOAC（オリジンアクセスコントロール）で読める |
+| 内部ALB | CloudFrontのVPCオリジンから受けて、Fargateへ渡す。プライベートサブネットに置く。2つ以上のAZのサブネットが要る |
+| ECS Fargate | Spring Bootのコンテナを動かす。ARM、0.5 vCPU、メモリ2GBの1タスクから始める |
+| RDS | 投稿などのデータとリフレッシュトークンを保存する。PostgreSQL 18.7、`db.t4g.micro`、Single-AZ、gp3の20GB。プライベートサブネットに置き、インターネットからは接続できないようにする |
+| S3（画像用） | 投稿の画像を保存する。画面用とはバケットを分け、公開アクセスをすべて止め、読み書きはFargateのタスクロールだけに許可する |
+| そのほか | コンテナのイメージはECR、ログはCloudWatch Logs、秘密の値はSSM Parameter StoreのSecureStringに置く |
 
-- 通信はセキュリティグループで絞る。EC2の80番はALBからだけ、RDSの5432番はEC2からだけ受ける。Spring Bootの8082番は外から受けない。
-- nginxが受け取るリクエストの大きさの上限は、[エラーの応答](#エラーの応答)に書いた25MBに合わせる。標準の1MBのままだと画像を投稿できない。
-- EC2はパブリックサブネットに置く。プライベートサブネットに置くと、外への通信に有料のNATゲートウェイなどが要るためです。
-- 画像もALBとSpring Bootを通して返し、ログインしているかを確かめる。ブラウザからS3へは直接つながない。
-- リフレッシュトークンはRDSにあり、アクセストークンの署名の鍵を全台で同じにすれば、EC2を2台以上に増やしてもログインが続く。台の間で時刻がずれると、アクセストークンの期限の境目で401が出ることがある。
+### 構成を選んだ理由
+
+- ALBを置くのは、Fargateのタスクが作り直すたびに別のIPアドレスになり、CloudFrontの接続先に直接は指定できないためです。API Gatewayは[リクエストの上限が10MB](https://docs.aws.amazon.com/apigateway/latest/developerguide/http-api-quotas.html)で、25MBまで受ける画像の投稿が通りません。
+- ALBを内部向けにするのは、パスワードとトークンをインターネットに平文で流さないためです。独自ドメインが無いと、公開したALBに証明書を付けられません。VPCオリジンなら、CloudFrontとALBの間はインターネットを通りません。
+- Fargateをパブリックサブネットに置いてパブリックIPを付けるのは、ECRなどへの通信に有料のNATゲートウェイを使わないためです。外からの受信は、下のセキュリティグループで止めます。
+
+### 作るときに守る設定
+
+- 通信はセキュリティグループで絞る。ALBの80番はCloudFrontからだけ、Fargateの8082番はALBからだけ、RDSの5432番はFargateからだけ受ける。
+- `/api/*`はキャッシュを無効にし、`Authorization`ヘッダー・Cookie・クエリをすべてALBへ渡し、すべてのメソッドを許可する。
+- 画面のURL（`/posts/1`など）を直接開けるように、CloudFront Functionsで`/index.html`に書き換える。`/api/*`以外の経路だけに付ける。CloudFrontのカスタムエラーレスポンスは、APIの403と404までHTMLに変えるため使わない。
+- 画面を返す応答に、CloudFrontでCSPなどのヘッダーを付ける。`img-src`に`blob:`を含める理由は[ログインの方式](#ログインの方式)にある。
+- [VPCオリジンの条件](https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/private-content-vpc-origins.html)に合わせ、ALBのサブネットはAZ IDが`apne1-az3`のAZを避け、VPCにインターネットゲートウェイを付ける。
+- CloudFrontは従量課金で使う。定額の[FreeとProのプラン](https://aws.amazon.com/cloudfront/pricing/)は、VPCの中のオリジンに対応していない。
+- CloudFrontがALBの応答を待つ時間は[標準で30秒](https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/DownloadDistValuesOrigin.html)。大きい画像4枚の投稿にかかる時間を測り、足りなければ延ばす。
+- 画像もSpring Bootを通して返し、ログインしているかを確かめる。ブラウザやCloudFrontから画像用のS3へは直接つながない。
+- 画像用のS3へは、無料のゲートウェイエンドポイントを通す。タスクロールには`s3:ListBucket`も付ける。無いと、[ファイルが無いときに404でなく403が返り](https://docs.aws.amazon.com/AmazonS3/latest/API/API_GetObject.html)、欠落と権限の誤りを見分けられない。
+- 画像の展開に約320MBを使うため、`MaxRAMPercentage`でヒープの上限を広げる。標準の4分の1（2GBなら512MB）のままにしない。
+- ALBのヘルスチェックには`/api/health`を使う。DBが止まると503になり、ECSがタスクを作り直し続けるため、止めるときはFargateを0タスクにしてからRDSを止める。
+- リフレッシュトークンはRDSにあり、アクセストークンの署名の鍵を全タスクで同じにすれば、タスクを2つ以上に増やしてもログインが続く。タスクの間で時刻がずれると、アクセストークンの期限の境目で401が出ることがある。
+
+### 費用の目安
+
+東京リージョンで月に730時間動かし続けた場合の、税別の金額です（2026年12月29日に確認）。
+
+| 項目 | 単価 | 月額 |
+|---|---|---|
+| Fargate（ARM、0.5 vCPU、2GB） | 1 vCPUが1時間0.04045ドル、1GBが1時間0.00442ドル | 約21.2ドル |
+| FargateのパブリックIPv4アドレス | 1時間0.005ドル | 約3.7ドル |
+| ALB | 1時間0.0243ドル | 約17.7ドル |
+| RDS（`db.t4g.micro`と20GB） | 1時間0.025ドル、1GBが月0.138ドル | 約21.0ドル |
+| 合計 | - | 約64ドル |
+
+- S3、ECR、CloudWatch Logs、CloudFrontと、ALBの処理量（LCU）の費用は含めていない。VPCオリジンの追加料金の有無は確かめられていない。
+- [RDS](https://www.issoh.co.jp/md/tech/17883)と、[FargateとALB](https://www.issoh.co.jp/tech/details/17869/)の単価は、AWSの価格表（2026年12月10日版）を載せた第三者の記事による。作る前にAWSの料金計算ツールで確かめ直す。パブリックIPv4の単価は[AWSの料金表](https://aws.amazon.com/vpc/pricing/)による。
+- 使わない間にFargateを0タスクにし、RDSを止めると下がる。ALBとRDSのストレージの費用は残る。止めたRDSは[7日たつと自動で起動する](https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/USER_StopInstance.html)。
+
+### 本番のためにアプリで変える箇所
+
+どれもまだ実装していません。
+
+| 箇所 | 今 | 本番で要る形 |
+|---|---|---|
+| 画像の保存 | `LocalImageStorage`だけ | `ImageStorage`のS3版を足し、設定で切り替える |
+| 待ち受けるアドレス（`server.address`） | `127.0.0.1` | `0.0.0.0`。`127.0.0.1`のままではALBから届かない |
+| DBの接続先（`spring.datasource`） | ローカルのDBに固定 | 接続先、ユーザー、パスワードを環境変数で渡す |
+| トークン（`app.jwt`） | `require-secret`と`cookie-secure`が`false` | どちらも`true` |
+| ログ（`logging`） | JSONはファイルだけに出す | 標準出力にJSONで出す |
+| API仕様書（`springdoc`） | 有効 | 無効 |
+| コンテナ | Dockerfileが無い | Temurin 25のイメージで作る |
 
 ## ログインの方式
 
@@ -266,6 +317,7 @@ RaiseTechの前の課題のアプリ（5173・8080・5432と、5174・8081・330
 
 | 項目 | 決める時期 |
 |---|---|
-| 本番のサーバーをAWS（ALB・EC2・RDS）に置くか、費用、独自ドメインとHTTPSの証明書、本番の起動の手順 | アプリがローカルで動いた後 |
+| 独自ドメインを使うか（使わなければ`cloudfront.net`のドメインとその証明書で始められる）、動かす時間（常にか、確認や発表のときだけか） | AWSのリソースを作る前 |
+| 本番の起動・停止・更新の手順 | Terraformを作るとき |
 | 画面のデータ取得とフォームのライブラリ、CSSの書き方 | アプリの土台を作るとき |
 | 画面の技術とライブラリのパッチ版 | 画面の土台を作るとき |
