@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { validateSignup } from './validation';
 
-const ok = { email: 'a@example.com', password: 'password', handle: 'abc', displayName: '花子' };
+// 招待コードはAPIだけが確かめるため、空でも誤りにしない
+const ok = { email: 'a@example.com', password: 'password', handle: 'abc', displayName: '花子', inviteCode: '' };
 const errorOf = (patch: Partial<typeof ok>) => validateSignup({ ...ok, ...patch });
 
 describe('T-2 登録の入力ルールの境界', () => {

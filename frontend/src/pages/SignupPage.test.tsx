@@ -15,9 +15,15 @@ beforeEach(() => {
   mocks.signIn.mockReset();
 });
 
-const LABELS = { email: 'メールアドレス', password: 'パスワード', handle: 'ユーザーID', displayName: '表示名' };
+const LABELS = { email: 'メールアドレス', password: 'パスワード', handle: 'ユーザーID', displayName: '表示名', inviteCode: '招待コード' };
 type Key = keyof typeof LABELS;
-const VALID: Record<Key, string> = { email: 'hanako@example.com', password: 'password123', handle: 'hanako', displayName: '山田花子' };
+const VALID: Record<Key, string> = {
+  email: 'hanako@example.com',
+  password: 'password123',
+  handle: 'hanako',
+  displayName: '山田花子',
+  inviteCode: 'DummyInviteCode1',
+};
 const field = (key: Key) => screen.getByLabelText(LABELS[key]);
 const alert = () => screen.getByRole('alert');
 const fill = (key: Key, value: string) => fireEvent.change(field(key), { target: { value } });
@@ -62,11 +68,32 @@ describe('SignupPage 送信', () => {
     const response = { accessToken: 'a1' };
     mocks.signup.mockResolvedValue(response);
     // 半角の空白はtype="email"の入力欄が先に除くため、入力欄が除かない全角の空白で確かめる
-    const router = await submit({ email: '　Hanako@Example.com　', handle: ' hanako ', displayName: ' 山田花子 ' });
+    const router = await submit({ email: '　Hanako@Example.com　', handle: ' hanako ', displayName: ' 山田花子 ', inviteCode: '　DummyInviteCode1 ' });
     expect(await screen.findByText('移った')).toBeInTheDocument();
     expect(mocks.signup.mock.calls).toEqual([[VALID]]);
     expect(mocks.signIn.mock.calls).toEqual([[response]]);
     expect(router.state.historyAction).toBe('REPLACE');
+  });
+
+  it('SU-9 招待コードが空でも、画面では誤りにせず空のまま送る', async () => {
+    mocks.signup.mockReturnValue(new Promise(() => {}));
+    await submit({ inviteCode: '' });
+    expect(mocks.signup.mock.calls).toEqual([[{ ...VALID, inviteCode: '' }]]);
+    expect(field('inviteCode')).not.toHaveAttribute('aria-invalid');
+  });
+
+  it('SU-10 招待コードの400は理由を項目の下に出してフォーカスし、すべての入力を残す', async () => {
+    reject(400, [{ field: 'inviteCode', message: '招待コードが違います' }]);
+    await submit();
+    expect(field('inviteCode')).toHaveAccessibleDescription('運営から案内されたコード。大文字と小文字を区別します 招待コードが違います');
+    expect(field('inviteCode')).toHaveFocus();
+    expect(alert()).toBeEmptyDOMElement();
+    for (const key of Object.keys(VALID) as Key[]) expect(field(key)).toHaveValue(VALID[key]);
+    expect(screen.getByRole('button', { name: '登録する' })).toBeEnabled();
+    // 配られた値を見て確かめながら入れるため、伏せ字にせず、自動の大文字と自動入力を止める
+    expect(field('inviteCode')).not.toHaveAttribute('type', 'password');
+    expect(field('inviteCode')).toHaveAttribute('autocapitalize', 'none');
+    expect(field('inviteCode')).toHaveAttribute('autocomplete', 'off');
   });
 
   it.each<[number, Key, string]>([

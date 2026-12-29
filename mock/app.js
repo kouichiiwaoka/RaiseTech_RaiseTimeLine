@@ -528,26 +528,39 @@ function field(id, label, hint, attrs) {
   return { input, err, node: el('div', { class: 'field' }, el('label', { for: id }, label), hint ? el('p', { class: 'hint' }, hint) : null, input, err) };
 }
 
+// 本物はAPIが確かめる。値は架空
+const INVITE_CODE = 'MockInviteCode01';
+const MAX_LOGIN_FAILURES = 5;
+const LOGIN_LOCK = 15 * MIN;
+// メールアドレスごとの、続けて失敗した回数と、0回に戻る時刻
+const loginFailures = new Map();
+
 function viewSignup(query) {
   const email = field('email', 'メールアドレス', 'ほかのユーザーには表示されません', { type: 'email', autocomplete: 'email', 'data-autofocus': true });
   const pw = field('password', 'パスワード', '半角の英字・数字・記号で8文字以上', { type: 'password', autocomplete: 'new-password' });
   const handle = field('handle', 'ユーザーID', '半角の英小文字・数字・_で3〜15文字', { autocomplete: 'username' });
   const name = field('name', '表示名', '30文字まで');
+  const invite = field('invite', '招待コード', '運営から案内されたコード。大文字と小文字を区別します', { autocomplete: 'off', autocapitalize: 'none', spellcheck: 'false' });
   const submit = el('button', { class: 'btn primary', type: 'submit' }, '登録する');
   const form = el('form', { class: 'form', novalidate: true },
-    el('h1', {}, 'ユーザー登録'), email.node, pw.node, handle.node, name.node, submit,
-    el('p', {}, 'アカウントをお持ちの方 ', el('a', { href: '#/login' + (query.get('next') ? '?next=' + encodeURIComponent(query.get('next')) : '') }, 'ログインへ')));
+    el('h1', {}, 'ユーザー登録'), email.node, pw.node, handle.node, name.node, invite.node, submit,
+    el('p', {}, 'アカウントをお持ちの方 ', el('a', { href: '#/login' + (query.get('next') ? '?next=' + encodeURIComponent(query.get('next')) : '') }, 'ログインへ')),
+    el('p', { class: 'demo-note' }, 'モック用の架空の招待コード：' + INVITE_CODE));
   form.addEventListener('submit', async (e) => {
     e.preventDefault();
-    const v = { email: email.input.value.trim().toLowerCase(), pw: pw.input.value, handle: handle.input.value.trim(), name: name.input.value.trim() };
+    const v = { email: email.input.value.trim().toLowerCase(), pw: pw.input.value, handle: handle.input.value.trim(), name: name.input.value.trim(), invite: invite.input.value.trim() };
+    // 本物と同じく、招待コードが違えば、登録済みかどうかは知らせない
+    const invited = v.invite === INVITE_CODE;
     email.err.textContent = !v.email ? 'メールアドレスを入力してください'
       : !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v.email) || v.email.length > 254 ? 'メールアドレスの形式で入力してください'
-        : db.users.some((u) => u.email === v.email) ? 'このメールアドレスは使えません' : '';
+        : invited && db.users.some((u) => u.email === v.email) ? 'このメールアドレスは使えません' : '';
     pw.err.textContent = !/^[\x21-\x7e]{8,72}$/.test(v.pw) ? 'パスワードは半角の英字・数字・記号で8〜72文字です' : '';
     handle.err.textContent = !/^[a-z0-9_]{3,15}$/.test(v.handle) ? 'ユーザーIDは半角の英小文字・数字・_で3〜15文字です'
-      : findUser(v.handle) ? 'このユーザーIDは使えません' : '';
+      : invited && findUser(v.handle) ? 'このユーザーIDは使えません' : '';
     name.err.textContent = !v.name ? '表示名を入力してください' : [...v.name].length > 30 ? '表示名は30文字までです' : '';
-    const bad = [email, pw, handle, name].find((f) => f.err.textContent);
+    const others = [email, pw, handle, name].some((f) => f.err.textContent);
+    invite.err.textContent = others || invited ? '' : v.invite ? '招待コードが違います' : '招待コードを入力してください';
+    const bad = [email, pw, handle, name, invite].find((f) => f.err.textContent);
     if (bad) { bad.input.focus(); return; }
     submit.disabled = true; submit.textContent = '送信中';
     await wait();
@@ -574,7 +587,17 @@ function viewLogin(query) {
     submit.disabled = true; submit.textContent = '送信中';
     await wait();
     submit.disabled = false; submit.textContent = 'ログイン';
-    const u = db.users.find((x) => x.email === email.input.value.trim().toLowerCase() && x.password === pw.input.value);
+    const address = email.input.value.trim().toLowerCase();
+    const past = loginFailures.get(address);
+    const failed = past && past.until > Date.now() ? past.count : 0;
+    if (failed >= MAX_LOGIN_FAILURES) {
+      formErr.textContent = 'ログインの失敗が続いたため、しばらくログインできません。15分ほどたってからもう一度お試しください';
+      return;
+    }
+    const u = db.users.find((x) => x.email === address && x.password === pw.input.value);
+    if (u) loginFailures.delete(address);
+    // 本物と同じく、空の項目があれば数えない
+    else if (address && pw.input.value) loginFailures.set(address, { count: failed + 1, until: Date.now() + LOGIN_LOCK });
     if (!u) { formErr.textContent = 'メールアドレスかパスワードが違います'; pw.input.value = ''; pw.input.focus(); return; }
     setSession(u.handle);
     navigate(next || '/');

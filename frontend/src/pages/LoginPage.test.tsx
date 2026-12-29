@@ -67,6 +67,20 @@ describe('LoginPage', () => {
     expect(screen.getByRole('button', { name: 'ログイン' })).toBeEnabled();
   });
 
+  it.each([
+    ['APIの文言', 'しばらくログインできません', 'しばらくログインできません'],
+    ['文言が無ければ送信できなかった', '', '送信できませんでした。もう一度お試しください'],
+  ])('LG-7 429なら%sと出し、入力を残してフォーカスを移さず、送り直せる', async (_, message, shown) => {
+    mocks.login.mockRejectedValue(new ApiError(429, message));
+    await submit();
+    expect(alert().textContent).toBe(shown);
+    expect(email()).toHaveValue('hanako@example.com');
+    expect(password()).toHaveValue('password123');
+    expect(password()).not.toHaveFocus();
+    expect(screen.getByRole('button', { name: 'ログイン' })).toBeEnabled();
+    expect(mocks.signIn).not.toHaveBeenCalled();
+  });
+
   it('LG-4・LG-5 期限切れの文言は送ると消え、送信中は再度送れない', async () => {
     mocks.expired = true;
     mocks.login.mockReturnValue(new Promise(() => {}));

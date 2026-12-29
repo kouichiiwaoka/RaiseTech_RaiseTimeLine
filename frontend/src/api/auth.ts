@@ -20,6 +20,8 @@ export interface SignupInput {
   password: string;
   handle: string;
   displayName: string;
+  /** 要るかどうかはAPIの設定で変わるため、空でも送り、APIに確かめさせる。 */
+  inviteCode: string;
 }
 
 export const signup = (body: SignupInput) => request<AuthResponse>('/api/auth/signup', { method: 'POST', body });
