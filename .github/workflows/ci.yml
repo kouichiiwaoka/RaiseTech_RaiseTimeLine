@@ -39,7 +39,6 @@ jobs:
         id: diff
         run: |
           git diff --name-only --no-renames HEAD^1 HEAD
-          exit 1 # 判定の失敗の確認用。次のコミットで打ち消す
           status=0
           git diff --quiet --no-renames HEAD^1 HEAD -- . ':(exclude)*.md' ':(exclude)docs' ':(exclude)test-questions' || status=$?
           case "$status" in
