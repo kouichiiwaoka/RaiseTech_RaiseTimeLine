@@ -41,7 +41,8 @@ public class ImageController {
         try {
             in = storage.open(image.storageKey());
         } catch (NoSuchFileException e) {
-            // DBに情報があるのにファイルが無い。利用者には無い画像と同じに見せ、調べられるようにログに残す
+            // DBに情報があるのにファイルが無い。利用者には無い画像と同じに見せ、調べられるようにログに残す。
+            // 監視の条件（infra/terraform/monitoring.tf）がこの文言を見ている。変えるときは一緒に変える
             log.error("画像のファイルがありません storage_key={}", image.storageKey());
             throw notFound();
         }

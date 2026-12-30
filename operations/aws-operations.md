@@ -1,6 +1,6 @@
 # AWSの操作
 
-AWSとTerraformを操作するときの決まり。使うサービスと設定は[技術構成書の本番の構成](../docs/technical-architecture.md#本番の構成)が正本。`infra/bootstrap`のstateのバケットと予算の通知、`infra/terraform`のネットワーク、RDS、画像用のS3、ECR、秘密の値、内部ALB、ECS Fargate、画面用のS3、CloudFrontのコードがある。`infra/terraform`の分は、使わない間は`destroy`されている。
+AWSとTerraformを操作するときの決まり。使うサービスと設定は[技術構成書の本番の構成](../docs/technical-architecture.md#本番の構成)が正本。`infra/bootstrap`のstateのバケットと予算の通知、`infra/terraform`のネットワーク、RDS、画像用のS3、ECR、秘密の値、内部ALB、ECS Fargate、画面用のS3、CloudFront、監視のアラームのコードがある。`infra/terraform`の分は、使わない間は`destroy`されている。
 
 ## 決まっていること
 
@@ -77,7 +77,7 @@ AWSとTerraformを操作するときの決まり。使うサービスと設定�
 
 ## APIと画面の配置
 
-作る、更新する、前の版に戻す、消すときの手順は[デプロイ手順](../docs/deployment.md)が正本。守ることは次のとおり。
+作る、更新する、前の版に戻す、異常を確かめる、消すときの手順は[デプロイ手順](../docs/deployment.md)が正本。守ることは次のとおり。
 
 - `plan`と`apply`には、動かすイメージのタグを`-var api_image_tag=<タグ>`で渡す。`destroy`には要らない。
 - 招待コードを確かめない古い版（`4dbaa97`より前）のタグを渡さない。誰でも登録できる状態で公開されるため。
