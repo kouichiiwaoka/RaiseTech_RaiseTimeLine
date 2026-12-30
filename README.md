@@ -6,7 +6,7 @@
 
 ## ローカルでの起動
 
-ローカルでのAPIとDBの起動・停止、テストの方法は[backend/README.md](backend/README.md)、画面の起動とテスト、画面・API・DBをつないだE2Eテストは[frontend/README.md](frontend/README.md)にあります。本番はAWSにあり、確認や発表のときだけ動かします（[本番の構成](docs/technical-architecture.md#本番の構成)、[AWSの操作](operations/aws-operations.md)）。
+ローカルでのAPIとDBの起動・停止、テストの方法は[backend/README.md](backend/README.md)、画面の起動とテスト、画面・API・DBをつないだE2Eテストは[frontend/README.md](frontend/README.md)にあります。本番はAWSにあり、確認や発表のときだけ動かします（[本番の構成](docs/technical-architecture.md#本番の構成)、[デプロイ手順](docs/deployment.md)）。
 
 ## 設計書
 
@@ -17,6 +17,7 @@
 | [画面設計書](docs/screen-design.md) | 画面一覧、画面遷移、表示する項目と文言 |
 | [データベース設計書](docs/database-design.md) | ER図、テーブル定義、データの扱い方 |
 | [技術構成書](docs/technical-architecture.md) | 使う技術、全体の構造、APIの一覧 |
+| [デプロイ手順](docs/deployment.md) | 本番を作る、更新する、前の版に戻す、消すときの手順 |
 | [監視運用設計書](docs/monitoring-design.md) | 監視する項目と異常の条件、ログの設計と読み方、異常が起きたときの流れ |
 | [受入条件](docs/acceptance-criteria.md) | 初期版が満たすべき条件 |
 | [テスト計画書](docs/test-plan.md) | テストの範囲、方針、種類と環境、取り入れていない手法 |

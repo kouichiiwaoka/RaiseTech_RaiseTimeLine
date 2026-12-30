@@ -57,6 +57,9 @@ Agentツールで起動する。読み取り専用のレビューには、Edit�
 | `scripts/stop-local.sh` | 停止 |
 | `scripts/run-e2e.sh` | E2Eテストを使い捨てのDBで実行する |
 | `scripts/run-perf.sh` | パフォーマンステストを使い捨てのDBと架空のデータで実行する |
+| `scripts/push-api-image.sh` | mainに入ったコミットのAPIのイメージをビルドし、本番のECRにpushする |
+| `scripts/deploy-frontend.sh` | mainに入ったコミットの画面をビルドし、本番のS3に置く |
+| `scripts/check-production.sh` | 本番に配置した後の確認。本番のデータと設定は変えない |
 
 ### 実行するとき
 

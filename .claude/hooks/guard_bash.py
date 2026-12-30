@@ -66,7 +66,7 @@ READERS = {
 # 直接実行を検査して通す scripts/ のスクリプト（追加したら settings.json の allow にも加える）
 PROJECT_SCRIPTS = {
     "break-and-test.sh", "update-issue.sh", "start-backend.sh", "stop-local.sh", "wait-backend.sh",
-    "run-e2e.sh", "run-perf.sh",
+    "run-e2e.sh", "run-perf.sh", "push-api-image.sh", "deploy-frontend.sh", "check-production.sh",
 }
 # 引数を取らないスクリプト。引数が付いていれば確認にする（追加したらここにも登録する）
 NO_ARG_SCRIPTS = {"start-backend.sh", "stop-local.sh", "wait-backend.sh"}

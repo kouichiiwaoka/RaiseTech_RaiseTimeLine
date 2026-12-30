@@ -1,5 +1,5 @@
 # ビルドした画面（frontend/dist）を置くバケット。読めるのは、このアプリのCloudFront（cloudfront.tf）だけ。
-# ファイルは中身が入れ替わるたびに置き直すため、Terraformでは管理しない（operations/aws-operations.md「画面の配置」）。
+# ファイルは中身が入れ替わるたびに置き直すため、Terraformでは管理しない（docs/deployment.md「画面を更新する」）。
 
 resource "aws_s3_bucket" "frontend" {
   # バケット名は全世界で一意のため、アカウントIDを付ける

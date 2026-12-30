@@ -4,6 +4,17 @@ variable "api_image_tag" {
   default     = ""
 }
 
+variable "api_desired_count" {
+  description = "動かすAPIのタスクの数。イメージがまだ無い最初の apply だけ 0 を渡す（docs/deployment.md「本番を作る」）"
+  type        = number
+  default     = 1
+
+  validation {
+    condition     = contains([0, 1], var.api_desired_count)
+    error_message = "api_desired_count は 0 か 1 で指定してください。"
+  }
+}
+
 variable "aws_account_id" {
   description = "接続を許すAWSアカウントのID。terraform.tfvars に書き、リポジトリには含めない"
   type        = string

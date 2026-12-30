@@ -15,7 +15,7 @@ AWSとTerraformを操作するときの決まり。使うサービスと設定�
 | 動かす時間 | 確認や発表のときだけ。使わない間は`infra/terraform`のリソースをデータも含めてすべて`destroy`する（[使わない間の`destroy`](#使わない間のdestroy)） |
 | 予算の通知 | AWS Budgetsで、アカウント全体の費用が月5ドルを超えたらメールで知らせる。`destroy`のし忘れに気付くために置く。通知だけで、リソースは自動で消えない。`destroy`で消えないよう`infra/bootstrap`で作る |
 | Terraformの品質の確認 | [check-terraform-quality](../.claude/skills/check-terraform-quality/SKILL.md)スキルで確かめる |
-| 配置・起動・停止のスクリプト | 前の課題のものはEC2用のため移さず、Fargateに合わせて新しく作る。まだ作っていない |
+| 配置のスクリプト | `scripts/push-api-image.sh`、`scripts/deploy-frontend.sh`、`scripts/check-production.sh`。作成と停止は、変わるものを見てから進めるため、`terraform`のコマンドで行う（[デプロイ手順](../docs/deployment.md)） |
 
 予算の通知先のメールアドレスとAWSアカウントのIDは、リポジトリの文書とコードに書かない。
 
@@ -48,7 +48,6 @@ AWSとTerraformを操作するときの決まり。使うサービスと設定�
 - 作り直した後は、APIのイメージと画面を配置し直す。
 - オーナーに依頼された作業の中で実行する。実行の前に消えるものを報告し、返事を待たずに進める。
 - 終わったら、`infra/terraform`のstateにリソースが残っていないことを確かめる。残ると費用がかかり続けるため。
-- CloudFrontを含めた`destroy`はまだ試していない。VPCオリジンのためにAWSが作るセキュリティグループとネットワークインターフェースが残り、VPCの削除が止まることがないかを確かめる。
 
 ## リソースを変更するとき
 
@@ -62,6 +61,7 @@ AWSとTerraformを操作するときの決まり。使うサービスと設定�
 | 操作 | 扱い |
 |---|---|
 | `terraform -chdir=infra/terraform apply`と`destroy`（`-auto-approve`などを付けた形も含む） | 確認なし |
+| `scripts/push-api-image.sh`、`scripts/deploy-frontend.sh`、`scripts/check-production.sh` | 確認なし。配置できるのは`origin/main`に入ったコミットだけ |
 | `infra/terraform`の外にある計画ファイルを渡す`apply` | 確認。計画ファイルは、作った場所の構成とstateを使うため |
 | `infra/bootstrap`など、ほかの場所での`apply`と`destroy` | 確認 |
 | `-chdir`の無い`apply`と`destroy` | 確認 |
@@ -75,37 +75,15 @@ AWSとTerraformを操作するときの決まり。使うサービスと設定�
 - IAMユーザーやアクセスキーの作成
 - Terraform以外で作られたリソースの削除
 
-## APIのイメージの配置
+## APIと画面の配置
 
-`infra/terraform`の`plan`と`apply`には、動かすイメージのタグを`-var api_image_tag=<タグ>`で渡す。最後に指定したタグは`terraform -chdir=infra/terraform output api_image_tag`で分かる。起動に失敗して前の版に戻ったときは、動いているタグと違う。`destroy`には要らない。
+作る、更新する、前の版に戻す、消すときの手順は[デプロイ手順](../docs/deployment.md)が正本。守ることは次のとおり。
 
-1. コミット済みのコードから、リポジトリのルートでビルドする。タグは同じ名前で上書きできないため、コミットの短いSHAにする。
-   `docker buildx build --platform linux/arm64 --provenance=false -t <ECRのURL>:<タグ> --load backend`
-2. ECRにログインする。このコマンドは認証情報を扱うためクロには禁止で、オーナーが自分の端末で実行する。有効な時間は12時間。
-   `aws ecr get-login-password --profile raisetimeline --region ap-northeast-1 | docker login --username AWS --password-stdin "$(terraform -chdir=infra/terraform output -raw ecr_repository_url | cut -d/ -f1)"`
-3. `docker push <ECRのURL>:<タグ>`でpushする。
-4. `terraform -chdir=infra/terraform apply -var api_image_tag=<タグ>`で、タスクを入れ替える。
-
-`destroy`の後はECRも消えているため、次の順で作り直す。最初の`apply`は、イメージが無いためECSのサービスで失敗する見込みで、この順はまだ試していない。
-
-1. これからpushするタグを渡して、上の4を実行する。ECRなどが作られ、ECSのサービスで失敗する。
-2. 上の1から4を順に実行する。
-3. [画面の配置](#画面の配置)を行う。
-
-招待コードを確かめない古い版（`4dbaa97`より前）のタグを渡さない。誰でも登録できる状態で公開されるため。`apply`の後は、次の2つを確かめてからURLを配る。
-
-- `aws ecs describe-services`の`taskDefinition`が指すタスク定義の`image`が、渡したタグになっている。
-- 配るURLの`/api/auth/signup`へ、招待コードの無い架空の登録を送ると400になり、`errors`に`inviteCode`が入る。
-
-## 画面の配置
-
-ビルドした画面を、画面用のS3のバケットに置く。`infra/terraform`の`apply`の後に、リポジトリのルートで行う。バケット名は`terraform -chdir=infra/terraform output frontend_bucket`、利用者に配るURLは`output app_url`で分かる。どちらもIssue・PRに貼らない。
-
-1. `npm run build --prefix frontend`でビルドする。依存が入っていなければ、先に`npm ci --prefix frontend`を実行する。
-2. `aws s3 cp frontend/dist/assets s3://<バケット名>/assets --recursive --cache-control "public, max-age=31536000, immutable" --profile raisetimeline`で、名前に中身のハッシュが入るファイルを置く。
-3. `aws s3 cp frontend/dist/index.html s3://<バケット名>/index.html --cache-control no-cache --profile raisetimeline`で、入口のHTMLを置く。
-
-`index.html`は最後に置く。先に置くと、まだ無いファイルを読みに行って画面が開かないため。`index.html`はほぼキャッシュされないため、CloudFrontのキャッシュの削除は要らない。前の版の`assets/`は消さずに残す。前の画面を開いている人のため。
+- `plan`と`apply`には、動かすイメージのタグを`-var api_image_tag=<タグ>`で渡す。`destroy`には要らない。
+- 招待コードを確かめない古い版（`4dbaa97`より前）のタグを渡さない。誰でも登録できる状態で公開されるため。
+- `apply`か画面の配置の後は、`scripts/check-production.sh`がすべて`OK`になるまでURLを配らない。
+- ECRへのログインは認証情報を扱うため、クロには禁止で、オーナーが実行する。
+- URL、バケット名、ECRのURLをIssue・PRに貼らない。
 
 ## 秘密の値
 

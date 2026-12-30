@@ -70,7 +70,7 @@ resource "aws_ecs_service" "api" {
   name            = "api"
   cluster         = aws_ecs_cluster.main.id
   task_definition = aws_ecs_task_definition.api.arn
-  desired_count   = 1
+  desired_count   = var.api_desired_count
   launch_type     = "FARGATE"
 
   # 0.5 vCPUでは起動に時間がかかるため、この間はヘルスチェックの失敗で作り直さない
