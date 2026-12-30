@@ -2,7 +2,7 @@
 
 Terraformで作ったAWSの設定を、AWSコンソール（ブラウザの管理画面）のどこで見られるかを、インフラを初めて学ぶ人のためにまとめたメモです。`destroy`で消す前に、コードと実物を見比べるために使います。
 
-構成の正本は[技術構成書の本番の構成](../docs/technical-architecture.md#本番の構成)、作成・配置・削除の手順は[AWSの操作](../operations/aws-operations.md)です。本書と食い違ったら、そちらとTerraformのコードを正とします。
+構成の正本は[技術構成書の本番の構成](../docs/technical-architecture.md#本番の構成)、作成・配置・削除の手順は[デプロイ手順](../docs/deployment.md)です。本書と食い違ったら、そちらとTerraformのコードを正とします。
 
 各章は同じ順で書いています。まず役割、次にTerraformのコードの抜粋、最後に「どの画面の、どの項目が、コードのどの行に当たるか」の表です。コードは要点だけを抜き出しているため、全文はリンク先のファイルで読んでください。
 
@@ -340,14 +340,14 @@ resource "aws_ecs_task_definition" "api" {
 }
 
 resource "aws_ecs_service" "api" {
-  desired_count = 1                              # タスクを1つ動かし続ける
+  desired_count = var.api_desired_count          # 既定は1。タスクを1つ動かし続ける
 }
 ```
 
 | 見る画面 | 見る項目と値 | `ecs.tf`のコード |
 |---|---|---|
 | ECS → クラスター → `raisetech-raisetimeline` | サービス`api`がある | `aws_ecs_cluster.main`、`aws_ecs_service.api` |
-| サービス`api`の概要 | 必要なタスクが1、実行中が1 | `desired_count = 1` |
+| サービス`api`の概要 | 必要なタスクが1、実行中が1 | `desired_count`（既定は1） |
 | サービス`api`のネットワークの設定 | サブネットがパブリックの2つ、グループが`raisetech-raisetimeline-api`、パブリックIPの割り当てがオン | `network_configuration` |
 | サービス`api`のデプロイの設定 | サーキットブレーカーとロールバックが有効 | `deployment_circuit_breaker` |
 | サービス`api` →「タスク」→ 動いているタスク | パブリックIPとプライベートIPが付いている | `assign_public_ip = true` |

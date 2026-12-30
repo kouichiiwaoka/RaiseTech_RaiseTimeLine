@@ -1,6 +1,6 @@
 # PRで、静的解析とテストをすべて実行する。文書だけのPRでは飛ばす（operations/testing-rules.md 第3章）。
 #
-# - 5つのジョブ（changes以外）の成功が、mainへのマージの条件になっている（operations/git-workflow.md「mainの保護」）。
+# - 5つのジョブ（changesとbackend-image以外）の成功が、mainへのマージの条件になっている（operations/git-workflow.md「mainの保護」）。
 #   ジョブの名前を変えるときは、GitHubのルールセットの必須チェックも一緒に変える。
 # - 文書だけのPRは、onのpathsではなくジョブのifで飛ばす。ifで飛ばしたジョブは成功として扱われるが、
 #   pathsで絞ると必須のチェックが届かず、マージできなくなるため。
@@ -22,7 +22,7 @@ concurrency:
 
 jobs:
   # 変更が文書だけかを調べる。文書は*.md、docs/、test-questionsで、それ以外はすべてコードとして扱う。
-  # 5つのジョブはdocs_onlyがtrueのときだけ飛ばす。このジョブが失敗すると値が空になり、5つとも動く
+  # ほかのジョブはdocs_onlyがtrueのときだけ飛ばす。このジョブが失敗すると値が空になり、すべて動く
   changes:
     runs-on: ubuntu-24.04
     timeout-minutes: 5
@@ -103,6 +103,21 @@ jobs:
                   total[name] += int(suite.get(name))
           print(total)
           EOF
+
+  # 本番のイメージがビルドできるかだけを確かめる。RDSのCAや元のイメージが変わると、コードを変えなくても失敗する。
+  # 関係の無いPRまで止めないため、マージの条件（必須チェック）に入れない
+  backend-image:
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.docs_only != 'true' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # ARMの段ではコマンドを動かさない（COPYとADDだけ）ため、エミュレーションの準備は要らない
+      - name: 本番のイメージをビルド
+        run: docker buildx build --pull --platform linux/arm64 --provenance=false backend
 
   frontend-lint:
     needs: changes

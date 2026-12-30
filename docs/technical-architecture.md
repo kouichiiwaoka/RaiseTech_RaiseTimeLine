@@ -91,7 +91,7 @@ flowchart LR
 | 画像の保存先 | ローカルのディレクトリ（Gitの対象外） | Amazon S3 |
 | 秘密の値 | 要らない（JWTの鍵は未設定なら起動ごとに作る） | SSM Parameter Storeに置き、環境変数で渡す |
 | 通信 | HTTP | ブラウザとCloudFrontの間はHTTPS。Cookieに`Secure`を付ける |
-| 起動・停止の手順 | [backend/README.md](../backend/README.md#ローカルでの起動と停止) | 未決定。決まったら`docs/deployment.md`に書く |
+| 起動・停止の手順 | [backend/README.md](../backend/README.md#ローカルでの起動と停止) | [デプロイ手順](deployment.md) |
 
 自動テストは、ローカルのDBとは別に、Testcontainersが使い捨てのPostgreSQLを立てて使います。E2Eテストは、ローカルのPostgreSQLのコンテナの中に使い捨てのDB`raisetimeline_e2e`を作り、画面を127.0.0.1:5185、APIを127.0.0.1:8092で動かします（`scripts/run-e2e.sh`）。パフォーマンステストは、同じコンテナの中に使い捨てのDB`raisetimeline_perf`を作り、APIを127.0.0.1:8093で動かします（`scripts/run-perf.sh`）。画面を測る`browser`では、ビルドした画面を127.0.0.1:5185で動かします。どちらも開発用のDB、画像、ログ、ポートとは分けています。
 
@@ -411,6 +411,5 @@ RaiseTechの前の課題のアプリ（5173・8080・5432と、5174・8081・330
 
 | 項目 | 決める時期 |
 |---|---|
-| 本番の起動・停止・更新の手順 | 本番の配置・起動・停止のスクリプトを作るとき |
 | 画面のデータ取得とフォームのライブラリ、CSSの書き方 | アプリの土台を作るとき |
 | 画面の技術とライブラリのパッチ版 | 画面の土台を作るとき |

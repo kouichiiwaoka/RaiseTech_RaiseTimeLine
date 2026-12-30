@@ -169,6 +169,6 @@ resource "aws_cloudfront_distribution" "main" {
   tags = { Name = local.name_prefix }
 
   # APIが安定して動いてから公開する。イメージの版は確かめないため、古いタグを渡さない
-  # （operations/aws-operations.md「APIのイメージの配置」）
+  # （docs/deployment.md「前の版に戻す」）
   depends_on = [aws_ecs_service.api]
 }
