@@ -29,6 +29,7 @@ public class HealthController {
             jdbcTemplate.queryForObject("SELECT 1", Integer.class);
             return ResponseEntity.ok(new Health("ok", "ok"));
         } catch (RuntimeException e) {
+            // 監視の条件（infra/terraform/monitoring.tf）がこの文言を見ている。変えるときは一緒に変える
             log.error("DBに問い合わせできません", e);
             return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE).body(new Health("ng", "ng"));
         }

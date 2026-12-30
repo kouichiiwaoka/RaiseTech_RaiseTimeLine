@@ -116,6 +116,7 @@ terraform -chdir=infra/terraform state show aws_vpc.main
 | APIが動いているか | ECS → クラスター | [ecs.tf](../infra/terraform/ecs.tf) | [ECS Fargate](#ecs-fargate) |
 | APIのイメージ | ECR → リポジトリ | [ecr.tf](../infra/terraform/ecr.tf) | [ECR](#ecr) |
 | APIのログ | CloudWatch → ロググループ | [ecs.tf](../infra/terraform/ecs.tf) | [CloudWatch Logs](#cloudwatch-logs) |
+| 異常が起きていないか | CloudWatch → すべてのアラーム | [monitoring.tf](../infra/terraform/monitoring.tf) | [CloudWatchのアラーム](#cloudwatchのアラーム) |
 | DB | RDS → データベース | [rds.tf](../infra/terraform/rds.tf) | [RDS](#rds) |
 | APIに許している操作 | IAM → ロール | [iam.tf](../infra/terraform/iam.tf) | [IAMロール](#iamロール) |
 | 秘密の値の置き場 | Systems Manager → パラメータストア | [secrets.tf](../infra/terraform/secrets.tf) | [秘密の値](#秘密の値) |
@@ -400,6 +401,18 @@ resource "aws_cloudwatch_log_group" "api" {
 
 ログストリームはタスクごとに分かれます。名前の末尾がECSのタスクのIDと同じなので、今動いているタスクのログを選べます。ログの読み方は[監視とログの仕組み](monitoring.md)にあります。
 
+## CloudWatchのアラーム
+
+アラームは、測った値が決めた条件に当たったら「アラーム状態」に変わる警告灯です。ログの件数を数えるものは、「メトリクスフィルター」が当たるログを1件ずつ数え、その合計をアラームが見ます。コードは`monitoring.tf`にあります。
+
+| 見る画面 | 見る項目と値 | `monitoring.tf`のコード |
+|---|---|---|
+| CloudWatch → すべてのアラーム | `raisetech-raisetimeline-`で始まる12個の状態。「OK」なら正常。作った直後は「データ不足」と出る | `aws_cloudwatch_metric_alarm` |
+| アラームを開く →「履歴」 | いつ異常になり、いつ戻ったか | - |
+| ロググループ →「メトリクスフィルター」 | 数えるログの条件が6個並ぶ | `aws_cloudwatch_log_metric_filter` |
+
+通知は届かないので、自分で見に行きます。各アラームの意味は[監視運用設計書](../docs/monitoring-design.md#監視項目)にあります。
+
 ## RDS
 
 RDSは、投稿やユーザーの情報を保存するPostgreSQLです。インターネットから届かないプライベートサブネットに置いています。
@@ -508,6 +521,7 @@ resource "aws_ssm_parameter" "db_password" {
 - [ ] RDSの「接続とセキュリティ」で、パブリックアクセスが「いいえ」だと確かめる
 - [ ] IAMロール2つの「許可」のJSONを、`iam.tf`と見比べる
 - [ ] CloudWatchのロググループで、APIのログを1つ開く
+- [ ] CloudWatchの「すべてのアラーム」で、12個の状態と、どれか1つの履歴を見る
 
 アプリの画面で投稿を1つ作ってから見ると、画像用のS3にファイルが増え、使われている様子も確かめられます。
 

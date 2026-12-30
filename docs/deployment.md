@@ -1,6 +1,6 @@
 # デプロイ手順
 
-本番を作る、更新する、前の版に戻す、消すときの手順です。本番の構成は[技術構成書](technical-architecture.md#本番の構成)、操作してよい条件、秘密の値、初回の準備は[AWSの操作](../operations/aws-operations.md)にあります。
+本番を作る、更新する、前の版に戻す、異常を確かめる、消すときの手順です。本番の構成は[技術構成書](technical-architecture.md#本番の構成)、操作してよい条件、秘密の値、初回の準備は[AWSの操作](../operations/aws-operations.md)にあります。
 
 本番は確認や発表のときだけ作り、使い終わったらデータも含めてすべて消します。動かしている間は1時間に約0.09ドルかかります。
 
@@ -63,7 +63,7 @@ aws ecr get-login-password --profile raisetimeline --region ap-northeast-1 | doc
    ```bash
    scripts/push-api-image.sh <タグ>
    ```
-3. APIを起動する。変更は、ECSのサービスの1件だけになる。
+3. APIを起動する。変更は、ECSのサービスの1件だけになる。それまで異常だったアラーム`api-health`は、起動してから数分で正常になる。
    ```bash
    terraform -chdir=infra/terraform apply -var api_image_tag=<タグ>
    ```
@@ -127,6 +127,27 @@ scripts/deploy-frontend.sh <タグ>
 - ECRに残るのは新しい5件だけ。無ければ`scripts/push-api-image.sh <前のタグ>`でpushし直す。
 - DBは戻らない。新しい版が起動した時点でマイグレーションが済んでいて、控えも取っていないため。足したのがテーブルか、NULLを許すか既定値のある列だけなら、前の版もそのまま動く。それ以外のマイグレーションの後は、前の版に戻さず、直した版を配置する。
 - 招待コードを確かめない`4dbaa97`より前のタグを`apply`に渡さない。誰でも登録できる状態で公開される。2つのスクリプトは断るが、`apply`は断らない。
+
+## 本番の異常を確かめる
+
+異常があっても通知は届きません。URLを配った後、使っている間、本番を消す前に、自分で見ます。アラームの意味と、最初に確かめることは[監視運用設計書](monitoring-design.md#監視項目)にあります。
+
+画面で見るときは、AWSのコンソールで東京リージョンのCloudWatchを開き、「すべてのアラーム」を`raisetech-raisetimeline`で絞ります。アラームを開くと、値のグラフと履歴が出ます。
+
+コマンドで見るときは次のとおりです。
+
+- 今、異常のもの。何も出なければ無い。
+  ```bash
+  aws cloudwatch describe-alarms --profile raisetimeline --region ap-northeast-1 --alarm-name-prefix raisetech-raisetimeline- --state-value ALARM --query 'MetricAlarms[].[AlarmName,AlarmDescription]' --output text
+  ```
+- 異常になった履歴。多くのアラームは15分ほどで正常に戻るため、こちらも見る。
+  ```bash
+  aws cloudwatch describe-alarm-history --profile raisetimeline --region ap-northeast-1 --history-item-type StateUpdate --query "AlarmHistoryItems[?starts_with(AlarmName, 'raisetech-raisetimeline-') && contains(HistorySummary, 'to ALARM')].[Timestamp,AlarmName]" --output text
+  ```
+
+履歴には、本番を作る途中の`api-health`と、前に`destroy`した本番の分も出ることがあります。時刻を見て、今の本番を作り終えた後のものだけを調べます。
+
+本番を作った直後は、判定が済むまで数分の間「データ不足」と出ます。
 
 ## 本番を消す
 

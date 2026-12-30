@@ -70,6 +70,7 @@ jq -r '.Results[]? | .Target as $t | .Misconfigurations[]? | [.Severity, .ID, $t
 | 通信の許可 | 受信の規則が、上の「通信の許可」のとおり。手元からタスクのパブリックIPの8082番につながらない | `aws ec2 describe-security-group-rules`、`nc -z -G 8 <IP> 8082` |
 | RDS | 公開なし、暗号化あり。APIの起動のログで、Flywayのマイグレーションが成功している | `aws rds describe-db-instances`、`aws logs filter-log-events` |
 | ログ | APIのログがJSONで出ていて、想定外のERRORが無い | `aws logs filter-log-events` |
+| 監視 | アラームが[監視項目](../../../docs/monitoring-design.md#監視項目)のとおりにあり、状態が`OK`。ログの条件を変えたら、当たるログと当たらないログを渡して試す | `aws cloudwatch describe-alarms`、`aws logs test-metric-filter` |
 
 最後に`plan`をもう一度実行し、差分が無いことを確かめる。
 

@@ -115,7 +115,7 @@ flowchart LR
 | ECS Fargate | Spring Bootのコンテナを動かす。ARM、0.5 vCPU、メモリ2GBの1タスクから始める |
 | RDS | 投稿などのデータとリフレッシュトークンを保存する。PostgreSQL 18.7、`db.t4g.micro`、Single-AZ、gp3の20GB。プライベートサブネットに置き、インターネットからは接続できないようにする |
 | S3（画像用） | 投稿の画像を保存する。画面用とはバケットを分け、公開アクセスをすべて止め、読み書きはFargateのタスクロールだけに許可する |
-| そのほか | コンテナのイメージはECR、ログはCloudWatch Logs、秘密の値はSSM Parameter StoreのSecureStringに置く |
+| そのほか | コンテナのイメージはECR、ログはCloudWatch Logs、秘密の値はSSM Parameter StoreのSecureStringに置く。異常はCloudWatchのアラームで見張る（[監視項目](monitoring-design.md#監視項目)） |
 
 ### 構成を選んだ理由
 
@@ -207,6 +207,7 @@ flowchart LR
 
 - S3、ECR、CloudWatch Logs、CloudFrontと、ALBの処理量（LCU）の費用は含めていない。VPCオリジンの追加料金は、[CloudFrontの料金表](https://aws.amazon.com/cloudfront/pricing/pay-as-you-go/)に記載が無い。
 - 単価は、AWSが公開している東京リージョンの価格表による（[Fargate](https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonECS/current/ap-northeast-1/index.csv)、[ALB](https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AWSELB/current/ap-northeast-1/index.csv)、[RDS](https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonRDS/current/ap-northeast-1/index.csv)、[パブリックIPv4](https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonVPC/current/ap-northeast-1/index.csv)）。
+- CloudWatchのアラームは12個で、無料の10個を超える2個が月に0.2ドル。ログから作る指標は6個で、無料の10個に収まる（[価格表](https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonCloudWatch/current/ap-northeast-1/index.csv)。2026年12月30日に確認）。無料の分は、アカウント全体で数える。
 - Fargateを0タスクにしてRDSを止めるだけでは、ALBとRDSのストレージに月約20.5ドルかかるため、`destroy`する。
 - 予算の通知は月5ドルに置く（[AWSの操作](../operations/aws-operations.md#決まっていること)）。約57時間動かすと届くため、`destroy`のし忘れに気付ける。[通知だけの予算は無料](https://aws.amazon.com/aws-cost-management/aws-budgets/pricing/)。
 
