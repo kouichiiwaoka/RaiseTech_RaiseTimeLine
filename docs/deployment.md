@@ -8,7 +8,7 @@
 
 コマンドはすべてリポジトリのルートで実行します。次がそろっていることを確かめます。
 
-- Git、Docker Desktop、AWS CLI、Node.js、Terraformが入っている。Terraformの版は`infra/terraform/versions.tf`、Node.jsの版は[技術構成書](technical-architecture.md)に合わせる
+- Git、Docker Desktop、AWS CLI、Java、Node.js、Terraform、Trivy、jqが入っている。Terraformの版は`infra/terraform/versions.tf`、Node.jsの版は[技術構成書](technical-architecture.md)に合わせる
 - AWSのプロファイル`raisetimeline`があり、[初回の準備](../operations/aws-operations.md#初回の準備)が済んでいる
 - Docker Desktopが動いている
 - 手元が最新のmainで、未コミットの変更が無い。`terraform`は手元のファイルを使うため、古いままだと本番の構成が古くなる
@@ -16,6 +16,10 @@
   git switch main
   git pull --ff-only origin main
   git status
+  ```
+- ライブラリに重大か高の脆弱性が無い。上の状態で次を実行し、「すべて検査しました」と出ることを確かめる。失敗したら、[依存ライブラリの検査](../operations/testing-rules.md#依存ライブラリの検査)に従う
+  ```bash
+  scripts/check-dependencies.sh
   ```
 
 配置できるのは`origin/main`に入ったコミットだけです。
@@ -119,6 +123,7 @@ scripts/deploy-frontend.sh <タグ>
 
 戻すときの注意は次のとおりです。
 
+- 前の版のライブラリには、後の版で直した脆弱性が残っていることがある。`scripts/check-dependencies.sh`が調べるのは手元のファイルで、戻す版ではない。戻すのは一時的にし、直した版を早めに配置する。
 - ECRに残るのは新しい5件だけ。無ければ`scripts/push-api-image.sh <前のタグ>`でpushし直す。
 - DBは戻らない。新しい版が起動した時点でマイグレーションが済んでいて、控えも取っていないため。足したのがテーブルか、NULLを許すか既定値のある列だけなら、前の版もそのまま動く。それ以外のマイグレーションの後は、前の版に戻さず、直した版を配置する。
 - 招待コードを確かめない`4dbaa97`より前のタグを`apply`に渡さない。誰でも登録できる状態で公開される。2つのスクリプトは断るが、`apply`は断らない。

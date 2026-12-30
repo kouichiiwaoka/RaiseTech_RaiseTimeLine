@@ -109,6 +109,13 @@ else
   done
   if [ -z "$broken" ]; then ok "画面: index.html と assets/ が開ける"; else ng "画面: 開けないファイル$broken"; fi
 fi
+content_type=$(fetch -o /dev/null -w '%{content_type}' "$url/" || true)
+if [ "$content_type" = "text/html; charset=utf-8" ]; then
+  ok "画面の文字コード: utf-8"
+else
+  # 中身が同じまま置き直しても、CloudFrontは古いヘッダーを返し続ける
+  ng "画面の文字コード: ヘッダーが「${content_type}」（scripts/deploy-frontend.sh で置き直し、変わらなければCloudFrontのキャッシュの無効化が要ります）"
+fi
 # 中身が同じ index.html を置き直すと、CloudFrontは古いヘッダーを返し続けるため、S3から読む
 bucket=$(output frontend_bucket)
 version=$(aws s3api head-object --bucket "$bucket" --key index.html --profile raisetimeline \

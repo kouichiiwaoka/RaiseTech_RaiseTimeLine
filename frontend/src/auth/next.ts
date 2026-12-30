@@ -12,6 +12,8 @@ export function safeNext(search: string): string {
     return '/';
   }
   if (url.origin !== window.location.origin) return '/';
+  // /.//やa/..//は、URLとして読むと//で始まるパスになり、外部のURLとして扱われるおそれがある
+  if (url.pathname.startsWith('//')) return '/';
   // ルートの照合は大文字小文字と末尾の/を区別しないため、そろえて比べる
   const path = url.pathname.toLowerCase().replace(/\/+$/, '');
   if (path === '/login' || path === '/signup') return '/';

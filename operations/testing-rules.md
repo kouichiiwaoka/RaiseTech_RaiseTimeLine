@@ -78,6 +78,8 @@ E2Eテストは時間がかかるため、どの段階でもローカルでは�
 
 同じ条件で`backend-image`も動き、本番のイメージ（`backend/Dockerfile`）がビルドできるかを確かめる。RDSのCAや元のイメージが変わると、PRの内容と関係なく失敗するため、マージの条件にはしない。失敗したら原因を調べ、次に配置するまでに直す。
 
+`dependency-scan`も同じ条件で動き、本番で使うライブラリに既知の脆弱性が無いかを確かめる。新しい脆弱性が公表されると、PRの内容と関係なく失敗するため、これもマージの条件にはしない。失敗したときの扱いは、下の「依存ライブラリの検査」に従う。
+
 マージ後のmainでは実行しない。最新のmainを取り込んだPRで確かめた内容と、同じになるため。
 
 | ジョブ | 内容 |
@@ -109,6 +111,7 @@ E2Eテストは時間がかかるため、どの段階でもローカルでは�
 | E2Eテストを絞る | `scripts/run-e2e.sh e2e/<ファイル名>` |
 | バックエンドのカバレッジ | `backend/gradlew -p backend test jacocoTestReport --rerun -q` |
 | 画面のカバレッジ | `npm run --prefix frontend test:coverage` |
+| 依存ライブラリの検査 | `scripts/check-dependencies.sh` |
 
 カバレッジの報告は、バックエンドが`backend/build/reports/jacoco/test/html/index.html`（XMLは同じ場所の`jacocoTestReport.xml`）、画面が端末の表と`frontend/coverage/index.html`に出る。報告はテストが通っていない行と分岐を探す材料にし、そこに照合表の完了条件に関わる処理があればテスト項目に足す。率に下限は設けず、率や件数だけで十分と判断しない。
 
@@ -120,13 +123,28 @@ E2Eテストは時間がかかるため、どの段階でもローカルでは�
 |---|---|---|
 | Oxlint（画面） | `frontend/.oxlintrc.json` | 直前の行に`// oxlint-disable-next-line <規則> -- <理由>` |
 | Checkstyle（バックエンドの本体とテスト） | `backend/config/checkstyle/checkstyle.xml` | 規則を見直す。行ごとには外さない |
-| SpotBugs（バックエンドの本体） | 道具の標準 | `backend/config/spotbugs/exclude.xml`に、クラスとメソッドで絞って理由と一緒に書く |
+| SpotBugs（バックエンドの本体） | 道具の標準と、セキュリティの規則を足すFind Security Bugsの標準 | `backend/config/spotbugs/exclude.xml`に、クラスとメソッドで絞って理由と一緒に書く |
 
 ファイルを自動で書き換える道具を使ったときは、実行後に`git diff`で意図しない変更が無いか確かめる。
 
 キャッシュされた結果は、今回の変更を通った証拠にしない。キャッシュを使わない指定で実行し直す。
 
 バックエンドのテストの出力はログが長いため、末尾を読まずに`-q`を付けて実行し、結果は`backend/build/test-results/test/*.xml`の`<testsuite>`と`<failure>`の行を`grep`で読む。
+
+#### 依存ライブラリの検査
+
+`scripts/check-dependencies.sh`が、APIのjarに入るライブラリをTrivyで、画面の本番用のライブラリを`npm audit`で検査する。重大（CRITICAL）か高（HIGH）があると失敗する。検査できなかったときも失敗するため、「すべて検査しました」と出たことを確かめる。
+
+実行するのは、PRのCI（`dependency-scan`）と、本番に配置する前（[デプロイ手順](../docs/deployment.md#本番の手順の前に)）とする。脆弱性は後から公表されるため、CIで成功したコミットでも、配置の前にもう一度実行する。
+
+| 見つかったもの | 扱い |
+|---|---|
+| 重大・高で、直した版がある | 次に配置するまでに上げる。本番が動いていれば、直した版を配置する |
+| 重大・高で、直した版が無い | このアプリの使い方で届くかを調べ、配置してよいかをオーナーに聞く |
+| 中・低 | 直した版があれば、ほかの更新と一緒に上げる |
+| 画面の開発用のライブラリ | 検査の対象にしない。本番に入らず、外からの入力も渡さないため |
+
+Spring Bootの管理する版が古いだけなら、Spring Bootのパッチ版を上げて直す。それで直らないものだけ、`backend/build.gradle`で版を固定し、理由と、消してよい条件をコメントに書く。
 
 ### テストが失敗を見つけられることを確かめる
 
