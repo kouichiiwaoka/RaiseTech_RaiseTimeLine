@@ -58,6 +58,8 @@ echo "$version をS3に置きます"
 upload "$dist/assets" "s3://$bucket/assets" --recursive --cache-control "public, max-age=31536000, immutable"
 # 名前にハッシュが入らないファイル（今は無い）
 upload "$dist" "s3://$bucket" --recursive --exclude index.html --exclude "assets/*" --cache-control no-cache
-upload "$dist/index.html" "s3://$bucket/index.html" --cache-control no-cache --metadata "commit=$version"
+# 文字コードをヘッダーでも伝える。指定しないと、AWS CLIはtext/htmlだけを付ける
+upload "$dist/index.html" "s3://$bucket/index.html" --cache-control no-cache --metadata "commit=$version" \
+  --content-type "text/html; charset=utf-8"
 
 echo "画面を置きました。版: $version"

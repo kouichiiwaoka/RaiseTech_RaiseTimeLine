@@ -36,9 +36,9 @@ description: RaiseTimeLine（RaiseTech_RaiseTimeLine）で、オーナーが「�
    - `changes`が`pass`
    - `backend-lint`、`backend-test`、`frontend-lint`、`frontend-test`、`e2e`の5つがすべてあり、どれも`pass`。文書だけのPRでは、5つとも`skipping`
 
-   `backend-image`はマージの条件に入らない。これだけが`fail`ならマージしてよいが、原因を調べ、オーナーに報告して親Issueに残す。
+   `backend-image`と`dependency-scan`はマージの条件に入らない。`fail`がこの2つの中だけならマージしてよいが、原因を調べ、オーナーに報告して親Issueに残す。
 
-   `pending`か、足りないジョブがあれば見張り直す。`fail`か`cancel`があれば「CIが失敗したとき」へ進む。
+   `pending`か、足りないジョブがあれば見張り直す。この2つのほかに`fail`か`cancel`があれば「CIが失敗したとき」へ進む。
 3. `gh pr merge <PR番号> --merge --match-head-commit <1で控えたコミット>`でマージする。squashとrebaseは使わない。
 
 ## 3. 手元を最新のmainにする

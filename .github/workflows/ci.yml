@@ -1,6 +1,6 @@
 # PRで、静的解析とテストをすべて実行する。文書だけのPRでは飛ばす（operations/testing-rules.md 第3章）。
 #
-# - 5つのジョブ（changesとbackend-image以外）の成功が、mainへのマージの条件になっている（operations/git-workflow.md「mainの保護」）。
+# - 5つのジョブ（changes、backend-image、dependency-scan以外）の成功が、mainへのマージの条件になっている（operations/git-workflow.md「mainの保護」）。
 #   ジョブの名前を変えるときは、GitHubのルールセットの必須チェックも一緒に変える。
 # - 文書だけのPRは、onのpathsではなくジョブのifで飛ばす。ifで飛ばしたジョブは成功として扱われるが、
 #   pathsで絞ると必須のチェックが届かず、マージできなくなるため。
@@ -118,6 +118,40 @@ jobs:
       # ARMの段ではコマンドを動かさない（COPYとADDだけ）ため、エミュレーションの準備は要らない
       - name: 本番のイメージをビルド
         run: docker buildx build --pull --platform linux/arm64 --provenance=false backend
+
+  # 本番で使うライブラリに、重大か高の脆弱性があれば失敗する。新しい脆弱性が公表されると、コードを変えなくても失敗する。
+  # 関係の無いPRまで止めないため、マージの条件（必須チェック）に入れない
+  dependency-scan:
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.docs_only != 'true' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '25'
+          cache: gradle
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '26'
+      # 配布物が差し替えられても使わないよう、版とハッシュを固定する。版を上げるときは両方を直す
+      - name: Trivyを入れる
+        working-directory: ${{ runner.temp }}
+        env:
+          VERSION: 0.76.2
+          SHA256: bc0fc726e017b8927a62b2d3531d7a84ee01769daf5c99ed866dced54089fdbf
+        run: |
+          curl -fsSL --retry 3 -o trivy.tar.gz "https://github.com/aquasecurity/trivy/releases/download/v${VERSION}/trivy_${VERSION}_Linux-64bit.tar.gz"
+          echo "${SHA256}  trivy.tar.gz" | sha256sum -c -
+          mkdir trivy-bin
+          tar -xzf trivy.tar.gz -C trivy-bin trivy
+          echo "${RUNNER_TEMP}/trivy-bin" >> "$GITHUB_PATH"
+      - name: 依存ライブラリの検査
+        run: scripts/check-dependencies.sh
 
   frontend-lint:
     needs: changes

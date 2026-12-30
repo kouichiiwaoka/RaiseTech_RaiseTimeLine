@@ -38,6 +38,9 @@ describe('safeNext', () => {
     // URLとして読めない（タブが除かれて//[になる）
     ['?next=%2F%09%2F%5B', '/'],
     ['?next=%2Flogin%2F%2F', '/'],
+    // .と..を解決した後に//で始まる
+    ['?next=%2F.%2F%2Fevil.example%2Fx', '/'],
+    ['?next=%2Fa%2F..%2F%2Fevil.example', '/'],
     // 断るのは先頭の//と/\だけ
     ['?next=%2Fusers%2F%2F', '/users//'],
     ['?next=%2Fusers%2F%5C', '/users//'],

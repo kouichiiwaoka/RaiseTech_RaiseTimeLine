@@ -59,4 +59,19 @@
         <Method name="login"/>
         <Bug pattern="NP_NULL_ON_SOME_PATH_FROM_RETURN_VALUE"/>
     </Match>
+
+    <!-- APIはCookieではなくAuthorizationヘッダーで認証するため、CSRFトークンを使わない。
+         Cookieを使うrefreshは、SameSite=Strictで守る -->
+    <Match>
+        <Class name="jp.raisetech.raisetimeline.auth.SecurityConfig"/>
+        <Method name="~.*(apiDocsSecurity|apiSecurity).*"/>
+        <Bug pattern="SPRING_CSRF_PROTECTION_DISABLED"/>
+    </Match>
+
+    <!-- どのメソッドで起きたエラーも受ける。データは変えない -->
+    <Match>
+        <Class name="jp.raisetech.raisetimeline.error.FallbackErrorController"/>
+        <Method name="error"/>
+        <Bug pattern="SPRING_CSRF_UNRESTRICTED_REQUEST_MAPPING"/>
+    </Match>
 </FindBugsFilter>

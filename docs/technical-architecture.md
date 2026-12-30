@@ -9,7 +9,7 @@
 | 技術 | 固定した版 | 書いてある場所 |
 |---|---|---|
 | Java（Eclipse Temurin） | 25（Gradleのtoolchainで指定。手元は25.0.5.1） | `backend/build.gradle` |
-| Spring Boot | 4.2.0。ライブラリの版はSpring Bootの管理に従う | `backend/build.gradle` |
+| Spring Boot | 4.2.1。ライブラリの版はSpring Bootの管理に従う | `backend/build.gradle` |
 | Gradle | 9.8.2 | `backend/gradle/wrapper/gradle-wrapper.properties` |
 | PostgreSQL | 18.7 | `docker/compose.yaml`、テストの`TestcontainersConfiguration` |
 | React、React DOM | 19.3.1 | `frontend/package.json` |
@@ -18,7 +18,7 @@
 | Vite | 8.4.2（`@vitejs/plugin-react` 6.3.1） | `frontend/package.json` |
 | Vitest | 5.1.2（jsdom 31.2.0、React Testing Library 16.3.3） | `frontend/package.json` |
 | カバレッジの道具 | JaCoCo 0.8.16（Gradleの`jacoco`プラグインで版を固定）、`@vitest/coverage-v8` 5.1.2（Vitestと同じ版） | `backend/build.gradle`、`frontend/package.json` |
-| 静的解析の道具 | Oxlint 1.100.0、Checkstyle 14.6.0（Gradleの`checkstyle`プラグイン）、SpotBugs 4.10.5（Gradleの`com.github.spotbugs` 6.5.15） | `frontend/package.json`、`backend/build.gradle` |
+| 静的解析の道具 | Oxlint 1.100.0、Checkstyle 14.6.0（Gradleの`checkstyle`プラグイン）、SpotBugs 4.10.5（Gradleの`com.github.spotbugs` 6.5.15）、Find Security Bugs 1.14.0（SpotBugsに足す規則） | `frontend/package.json`、`backend/build.gradle` |
 | CI | GitHub Actionsの`ubuntu-24.04`。Temurin 25、Node.js 26、Google Chromeは実行環境に入っている版 | `.github/workflows/ci.yml` |
 | PIT | 1.31.1（Gradleの`info.solidsoft.pitest` 1.19.0、`pitest-junit5-plugin` 1.2.3、`pitest-history-plugin` 0.0.1） | `backend/build.gradle` |
 | Stryker | 10.2.0（`@stryker-mutator/core`と`@stryker-mutator/vitest-runner`） | `frontend/package.json` |
@@ -26,6 +26,7 @@
 | k6 | 手元は2.4.0（2026年12月28日にHomebrewで導入）。版の固定はしていない | - |
 | Terraform | 1.17系（手元は1.17.2）。AWSプロバイダは6.75.0 | `infra/terraform/versions.tf`、`infra/bootstrap/main.tf`、それぞれの`.terraform.lock.hcl` |
 | Terraformの点検の道具 | tflintのAWS用プラグインは0.50.0。tflint本体とTrivyの版は固定していない | `infra/terraform/.tflint.hcl` |
+| 依存ライブラリの検査の道具 | CIのTrivyは0.76.2（版とハッシュを固定）。手元のTrivyの版は固定していない。画面はNode.jsに付くnpm | `.github/workflows/ci.yml` |
 | Node.jsの型定義 | `@types/node` 26.6.12（設定ファイルとE2Eテストの型チェックだけに使う） | `frontend/package.json` |
 | Node.js | 26（手元は26.7.0。版の固定はしていない） | - |
 
@@ -46,7 +47,7 @@
 | 画面の切り替え | React Router | 投稿の詳細をURLで直接開けるようにする |
 | ログインと権限 | Spring Security | パスワードのハッシュ化、JWTの検証、セキュリティヘッダーがそろっている |
 | アクセストークン | Spring SecurityのOAuth2 Resource Server（Nimbus JOSE + JWT） | JWT（HS256）の作成と検証を、Spring Securityの認証の流れのまま扱える |
-| DBの操作 | MyBatis（MyBatis Spring Boot Starter 4.1.0。Spring Bootの管理外のため版を`backend/build.gradle`で固定） | SQLをそのまま書けるため、一覧の続きの取得や件数の集計を、DB設計書の索引に合わせて書きやすい。SQLはMapperのXMLに書く。XMLは`src/main/resources/`の、インターフェースと同じパッケージの階層に同じ名前（例：`jp/raisetech/raisetimeline/post/PostMapper.xml`）で置き、`namespace`をインターフェースの完全修飾名にする。MyBatisがインターフェースと一緒に読むため、`mybatis.mapper-locations`は設定しない |
+| DBの操作 | MyBatis（MyBatis Spring Boot Starter 4.1.0とMyBatis 3.5.20。Spring Bootの管理外のため版を`backend/build.gradle`で固定。Starterが入れる3.5.19は脆弱性のある部品を含むため、本体の版も指定する） | SQLをそのまま書けるため、一覧の続きの取得や件数の集計を、DB設計書の索引に合わせて書きやすい。SQLはMapperのXMLに書く。XMLは`src/main/resources/`の、インターフェースと同じパッケージの階層に同じ名前（例：`jp/raisetech/raisetimeline/post/PostMapper.xml`）で置き、`namespace`をインターフェースの完全修飾名にする。MyBatisがインターフェースと一緒に読むため、`mybatis.mapper-locations`は設定しない |
 | API仕様書 | springdoc-openapi 3.3.0（`springdoc-openapi-starter-webmvc-ui`。Spring Bootの管理外のため版を`backend/build.gradle`で固定） | コントローラーから仕様書（OpenAPI）とSwagger UIを自動で作れ、コードと仕様書がずれない。使い方は[API仕様書](#api仕様書) |
 | 写真の向きの読み取り | metadata-extractor 2.22.0（Spring Bootの管理外のため版を`backend/build.gradle`で固定） | JPEGのExifから向きを読める。画像の展開と書き直しはJava標準のImageIOで行う |
 | 画像のS3への保存 | AWS SDK for Java 2.61.8の`s3`（Spring Bootの管理外のため版を`backend/build.gradle`で固定） | ECSのタスクロールの認証情報を自動で使え、アクセスキーを渡さずに済む |
@@ -55,7 +56,8 @@
 | APIのテスト | JUnit、Testcontainers、MyBatis Spring Boot Starter Test 4.1.0（MyBatis本体のStarterと同じ版に固定） | 本番と同じ種類のDBで制約まで確かめられる。`@MybatisTest`でMapperだけを起動して確かめられる |
 | 画面のテスト | Vitest、React Testing Library | Viteの設定を共用でき、利用者の操作に近い形で確かめられる |
 | 画面の静的解析 | Oxlint | TypeScript本体に依存せず、TypeScript 7.0でも使える。Reactのフックの誤りも調べられる。ESLintで使うtypescript-eslintは、2026年12月29日の時点でTypeScript 6.1未満までの対応 |
-| APIの静的解析 | Checkstyle、SpotBugs | Checkstyleは書き方、SpotBugsはコンパイル後のクラスから不具合になりやすいコードを調べ、見つけるものが重ならない |
+| APIの静的解析 | Checkstyle、SpotBugs（Find Security Bugsを足す） | Checkstyleは書き方、SpotBugsはコンパイル後のクラスから不具合や脆弱性になりやすいコードを調べ、見つけるものが重ならない |
+| 依存ライブラリの検査 | Trivy、npm audit | Trivyは、jarの中に埋め込まれたライブラリまで調べられる。npm auditはNode.jsに付いていて、本番用の依存だけに絞れる |
 | CI | GitHub Actions | コードと同じGitHubで動き、結果をマージの条件にできる。公開リポジトリは無料で使える |
 | テストの検出力の確認 | PIT、Stryker | 実装を少しずつ壊し、失敗しないテストを見つけられる。JUnitとVitestのテストをそのまま使え、前回の結果を使い回せる |
 | E2Eテスト | Playwright | 本物のブラウザで画面、API、DBをつないで確かめられる。画面とAPIの起動と停止、時計の操作、複数の利用者を分けたブラウザのコンテキストがそろっている |
