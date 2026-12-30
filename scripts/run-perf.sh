@@ -9,6 +9,7 @@
 #   scripts/run-perf.sh image           画像の投稿を同時に1、2、4件
 #   scripts/run-perf.sh plan            一覧と検索のSQLの実行計画
 #   scripts/run-perf.sh browser         画面の表示の速さと操作への反応。基準と比べる
+#   scripts/run-perf.sh rehearsal       本番の測定（scripts/run-perf-production.sh）を、本番に送る前に短く試す
 #
 # - load・stress・image は、測る前に30秒の慣らしを流す。
 # - PostgreSQLのコンテナ raisetimeline-postgres の中に、DB raisetimeline_perf を作り、終わったら消す。
@@ -41,7 +42,7 @@ fail() {
   exit 1
 }
 usage() {
-  sed -n '4,11p' "$0" >&2
+  sed -n '4,12p' "$0" >&2
   exit 64
 }
 
@@ -51,7 +52,7 @@ value=${2:-}
 duration=5m
 max_users=100
 case "$type" in
-  smoke|image|plan|browser) [ $# -le 1 ] || usage ;;
+  smoke|image|plan|browser|rehearsal) [ $# -le 1 ] || usage ;;
   load)
     if [ $# -eq 2 ]; then
       [[ "$value" =~ ^([1-9][0-9]{0,3})([sm])$ ]] || usage
@@ -182,13 +183,20 @@ echo "== 使い捨てのDB: $DB  画像とログ: $tmp_dir"
 # 測る間に別のビルドが走っても影響しないよう、jarを写して使う。
 # 設定の名前を誤って開発用のDBや画像に触れないよう、引数で渡し、作業ディレクトリも一時ディレクトリにする
 cp "$JAR" "$tmp_dir/api.jar" || fail "jarを写せませんでした"
+auth_options=(--app.jwt.access-token-ttl=30m)
+if [ "$type" = rehearsal ]; then
+  # 招待コードとCookieの扱いを本番に合わせる。期限は、短い間にトークンの取り直しが2回は起きる長さにする
+  invite=$(openssl rand -hex 16)
+  auth_options=(--app.jwt.access-token-ttl=40s --app.jwt.cookie-secure=true
+    --app.signup.require-invite-code=true "--app.signup.invite-code=$invite")
+fi
 (
   cd "$tmp_dir" &&
     exec java "-Xms$HEAP" "-Xmx$HEAP" -jar api.jar \
       "--server.port=$PORT" \
       "--spring.datasource.url=jdbc:postgresql://127.0.0.1:5433/$DB" \
       "--spring.datasource.hikari.maximum-pool-size=$pool_size" \
-      --app.jwt.access-token-ttl=30m \
+      "${auth_options[@]}" \
       "--app.images.local-dir=$tmp_dir/images" \
       "--logging.file.name=$tmp_dir/logs/raisetimeline.log" >"$tmp_dir/api-console.log" 2>&1
 ) &
@@ -211,14 +219,20 @@ perf_sql() {
 
 # パスワードは実行のたびに作り、表示も保存もしない
 password=$(openssl rand -hex 16)
-printf '{"email":"perf1@example.com","password":"%s","handle":"haru_1","displayName":"架空の利用者1"}' "$password" |
-  curl -s -f -o /dev/null -H 'Content-Type: application/json' --data-binary @- "$BASE_URL/api/auth/signup" ||
-  fail "最初の1人を登録できませんでした"
-echo "== 架空のデータを入れます"
-perf_sql <perf/seed.sql || fail "データを入れられませんでした"
-if [ "$type" = smoke ] || [ "$type" = image ] || [ "$type" = browser ]; then
-  java perf/MakeImage.java "$tmp_dir/perf.jpg" || fail "測定用の画像を作れませんでした"
+data="ユーザー2,000、投稿10万、いいね50万、コメント20万、フォロー5万"
+if [ "$type" = rehearsal ]; then
+  data="本番の測定と同じく、測る前にAPIで作った少しのデータ"
+else
+  printf '{"email":"perf1@example.com","password":"%s","handle":"haru_1","displayName":"架空の利用者1"}' "$password" |
+    curl -s -f -o /dev/null -H 'Content-Type: application/json' --data-binary @- "$BASE_URL/api/auth/signup" ||
+    fail "最初の1人を登録できませんでした"
+  echo "== 架空のデータを入れます"
+  perf_sql <perf/seed.sql || fail "データを入れられませんでした"
 fi
+case "$type" in
+  smoke|image|browser|rehearsal)
+    java perf/MakeImage.java "$tmp_dir/perf.jpg" || fail "測定用の画像を作れませんでした" ;;
+esac
 
 login_body() { printf '{"email":"perf1@example.com","password":"%s"}' "$password"; }
 if [ "$type" = browser ]; then
@@ -260,6 +274,11 @@ if [ "$type" = browser ]; then
   PERF_WEB_URL=$WEB_URL PERF_PASSWORD=$password PERF_IMAGE="$tmp_dir/perf.jpg" \
     PERF_SUMMARY="$tmp_dir/summary.md" PERF_JSON="$PWD/perf/results/$name.json" \
     node frontend/perf/browser.ts &
+elif [ "$type" = rehearsal ]; then
+  K6_AUTO_EXTENSION_RESOLUTION=false PERF_BASE_URL=$BASE_URL PERF_PASSWORD=$password PERF_INVITE_CODE=$invite \
+    PERF_REHEARSAL=1 PERF_RUN=$(openssl rand -hex 3) PERF_MAIN_SECONDS=45 PERF_IMAGE_SECONDS=15 PERF_IMAGE="$tmp_dir/perf.jpg" \
+    PERF_SUMMARY="$tmp_dir/summary.md" PERF_JSON="$PWD/perf/results/$name.json" \
+    k6 run --no-usage-report $quiet perf/production.ts &
 else
   K6_AUTO_EXTENSION_RESOLUTION=false PERF_TYPE=$type PERF_BASE_URL=$BASE_URL PERF_PASSWORD=$password \
     PERF_DURATION=$duration PERF_MAX_USERS=$max_users PERF_IMAGE="$tmp_dir/perf.jpg" \
@@ -302,7 +321,7 @@ dirty=
   echo "- 日時: $(date '+%Y-%m-%d %H:%M')"
   echo "- コミット: $(git rev-parse --short HEAD)$dirty"
   [ "$type" != load ] || echo "- 測った時間: $duration"
-  echo "- データ: ユーザー2,000、投稿10万、いいね50万、コメント20万、フォロー5万（測り始めの件数）"
+  echo "- データ: ${data}（測り始めの件数）"
   echo "- スワップ: 前${swap_before}MB、最大${swap_peak}MB、後${swap_after}MB"
   echo "- メモリの最大（スワップに出た分は入らない）: API ${api_peak}MB（ヒープの上限${HEAP}）、${tool} ${tool_peak}MB、DBのコンテナ ${db_peak}MB"
   echo "- 注意: $note"
@@ -344,7 +363,7 @@ if [ "$type" = plan ]; then
       }
     }' >"$plans"
   sql_count=$(grep -c '^==== SQL' "$plans")
-  echo "== 実行計画: $plans（SQL ${sql_count}種類）"
+  echo "== 実行計画: ${plans}（SQL ${sql_count}種類）"
   if [ "$sql_count" -eq 0 ]; then
     echo "== 実行計画を1つも読めませんでした" >&2
     printf '\n実行計画を1つも読めなかったため、終了コードは1。\n' >>"$result"
