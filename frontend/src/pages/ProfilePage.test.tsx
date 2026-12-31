@@ -150,6 +150,14 @@ describe('SCR-05 表示', () => {
     expect(screen.getByText('まだ投稿がありません')).toBeInTheDocument();
   });
 
+  it('P-1b 表示名と自己紹介にHTMLを書いても、文字のまま出す', async () => {
+    const html = '<img src="x" onerror="alert(1)">';
+    await openOther({}, profile({ displayName: `<b>${html}</b>`, bio: html }));
+    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe(`<b>${html}</b>`);
+    expect(screen.getByText(html)).toHaveClass('body');
+    expect(document.querySelector('main img, main b')).toBeNull();
+  });
+
   it('P-2 自分：編集を出し、フォローのボタンと空の自己紹介は出さない。投稿は新しい順', async () => {
     await openMine();
     expect(screen.getByRole('button', { name: '編集' })).toBeInTheDocument();

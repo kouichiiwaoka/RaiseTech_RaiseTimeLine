@@ -36,6 +36,11 @@ describe('T-2 登録の入力ルールの境界', () => {
     expect(errorOf({ displayName })).toEqual({ displayName: '表示名に改行や使えない文字は使えません' });
   });
 
+  it('見えない文字だけの表示名は、空と同じ理由で断る', () => {
+    expect(errorOf({ displayName: '\u200B\u3164' })).toEqual({ displayName: '表示名を入力してください' });
+    expect(errorOf({ displayName: '\u200B花子' })).toEqual({});
+  });
+
   it('メールアドレスは形式と254文字まで', () => {
     expect(errorOf({ email: 'abc' }).email).toBe('メールアドレスの形式で入力してください');
     expect(errorOf({ email: 'あ@example.com' }).email).toBe('メールアドレスの形式で入力してください');

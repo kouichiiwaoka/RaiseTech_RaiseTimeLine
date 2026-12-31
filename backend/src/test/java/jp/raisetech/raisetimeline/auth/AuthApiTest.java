@@ -544,6 +544,7 @@ class AuthApiTest {
         assertRejected(signup(ok, PASSWORD, newHandle(), "あ".repeat(31)), "displayName");
         assertRejected(signup(ok, PASSWORD, newHandle(), "😀".repeat(31)), "displayName");
         assertRejected(signup(ok, PASSWORD, newHandle(), " 　\n "), "displayName");
+        assertRejected(signup(ok, PASSWORD, newHandle(), "\u00A0\u200B"), "displayName");
         assertRejected(signup(ok, PASSWORD, newHandle(), "一行目\n二行目"), "displayName");
 
         HttpResponse<String> missing = browser().post("/api/auth/signup", "{}");

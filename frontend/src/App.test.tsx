@@ -1,5 +1,5 @@
 import { StrictMode } from 'react';
-import { render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router';
 import { describe, expect, it, vi } from 'vitest';
@@ -252,12 +252,129 @@ describe('SCR-02 ログイン', () => {
     expect((logout.init.headers as Record<string, string>).Authorization).toBe('Bearer access-1');
   });
 
-  it('T-9b ログアウトが通信の失敗でも、この画面のログイン状態は消える', async () => {
-    mockFetch({ '/api/auth/refresh': [{ status: 200, body: AUTH }], '/api/auth/logout': ['network'] });
+});
+
+describe('ログアウトの失敗', () => {
+  const FAILED = 'ログアウトを確かめられませんでした。この端末にログインの状態が残っていることがあります';
+  const again = () => screen.getByRole('button', { name: 'もう一度ログアウトする' });
+  const logouts = (calls: { path: string; init: RequestInit }[]) => calls.filter((c) => c.path === '/api/auth/logout');
+
+  /** ログイン済みで開き、ログアウトに失敗してログイン画面へ移った所まで進める。 */
+  async function failedLogout(first: Reply, logout: Reply[] = [], more: Record<string, Reply[]> = {}) {
+    const calls = mockFetch({ '/api/auth/refresh': [{ status: 200, body: AUTH }], '/api/auth/logout': [first, ...logout], ...more });
     const user = userEvent.setup();
     renderAt('/');
     await screen.findByRole('heading', { name: 'タイムライン' });
     await user.click(screen.getByRole('button', { name: 'ログアウト' }));
-    await waitFor(() => expect(screen.getByRole('heading', { name: 'ログイン' })).toBeInTheDocument());
+    await screen.findByRole('heading', { name: 'ログイン' });
+    return { calls, user };
+  }
+
+  it.each<[string, Reply]>([
+    ['通信の失敗', 'network'],
+    ['500', { status: 500, body: { message: 'x', errors: [] } }],
+    ['401', UNAUTHORIZED],
+  ])('T-9b %sでも、この画面のログイン状態を消し、確かめられなかったと知らせる', async (_, reply) => {
+    await failedLogout(reply);
+    expect(screen.getByText(FAILED)).toHaveAttribute('role', 'alert');
+    expect(again()).toBeEnabled();
+  });
+
+  it('T-9c 送り直しは同じトークンで送る。失敗すれば知らせが残り、成功すれば消えて入力とフォーカスが入力欄に残る', async () => {
+    const { calls, user } = await failedLogout('network', ['network', { status: 204 }]);
+    await user.type(screen.getByLabelText('メールアドレス'), 'taro@example.com');
+    await user.click(again());
+    expect(await screen.findByRole('button', { name: 'もう一度ログアウトする' })).toHaveFocus();
+    expect(screen.getByText(FAILED)).toBeInTheDocument();
+
+    await user.click(again());
+    await waitFor(() => expect(screen.queryByText(FAILED)).not.toBeInTheDocument());
+    expect(screen.queryByRole('button', { name: 'もう一度ログアウトする' })).not.toBeInTheDocument();
+    expect(screen.getByLabelText('メールアドレス')).toHaveFocus();
+    expect(screen.getByLabelText('メールアドレス')).toHaveValue('taro@example.com');
+    expect(logouts(calls).map((c) => (c.init.headers as Record<string, string>).Authorization)).toEqual(Array(3).fill('Bearer access-1'));
+  });
+
+  it('T-9d 送り直しを待つ間は、二重に送れず、ログインも登録も送れない', async () => {
+    let release!: () => void;
+    const wait = new Promise<void>((r) => (release = r));
+    const { calls, user } = await failedLogout('network', [{ status: 204, wait }]);
+    await user.click(again());
+    await user.click(screen.getByRole('button', { name: '送信中' }));
+    expect(logouts(calls)).toHaveLength(2);
+    expect(screen.getByRole('button', { name: 'ログイン' })).toBeDisabled();
+    fireEvent.submit(document.querySelector('form')!);
+
+    await user.click(screen.getByRole('link', { name: '新規登録へ' }));
+    expect(screen.getByRole('button', { name: '登録する' })).toBeDisabled();
+    await fillSignup(user, { email: 'taro@example.com', password: 'password123', handle: 'taro', displayName: '太郎' });
+    fireEvent.submit(document.querySelector('form')!);
+    expect(calls.map((c) => c.path).filter((p) => p.includes('/auth/'))).toEqual(['/api/auth/refresh', '/api/auth/logout', '/api/auth/logout']);
+
+    release();
+    await waitFor(() => expect(screen.getByRole('button', { name: '登録する' })).toBeEnabled());
+    await user.click(screen.getByRole('link', { name: 'ログインへ' }));
+    expect(screen.queryByText(FAILED)).not.toBeInTheDocument();
+  });
+
+  it('T-9e ログインの応答を待つ間は送り直せず、ログインすると知らせは消えて次のログアウトの後にも出ない', async () => {
+    let release!: () => void;
+    const wait = new Promise<void>((r) => (release = r));
+    const { calls, user } = await failedLogout('network', [{ status: 204 }], { '/api/auth/login': [{ status: 200, body: AUTH, wait }] });
+    // 登録画面と行き来しても、知らせは残る
+    await user.click(screen.getByRole('link', { name: '新規登録へ' }));
+    await user.click(screen.getByRole('link', { name: 'ログインへ' }));
+    expect(screen.getByText(FAILED)).toBeInTheDocument();
+
+    await user.type(screen.getByLabelText('メールアドレス'), 'hanako@example.com');
+    await user.type(screen.getByLabelText('パスワード'), 'password123{Enter}');
+    expect(again()).toHaveAttribute('aria-disabled', 'true');
+    await user.click(again());
+    expect(logouts(calls)).toHaveLength(1);
+    // 登録画面と行き来してログイン画面が作り直されても、応答を待つ間は送り直せない
+    await user.click(screen.getByRole('link', { name: '新規登録へ' }));
+    await user.click(screen.getByRole('link', { name: 'ログインへ' }));
+    expect(again()).toHaveAttribute('aria-disabled', 'true');
+    await user.click(again());
+    expect(logouts(calls)).toHaveLength(1);
+
+    release();
+    await screen.findByRole('heading', { name: 'タイムライン' });
+    await user.click(screen.getByRole('button', { name: 'ログアウト' }));
+    await screen.findByRole('heading', { name: 'ログイン' });
+    expect(screen.queryByText(FAILED)).not.toBeInTheDocument();
+  });
+
+  it('T-9f 登録の応答を待つ間にログイン画面へ移っても送り直せず、登録が失敗すると送り直せる', async () => {
+    let release!: () => void;
+    const wait = new Promise<void>((r) => (release = r));
+    const failed: Reply = { status: 500, body: { message: 'x', errors: [] }, wait };
+    const { calls, user } = await failedLogout('network', [{ status: 204 }], { '/api/auth/signup': [failed] });
+    await user.click(screen.getByRole('link', { name: '新規登録へ' }));
+    await fillSignup(user, { email: 'taro@example.com', password: 'password123', handle: 'taro', displayName: '太郎' });
+    await user.click(screen.getByRole('button', { name: '登録する' }));
+    await user.click(screen.getByRole('link', { name: 'ログインへ' }));
+    await user.click(again());
+    expect(logouts(calls)).toHaveLength(1);
+
+    release();
+    await waitFor(() => expect(again()).toHaveAttribute('aria-disabled', 'false'));
+    await user.click(again());
+    await waitFor(() => expect(screen.queryByText(FAILED)).not.toBeInTheDocument());
+    expect(logouts(calls)).toHaveLength(2);
+  });
+});
+
+describe('SCR-06 見つからない画面', () => {
+  it.each<[string, Reply]>([
+    ['ログインしていない', UNAUTHORIZED],
+    ['ログイン済み', { status: 200, body: AUTH }],
+  ])('%sとき、無いURLを開くと知らせ、タイムラインへのリンクを出す', async (_, refresh) => {
+    mockFetch({ '/api/auth/refresh': [refresh] });
+    const user = userEvent.setup();
+    renderAt('/no/such/page');
+    expect(screen.getByRole('heading', { name: 'ページが見つかりません' })).toBeInTheDocument();
+    await user.click(screen.getByRole('link', { name: 'タイムラインへ' }));
+    expect(await screen.findByRole('heading', { name: refresh === UNAUTHORIZED ? 'ログイン' : 'タイムライン' })).toBeInTheDocument();
   });
 });

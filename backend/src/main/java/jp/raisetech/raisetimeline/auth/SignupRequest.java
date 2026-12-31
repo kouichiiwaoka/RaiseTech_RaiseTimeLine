@@ -6,6 +6,7 @@ import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 import jp.raisetech.raisetimeline.validation.CodePointSize;
+import jp.raisetech.raisetimeline.validation.VisibleText;
 
 /**
  * 登録のリクエスト。ルールは docs/functional-specification.md「入力のルール」。
@@ -29,6 +30,7 @@ public record SignupRequest(
         String handle,
 
         @NotBlank(message = "表示名を入力してください")
+        @VisibleText(message = "表示名を入力してください")
         @CodePointSize(max = 30, message = "表示名は30文字までです")
         @Pattern(regexp = "[^\\r\\n\\x00]*", message = "表示名に改行や使えない文字は使えません")
         String displayName,

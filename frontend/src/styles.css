@@ -23,6 +23,9 @@ body {
 .btn.primary { background: #1a73c8; border-color: #1a73c8; color: #fff; }
 
 .form { max-width: 400px; margin: 0 auto; }
+.notice { margin-bottom: 14px; padding: 10px 12px; border: 1px solid #c62828; border-radius: 6px; }
+.notice p { margin: 0 0 8px; }
+.notice .btn[aria-disabled="true"] { opacity: 0.5; cursor: not-allowed; }
 .field { margin-bottom: 14px; }
 .field label { display: block; font-weight: 600; }
 .field .hint { font-size: 0.85em; color: #536471; margin: 2px 0 4px; }

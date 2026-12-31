@@ -8,7 +8,7 @@ import { LoginPage } from './LoginPage';
 /** ログインのフォームだけを描画するテスト。APIとログインの状態はモックにする。 */
 const mocks = vi.hoisted(() => ({ login: vi.fn(), signIn: vi.fn(), expired: false }));
 vi.mock('../api/auth', () => ({ login: mocks.login, signup: vi.fn() }));
-vi.mock('../auth/AuthContext', () => ({ useAuth: () => ({ signIn: mocks.signIn, expired: mocks.expired }) }));
+vi.mock('../auth/AuthContext', () => ({ useAuth: () => ({ signIn: mocks.signIn, expired: mocks.expired, whileSigningIn: (send: () => unknown) => send() }) }));
 
 beforeEach(() => {
   mocks.login.mockReset();

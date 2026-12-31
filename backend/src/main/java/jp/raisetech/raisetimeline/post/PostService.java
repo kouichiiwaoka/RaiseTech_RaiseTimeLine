@@ -13,6 +13,7 @@ import jp.raisetech.raisetimeline.error.ErrorResponse;
 import jp.raisetech.raisetimeline.image.ImageMapper;
 import jp.raisetech.raisetimeline.image.ImageProcessor;
 import jp.raisetech.raisetimeline.image.ImageStorage;
+import jp.raisetech.raisetimeline.validation.VisibleText;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
@@ -188,6 +189,9 @@ public class PostService {
         }
         if (body.indexOf('\0') >= 0) {
             throw invalidBody("本文に使えない文字が含まれています");
+        }
+        if (!VisibleText.Validator.hasVisible(body)) {
+            throw invalidBody("本文を入力してください");
         }
         if (body.codePointCount(0, body.length()) > BODY_MAX) {
             throw invalidBody("本文は" + BODY_MAX + "文字までです");

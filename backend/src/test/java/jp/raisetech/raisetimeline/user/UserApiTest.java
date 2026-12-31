@@ -252,6 +252,7 @@ class UserApiTest {
         List<String> bad = List.of(
                 "{\"displayName\":\"\"}",
                 "{\"displayName\":\"  \\n \"}",
+                "{\"displayName\":\"\u00A0\u200B\"}",
                 "{\"bio\":\"名前なし\"}",
                 "{\"displayName\":\"" + "あ".repeat(31) + "\"}",
                 "{\"displayName\":\"改\\n行\"}",
@@ -266,6 +267,23 @@ class UserApiTest {
         JsonNode p = json(me.browser().get("/api/users/" + me.handle()));
         assertThat(p.get("displayName").asString()).isEqualTo("元の名前");
         assertThat(p.get("bio").asString()).isEqualTo("元");
+    }
+
+    @Test
+    void ほかの人の情報を混ぜて変更しても自分だけが変わる() throws Exception {
+        Account me = signedUp();
+        Account other = signedUp();
+        HttpResponse<String> res = me.browser().putJson("/api/users/me", "{\"displayName\":\"変えた名前\",\"bio\":\"変えた\","
+                + "\"id\":" + other.id() + ",\"userId\":" + other.id() + ",\"handle\":\"" + other.handle()
+                + "\",\"email\":\"" + other.handle() + "@example.com\"}");
+        assertThat(res.statusCode()).isEqualTo(200);
+        assertThat(json(res).get("handle").asString()).isEqualTo(me.handle());
+
+        String row = "SELECT email || ' ' || handle || ' ' || display_name || ' ' || bio FROM users WHERE id = ?";
+        assertThat(jdbc.queryForObject(row, String.class, me.id()))
+                .isEqualTo(me.handle() + "@example.com " + me.handle() + " 変えた名前 変えた");
+        assertThat(jdbc.queryForObject(row, String.class, other.id()))
+                .isEqualTo(other.handle() + "@example.com " + other.handle() + " 表示" + other.handle() + " ");
     }
 
     // --- 検索 ---

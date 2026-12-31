@@ -107,7 +107,7 @@ E2Eテストは時間がかかるため、どの段階でもローカルでは�
 | 画面の型チェック | `npm run --prefix frontend typecheck` |
 | 画面の型チェックとビルド | `npm run --prefix frontend build` |
 | 画面のテストを絞る | `npm test --prefix frontend -- <ファイルのパスの一部>` |
-| E2Eテスト（7本） | `scripts/run-e2e.sh` |
+| E2Eテスト（全件） | `scripts/run-e2e.sh` |
 | E2Eテストを絞る | `scripts/run-e2e.sh e2e/<ファイル名>` |
 | バックエンドのカバレッジ | `backend/gradlew -p backend test jacocoTestReport --rerun -q` |
 | 画面のカバレッジ | `npm run --prefix frontend test:coverage` |
@@ -283,7 +283,7 @@ E2Eテストは、開発用のPostgreSQLのコンテナの中に使い捨てのD
 
 画面を実装した機能では、表示・主要操作・再読み込み後の表示・失敗時の入力保持の期待結果と確認方法を計画に含める。
 
-画面、API、DBをつないだ主な流れ（[手動で行う総合テスト](../docs/testing/test-cases.md#手動で行う総合テスト)のM-1からM-5、M-8、M-9）は、E2Eテスト（`scripts/run-e2e.sh`）で確かめる。ブラウザの表示や動きが変わる実装をしたときは、E2Eテストを足すか直して確かめるのを基本とする。
+画面、API、DBをつないだ主な流れ（[手動で行う総合テスト](../docs/testing/test-cases.md#手動で行う総合テスト)のM-1からM-5、M-8からM-10）は、E2Eテスト（`scripts/run-e2e.sh`）で確かめる。ブラウザの表示や動きが変わる実装をしたときは、E2Eテストを足すか直して確かめるのを基本とする。
 
 クロがブラウザを操作する確認（[check-in-browser](../.claude/skills/check-in-browser/SKILL.md) スキル）は必須ではなく、E2Eテストより効率的な場合だけ行う。たとえば次の場合。
 

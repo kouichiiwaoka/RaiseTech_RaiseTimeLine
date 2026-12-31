@@ -1,4 +1,5 @@
 import type { SignupInput } from '../api/auth';
+import { hasVisible } from '../lib/text';
 
 /**
  * 登録の入力チェック。ルールと文言はAPIのSignupRequestに合わせる（docs/functional-specification.md「入力のルール」）。
@@ -25,5 +26,6 @@ export function validateSignup(v: SignupInput): SignupErrors {
   if (!v.displayName) e.displayName = '表示名を入力してください';
   else if ([...v.displayName].length > 30) e.displayName = '表示名は30文字までです';
   else if (/[\r\n\0]/.test(v.displayName)) e.displayName = '表示名に改行や使えない文字は使えません';
+  else if (!hasVisible(v.displayName)) e.displayName = '表示名を入力してください';
   return e;
 }

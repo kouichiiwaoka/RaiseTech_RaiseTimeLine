@@ -3,7 +3,7 @@ import { ApiError } from '../api/client';
 import { createPost, type Post } from '../api/posts';
 import { useAuth } from '../auth/AuthContext';
 import { checkImages, IMAGES_MAX, TOO_LARGE } from '../lib/imageRules';
-import { countChars, normalizeBody, POST_MAX } from '../lib/text';
+import { countChars, hasVisible, normalizeBody, POST_MAX } from '../lib/text';
 
 export const SAVE_FAILED = '保存できませんでした。もう一度お試しください';
 const TOO_LONG = `${POST_MAX}文字以内で入力してください`;
@@ -47,7 +47,7 @@ export function Composer({ onPosted }: { onPosted: (post: Post) => void }) {
   const body = normalizeBody(text);
   const count = countChars(body);
   const over = count > POST_MAX;
-  const canSend = count > 0 && !over && !sending && !checking;
+  const canSend = hasVisible(body) && !over && !sending && !checking;
   const full = picked.length >= IMAGES_MAX;
 
   const grow = () => {

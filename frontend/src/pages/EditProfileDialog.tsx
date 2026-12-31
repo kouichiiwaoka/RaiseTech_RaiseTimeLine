@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 
 import { ApiError } from '../api/client';
 import type { Profile, ProfileInput } from '../api/users';
 import { keepFocus } from '../lib/keepFocus';
-import { countChars, normalizeBody } from '../lib/text';
+import { countChars, hasVisible, normalizeBody } from '../lib/text';
 import { SAVE_FAILED } from './Composer';
 
 export const NAME_MAX = 30;
@@ -16,6 +16,7 @@ function validate(v: ProfileInput): Errors {
   if (!v.displayName) e.displayName = '表示名を入力してください';
   else if (countChars(v.displayName) > NAME_MAX) e.displayName = `表示名は${NAME_MAX}文字までです`;
   else if (/[\n\0]/.test(v.displayName)) e.displayName = '表示名に改行や使えない文字は使えません';
+  else if (!hasVisible(v.displayName)) e.displayName = '表示名を入力してください';
   if (countChars(v.bio) > BIO_MAX) e.bio = `自己紹介は${BIO_MAX}文字までです`;
   else if (v.bio.includes('\0')) e.bio = '自己紹介に使えない文字が含まれています';
   return e;

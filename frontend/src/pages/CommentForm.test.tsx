@@ -20,6 +20,7 @@ describe('CommentForm', () => {
   it.each([
     { name: '空', value: '', count: 0, sendable: false },
     { name: '空白と改行だけ', value: ' 　\n ', count: 0, sendable: false },
+    { name: '見えない文字だけ', value: '\u200B\u3164', count: 2, sendable: false },
     { name: '1文字', value: ' a ', count: 1, sendable: true },
     { name: '280文字', value: 'あ'.repeat(280), count: 280, sendable: true },
     { name: '絵文字280文字', value: '😀'.repeat(280), count: 280, sendable: true },

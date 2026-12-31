@@ -32,8 +32,18 @@ interface AuthValue {
   expired: boolean;
   /** 自分でログアウトしたか。ログイン画面へ移るときに、戻る先（?next=）を付けない */
   signedOutByUser: boolean;
+  /** ログアウトがサーバーに届いたか確かめられず、この端末にログインの状態が残っているかもしれないか */
+  signOutFailed: boolean;
+  /** ログアウトを送り直しているか。成功の応答はCookieを消すため、終わるまでログインと登録を送らない */
+  signingOut: boolean;
+  /** ログインか登録の応答を待っているか。画面を移っても続くため、画面ごとではなくここで持つ */
+  signingIn: boolean;
+  /** ログインか登録を送る。応答を待つ間は、ログアウトを送り直せなくする */
+  whileSigningIn: <T>(send: () => Promise<T>) => Promise<T>;
   signIn: (res: api.AuthResponse) => void;
   signOut: () => Promise<void>;
+  /** 失敗したログアウトを同じトークンで送り直し、成功したかを返す */
+  retrySignOut: () => Promise<boolean>;
   /** プロフィールの編集の後に、ヘッダーに出す自分の表示名を変える */
   updateUser: (patch: Pick<api.Me, 'displayName'>) => void;
   retry: () => void;
@@ -48,6 +58,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [session, setSession] = useState<api.AuthResponse | null>(null);
   const [expired, setExpired] = useState(false);
   const [signedOutByUser, setSignedOutByUser] = useState(false);
+  const [signOutFailed, setSignOutFailed] = useState(false);
+  const [signingOut, setSigningOut] = useState(false);
+  const signingOutRef = useRef(false);
+  // 画面を移って続けて送ることもあるため、数で持つ
+  const [signingInCount, setSigningInCount] = useState(0);
+  const signingInRef = useRef(0);
+  // 失敗したログアウトを送り直すためのトークン。期限が切れていてもログアウトには使える
+  const unfinishedRef = useRef<string | null>(null);
   // 送り直しでは、stateの反映を待たずに新しいトークンを使うため、refにも持つ
   const tokenRef = useRef<string | null>(null);
   // 自分でログアウトした後に届いた401では、refreshも期限切れの表示もしない
@@ -60,6 +78,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setSession(res);
     setExpired(false);
     setSignedOutByUser(false);
+    // ログインするとCookieが新しいものに変わるため、前のログアウトの送り直しは要らない
+    unfinishedRef.current = null;
+    setSignOutFailed(false);
     setStatus('signedIn');
   }, []);
 
@@ -105,19 +126,53 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const token = session?.accessToken ?? null;
+  const sendLogout = useCallback(async (accessToken: string | null) => {
+    try {
+      await api.logout(accessToken);
+      unfinishedRef.current = null;
+      setSignOutFailed(false);
+      return true;
+    } catch {
+      unfinishedRef.current = accessToken;
+      setSignOutFailed(true);
+      return false;
+    }
+  }, []);
+
   const signOut = useCallback(async () => {
     loggedOutRef.current = true;
-    try {
-      await api.logout(tokenRef.current);
-    } catch {
-      // 失敗しても、この画面のログイン状態は消す
-    }
+    // 失敗しても、この画面のログイン状態は消す
+    await sendLogout(tokenRef.current);
     tokenRef.current = null;
     setSession(null);
     setExpired(false);
     setSignedOutByUser(true);
     setStatus('signedOut');
+    // Stryker disable next-line ArrayDeclaration: 作り直されない
+  }, [sendLogout]);
+
+  const whileSigningIn = useCallback(async <T,>(send: () => Promise<T>): Promise<T> => {
+    signingInRef.current += 1;
+    setSigningInCount(signingInRef.current);
+    try {
+      return await send();
+    } finally {
+      signingInRef.current -= 1;
+      setSigningInCount(signingInRef.current);
+    }
   }, []);
+
+  const retrySignOut = useCallback(async () => {
+    // ログインの応答より後に届くと、ログアウトの応答が新しいログインのCookieまで消すため、重ねて送らない
+    if (signingOutRef.current || signingInRef.current > 0) return false;
+    signingOutRef.current = true;
+    setSigningOut(true);
+    const done = await sendLogout(unfinishedRef.current);
+    signingOutRef.current = false;
+    setSigningOut(false);
+    return done;
+    // Stryker disable next-line ArrayDeclaration: 作り直されない
+  }, [sendLogout]);
 
   const authedRequest = useCallback(
     async <T,>(path: string, init: Omit<RequestOptions, 'token'>): Promise<T> => {
@@ -148,8 +203,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   );
 
   const value = useMemo(
-    () => ({ status, user: session?.user ?? null, token, expired, signedOutByUser, signIn, signOut, updateUser, retry, authedRequest }),
-    [status, session, token, expired, signedOutByUser, signIn, signOut, updateUser, retry, authedRequest],
+    () => ({
+      status, user: session?.user ?? null, token, expired, signedOutByUser, signOutFailed, signingOut, signingIn: signingInCount > 0,
+      whileSigningIn, signIn, signOut, retrySignOut, updateUser, retry, authedRequest,
+    }),
+    [
+      status, session, token, expired, signedOutByUser, signOutFailed, signingOut, signingInCount,
+      whileSigningIn, signIn, signOut, retrySignOut, updateUser, retry, authedRequest,
+    ],
   );
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }
