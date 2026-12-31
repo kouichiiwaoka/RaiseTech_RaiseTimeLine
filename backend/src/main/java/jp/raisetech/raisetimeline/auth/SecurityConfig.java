@@ -58,7 +58,7 @@ import org.springframework.security.web.header.writers.ReferrerPolicyHeaderWrite
 import tools.jackson.databind.json.JsonMapper;
 
 /**
- * ログインの方式（docs/technical-architecture.md「ログインの方式」）。
+ * ログインの方式（docs/design/technical-architecture.md「ログインの方式」）。
  * APIはAuthorizationヘッダーのアクセストークン（JWT）で認証し、Cookieもセッションも使わない。
  * Cookieで認証しないため、CSRFトークンは使わない。リフレッシュトークンのCookieはSameSite=Strictと、Pathをrefreshに絞って守る。
  */

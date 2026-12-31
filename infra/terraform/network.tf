@@ -1,4 +1,4 @@
-# 本番のネットワーク（docs/technical-architecture.md「本番の構成」）。
+# 本番のネットワーク（docs/design/technical-architecture.md「本番の構成」）。
 # NATゲートウェイは費用がかかるため作らない。Fargateはパブリックサブネットからインターネットゲートウェイを通って外へ出る。
 
 locals {

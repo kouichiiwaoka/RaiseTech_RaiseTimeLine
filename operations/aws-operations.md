@@ -1,6 +1,8 @@
 # AWSの操作
 
-AWSとTerraformを操作するときの決まり。使うサービスと設定は[技術構成書の本番の構成](../docs/technical-architecture.md#本番の構成)が正本。`infra/bootstrap`のstateのバケットと予算の通知、`infra/terraform`のネットワーク、RDS、画像用のS3、ECR、秘密の値、内部ALB、ECS Fargate、画面用のS3、CloudFront、監視のアラームのコードがある。`infra/terraform`の分は、使わない間は`destroy`されている。
+AWSとTerraformを操作するときの決まり。使うサービスと設定は[技術構成書の本番の構成](../docs/design/technical-architecture.md#本番の構成)が正本。`infra/bootstrap`のstateのバケットと予算の通知、`infra/terraform`のネットワーク、RDS、画像用のS3、ECR、秘密の値、内部ALB、ECS Fargate、画面用のS3、CloudFront、監視のアラームのコードがある。`infra/terraform`の分は、使わない間は`destroy`されている。
+
+本書の「オーナー」はこのリポジトリの持ち主、「クロ」は開発に使うAIのClaude Codeを指す。
 
 ## 決まっていること
 
@@ -27,7 +29,7 @@ AWSとTerraformを操作するときの決まり。使うサービスと設定�
 - 作るリソースを対象範囲に含むIssueがあり、オーナーからその作業を依頼されている
 - オーナーがプロファイル`raisetimeline`を手元に用意している
 
-インターネットへの公開（CloudFrontの作成）は、これに加えて[公開の条件](../docs/requirements.md#公開の条件)を満たしてから行う。
+インターネットへの公開（CloudFrontの作成）は、これに加えて[公開の条件](../docs/design/requirements.md#公開の条件)を満たしてから行う。
 
 ## 初回の準備
 

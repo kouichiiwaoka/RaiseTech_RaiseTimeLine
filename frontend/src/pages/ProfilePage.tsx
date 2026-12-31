@@ -29,7 +29,7 @@ export function ProfileRoute() {
 }
 
 /**
- * SCR-05 プロフィール（docs/screen-design.md、F-13・F-14・F-15）。プロフィールと最初の20件をそろえて読み、
+ * SCR-05 プロフィール（docs/design/screen-design.md、F-13・F-14・F-15）。プロフィールと最初の20件をそろえて読み、
  * 続きはタイムラインと同じく一覧の下の目印が見えたら読む。フォロー中・フォロワーの数はSCR-08へのリンクにする。
  */
 function ProfilePage({ handle }: { handle: string }) {

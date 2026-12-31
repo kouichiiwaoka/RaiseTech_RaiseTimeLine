@@ -11,7 +11,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-/** プロフィール・ユーザー検索・フォロー（docs/functional-specification.md F-13〜F-17）。 */
+/** プロフィール・ユーザー検索・フォロー（docs/design/functional-specification.md F-13〜F-17）。 */
 @Service
 public class UserService {
 

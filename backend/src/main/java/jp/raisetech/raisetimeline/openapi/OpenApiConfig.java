@@ -12,7 +12,7 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
 /**
- * API仕様書（docs/technical-architecture.md「API仕様書」）。
+ * API仕様書（docs/design/technical-architecture.md「API仕様書」）。
  * springdocがコントローラーから仕様書を作る。コントローラーには仕様書のためのアノテーションを付けず、
  * 題名とアクセストークン（Bearer）の付け方だけをここで足す。
  */

@@ -22,7 +22,7 @@ function merge(base: Post[], extra: Post[]): Post[] {
 const maxId = (posts: Post[]) => posts.reduce((m, p) => Math.max(m, p.id), 0);
 
 /**
- * SCR-03 タイムライン（docs/screen-design.md、F-04・F-05・F-07）。
+ * SCR-03 タイムライン（docs/design/screen-design.md、F-04・F-05・F-07）。
  * 一覧の取得には世代番号を付け、タブの切り替え・更新の後に遅れて届いた古い応答は捨てる。
  */
 export function TimelinePage() {

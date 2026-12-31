@@ -13,7 +13,7 @@ const CONFLICT: Partial<Record<keyof SignupInput, string>> = {
 };
 export const SEND_FAILED = '送信できませんでした。もう一度お試しください';
 
-/** SCR-01 ユーザー登録（docs/screen-design.md）。 */
+/** SCR-01 ユーザー登録（docs/design/screen-design.md）。 */
 export function SignupPage() {
   const { signIn, signingOut, whileSigningIn } = useAuth();
   const navigate = useNavigate();

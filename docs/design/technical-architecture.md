@@ -1,6 +1,6 @@
 # 技術構成書
 
-使う技術と全体の構造を決める文書です。今できることは、APIが[バックエンドのREADME](../backend/README.md#現在できること)、画面が[画面のREADME](../frontend/README.md)にあります。
+使う技術と全体の構造を決める文書です。今できることは、APIが[バックエンドのREADME](../../backend/README.md#現在できること)、画面が[画面のREADME](../../frontend/README.md)にあります。
 
 ## 採用する技術
 
@@ -81,9 +81,11 @@ flowchart LR
 
 リポジトリは`frontend/`に画面、`backend/`にAPIを置きます。APIは機能（ユーザー、投稿、いいね、コメント、フォロー、画像）ごとにパッケージを分け、それぞれをController（受け取り）、Service（処理と権限）、Repository（DB）に分けます。
 
+画面では、データ取得とフォームのライブラリを使いません。APIは`frontend/src/api/client.ts`からブラウザの`fetch`で呼び、CSSは`frontend/src/styles.css`にまとめて書きます。
+
 ## ローカルと本番の違い
 
-本番はAWSにあり、確認や発表のときだけ作って動かします。操作の決まりは[AWSの操作](../operations/aws-operations.md)にあります。アプリの側の設定の値は[本番のためにアプリで変える箇所](#本番のためにアプリで変える箇所)にあります。
+本番はAWSにあり、確認や発表のときだけ作って動かします。操作の決まりは[AWSの操作](../../operations/aws-operations.md)にあります。アプリの側の設定の値は[本番のためにアプリで変える箇所](#本番のためにアプリで変える箇所)にあります。
 
 | 項目 | ローカル | 本番 |
 |---|---|---|
@@ -93,7 +95,7 @@ flowchart LR
 | 画像の保存先 | ローカルのディレクトリ（Gitの対象外） | Amazon S3 |
 | 秘密の値 | 要らない（JWTの鍵は未設定なら起動ごとに作る） | SSM Parameter Storeに置き、環境変数で渡す |
 | 通信 | HTTP | ブラウザとCloudFrontの間はHTTPS。Cookieに`Secure`を付ける |
-| 起動・停止の手順 | [backend/README.md](../backend/README.md#ローカルでの起動と停止) | [デプロイ手順](deployment.md) |
+| 起動・停止の手順 | [backend/README.md](../../backend/README.md#ローカルでの起動と停止) | [デプロイ手順](../deployment.md) |
 
 自動テストは、ローカルのDBとは別に、Testcontainersが使い捨てのPostgreSQLを立てて使います。E2Eテストは、ローカルのPostgreSQLのコンテナの中に使い捨てのDB`raisetimeline_e2e`を作り、画面を127.0.0.1:5185、APIを127.0.0.1:8092で動かします（`scripts/run-e2e.sh`）。パフォーマンステストは、同じコンテナの中に使い捨てのDB`raisetimeline_perf`を作り、APIを127.0.0.1:8093で動かします（`scripts/run-perf.sh`）。画面を測る`browser`では、ビルドした画面を127.0.0.1:5185で動かします。どちらも開発用のDB、画像、ログ、ポートとは分けています。
 
@@ -103,9 +105,9 @@ flowchart LR
 
 本番はAWSの東京リージョンに置き、サーバー（EC2）を持たない構成にします。Terraformのコードは`infra/terraform`にあります。
 
-![AWSの構成。ブラウザはCloudFrontにつなぎ、画面はS3、APIは内部ALBを通してFargateのSpring Bootが返す。Spring BootがRDSと画像用のS3を使う](diagrams/aws-architecture.drawio.svg)
+![AWSの構成。ブラウザはCloudFrontにつなぎ、画面はS3、APIは内部ALBを通してFargateのSpring Bootが返す。Spring BootがRDSと画像用のS3を使う](../diagrams/aws-architecture.drawio.svg)
 
-図を変えるときは、元ファイルの[aws-architecture.drawio](diagrams/aws-architecture.drawio)をdraw.ioで編集し、SVGに書き出し直します。
+図を変えるときは、元ファイルの[aws-architecture.drawio](../diagrams/aws-architecture.drawio)をdraw.ioで編集し、SVGに書き出し直します。
 
 | 場所 | 役割と設定 |
 |---|---|
@@ -150,7 +152,7 @@ flowchart LR
 | ECR | 同じタグの上書きを断り、push時に脆弱性を検査する。新しい5件だけを残す |
 | SSM Parameter Store | `/raisetech-raisetimeline/db-password`（`DB_PASSWORD`）、`/raisetech-raisetimeline/jwt-secret`（`APP_JWT_SECRET`）、`/raisetech-raisetimeline/invite-code`（`APP_INVITE_CODE`）。どれもTerraformが英数字の乱数で作るSecureStringで、stateには値が残らない |
 
-秘密の値の変え方は[AWSの操作の「秘密の値」](../operations/aws-operations.md#秘密の値)にあります。
+秘密の値の変え方は[AWSの操作の「秘密の値」](../../operations/aws-operations.md#秘密の値)にあります。
 
 ### 本番のAPIの実行
 
@@ -193,7 +195,7 @@ flowchart LR
 
 ### 費用の目安
 
-本番は確認や発表のときだけ作り、使わない間はデータも含めてすべて`destroy`します（[使わない間の`destroy`](../operations/aws-operations.md#使わない間のdestroy)）。費用は作ってから消すまで1時間に約0.09ドルで、月に20時間なら約1.8ドルです。消している間に残るのはstateのS3バケットと予算の通知だけで、費用はほぼかかりません。
+本番は確認や発表のときだけ作り、使わない間はデータも含めてすべて`destroy`します（[使わない間の`destroy`](../../operations/aws-operations.md#使わない間のdestroy)）。費用は作ってから消すまで1時間に約0.09ドルで、月に20時間なら約1.8ドルです。消している間に残るのはstateのS3バケットと予算の通知だけで、費用はほぼかかりません。
 
 次の表は、東京リージョンで月に730時間動かし続けた場合の、税別の金額です（2026年12月29日に確認）。
 
@@ -209,7 +211,7 @@ flowchart LR
 - 単価は、AWSが公開している東京リージョンの価格表による（[Fargate](https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonECS/current/ap-northeast-1/index.csv)、[ALB](https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AWSELB/current/ap-northeast-1/index.csv)、[RDS](https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonRDS/current/ap-northeast-1/index.csv)、[パブリックIPv4](https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonVPC/current/ap-northeast-1/index.csv)）。
 - CloudWatchのアラームは12個で、無料の10個を超える2個が月に0.2ドル。ログから作る指標は6個で、無料の10個に収まる（[価格表](https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonCloudWatch/current/ap-northeast-1/index.csv)。2026年12月30日に確認）。無料の分は、アカウント全体で数える。
 - Fargateを0タスクにしてRDSを止めるだけでは、ALBとRDSのストレージに月約20.5ドルかかるため、`destroy`する。
-- 予算の通知は月5ドルに置く（[AWSの操作](../operations/aws-operations.md#決まっていること)）。約57時間動かすと届くため、`destroy`のし忘れに気付ける。[通知だけの予算は無料](https://aws.amazon.com/aws-cost-management/aws-budgets/pricing/)。
+- 予算の通知は月5ドルに置く（[AWSの操作](../../operations/aws-operations.md#決まっていること)）。約57時間動かすと届くため、`destroy`のし忘れに気付ける。[通知だけの予算は無料](https://aws.amazon.com/aws-cost-management/aws-budgets/pricing/)。
 
 ### 本番のためにアプリで変える箇所
 
@@ -245,7 +247,7 @@ flowchart LR
 
 #### コンテナのイメージ
 
-イメージは[backend/Dockerfile](../backend/Dockerfile)で作ります。ビルドと確認の方法は[バックエンドのREADME](../backend/README.md#本番のイメージのビルドと確認)にあります。
+イメージは[backend/Dockerfile](../../backend/Dockerfile)で作ります。ビルドと確認の方法は[バックエンドのREADME](../../backend/README.md#本番のイメージのビルドと確認)にあります。
 
 - Temurin 25のJREを使い、root以外のユーザーで動かす。書き込むのは`/tmp`だけ。
 - ヒープの上限はメモリの70%（2GBなら約1.4GB）にする。4,000万画素の16ビットの透過PNGの展開と書き直しに、計算で約480MBを使うため。メモリが足りなくなったら終了し、ECSに作り直させる。
@@ -410,10 +412,3 @@ springdocが、起動中のAPIのコントローラーから仕様書を作り�
 | DB（PostgreSQL） | 127.0.0.1:5433 |
 
 RaiseTechの前の課題のアプリ（5173・8080・5432と、5174・8081・3306）と同時に動かせる番号です。PostgreSQLの標準の5432は前の課題が使っているため、5433にします。
-
-## 未決定事項
-
-| 項目 | 決める時期 |
-|---|---|
-| 画面のデータ取得とフォームのライブラリ、CSSの書き方 | アプリの土台を作るとき |
-| 画面の技術とライブラリのパッチ版 | 画面の土台を作るとき |

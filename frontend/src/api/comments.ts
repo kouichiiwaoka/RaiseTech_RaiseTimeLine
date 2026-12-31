@@ -1,6 +1,6 @@
 import type { Send } from './posts';
 
-/** コメントのAPI（docs/technical-architecture.md「いいね・コメントのAPI」）。作成・削除の応答に数は含まれない。 */
+/** コメントのAPI（docs/design/technical-architecture.md「いいね・コメントのAPI」）。作成・削除の応答に数は含まれない。 */
 export interface Comment {
   id: number;
   body: string;

@@ -3,14 +3,14 @@ import * as api from '../api/auth';
 import { ApiError, request, type RequestOptions } from '../api/client';
 
 /**
- * ログインの状態。アクセストークンはメモリだけに持つ（docs/technical-architecture.md「ログインの方式」）。
+ * ログインの状態。アクセストークンはメモリだけに持つ（docs/design/technical-architecture.md「ログインの方式」）。
  * 読み込み直したときは、refreshのCookieで取り直す。
  */
 type Status = 'checking' | 'signedIn' | 'signedOut' | 'failed';
 
 /**
  * 実行中のrefreshを1本にまとめる。同じリフレッシュトークンで2回送ると、遅れた方が再使用とみなされ
- * 系列ごと失効する（docs/technical-architecture.md「ログインの方式」）。StrictModeでは効果が2回走るため要る。
+ * 系列ごと失効する（docs/design/technical-architecture.md「ログインの方式」）。StrictModeでは効果が2回走るため要る。
  */
 let pendingRefresh: Promise<api.AuthResponse> | null = null;
 function refreshOnce(): Promise<api.AuthResponse> {

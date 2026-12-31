@@ -21,7 +21,7 @@ import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
-/** 登録・ログイン・トークンの作り直し・ログアウト・自分の情報（docs/technical-architecture.md「APIの一覧」）。 */
+/** 登録・ログイン・トークンの作り直し・ログアウト・自分の情報（docs/design/technical-architecture.md「APIの一覧」）。 */
 @RestController
 @RequestMapping("/api/auth")
 public class AuthController {

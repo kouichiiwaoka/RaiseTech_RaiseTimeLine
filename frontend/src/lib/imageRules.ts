@@ -1,4 +1,4 @@
-/** 投稿の画像のルール（docs/functional-specification.md「投稿の画像」）と、選んだときの文言（docs/screen-design.md「SCR-03」）。 */
+/** 投稿の画像のルール（docs/design/functional-specification.md「投稿の画像」）と、選んだときの文言（docs/design/screen-design.md「SCR-03」）。 */
 export const IMAGES_MAX = 4;
 export const IMAGE_BYTES_MAX = 5_242_880;
 export const IMAGE_PIXELS_MAX = 40_000_000;

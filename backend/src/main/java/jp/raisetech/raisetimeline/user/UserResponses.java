@@ -3,7 +3,7 @@ package jp.raisetech.raisetimeline.user;
 import java.time.OffsetDateTime;
 import java.util.List;
 
-/** ユーザーのAPIの応答（docs/technical-architecture.md「ユーザーのAPI」）。どれもメールアドレスを含めない。 */
+/** ユーザーのAPIの応答（docs/design/technical-architecture.md「ユーザーのAPI」）。どれもメールアドレスを含めない。 */
 public final class UserResponses {
 
     private UserResponses() {}

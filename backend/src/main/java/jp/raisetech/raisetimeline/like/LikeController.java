@@ -12,7 +12,7 @@ import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
-/** いいねのAPI（docs/technical-architecture.md「APIの一覧」）。 */
+/** いいねのAPI（docs/design/technical-architecture.md「APIの一覧」）。 */
 @Tag(name = "いいね", description = "投稿へのいいねの付け外し")
 @RestController
 @RequestMapping("/api/posts/{id}/like")

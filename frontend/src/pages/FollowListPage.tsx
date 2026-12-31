@@ -15,7 +15,7 @@ const EMPTY: Record<FollowTab, string> = {
 };
 
 /**
- * SCR-08 フォローの一覧（docs/screen-design.md、F-16）。持ち主のプロフィールはユーザーIDが変わったときだけ読み直し、
+ * SCR-08 フォローの一覧（docs/design/screen-design.md、F-16）。持ち主のプロフィールはユーザーIDが変わったときだけ読み直し、
  * タブを切り替えたときは一覧だけを作り直す。見出しをちらつかせず、前のタブの遅い応答を新しいタブに混ぜないため。
  */
 export function FollowListRoute({ tab }: { tab: FollowTab }) {

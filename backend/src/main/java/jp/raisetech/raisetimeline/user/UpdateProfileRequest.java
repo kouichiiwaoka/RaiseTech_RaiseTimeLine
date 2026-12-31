@@ -6,7 +6,7 @@ import jp.raisetech.raisetimeline.validation.CodePointSize;
 import jp.raisetech.raisetimeline.validation.VisibleText;
 
 /**
- * 自分の表示名と自己紹介の変更（docs/functional-specification.md「入力のルール」）。
+ * 自分の表示名と自己紹介の変更（docs/design/functional-specification.md「入力のルール」）。
  * どちらも前後の空白と改行を取り除いてから確かめ、その形で保存する。自己紹介は省略すると空にする。
  * PostgreSQLの文字列はNUL（U+0000）を保存できないため、入力の誤りとして断る。
  */

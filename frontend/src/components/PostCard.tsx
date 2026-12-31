@@ -86,7 +86,7 @@ function PostImages({ post }: { post: Post }) {
 }
 
 /**
- * 投稿カード（docs/screen-design.md「投稿カード」）。linkedなら本文とコメントの数を詳細（SCR-04）へのリンクにする。
+ * 投稿カード（docs/design/screen-design.md「投稿カード」）。linkedなら本文とコメントの数を詳細（SCR-04）へのリンクにする。
  * 表示名とユーザーIDはプロフィール（SCR-05）へのリンクにする。
  */
 export function PostCard({

@@ -14,7 +14,7 @@ interface Picked {
 }
 
 /**
- * 投稿の入力欄（docs/screen-design.md「SCR-03」、F-05・F-06）。
+ * 投稿の入力欄（docs/design/screen-design.md「SCR-03」、F-05・F-06）。
  * 送信中は入力欄を読み取り専用にし、画像の追加と取り消しもできなくして、送った内容と食い違わないようにする。
  * 失敗したら本文と選んだ画像を残す。
  */

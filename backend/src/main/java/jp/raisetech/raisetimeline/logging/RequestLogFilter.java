@@ -20,7 +20,7 @@ import org.springframework.web.filter.OncePerRequestFilter;
 import org.springframework.web.servlet.HandlerMapping;
 
 /**
- * リクエストごとに番号を付け、終わるたびに1行を記録する（docs/monitoring-design.md「ログの設計」）。
+ * リクエストごとに番号を付け、終わるたびに1行を記録する（docs/design/monitoring-design.md「ログの設計」）。
  * 認証で断ったリクエストも記録するため、Spring Securityを含むほかのフィルターより外側で動かす。
  */
 @Component

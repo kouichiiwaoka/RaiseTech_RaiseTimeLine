@@ -23,7 +23,7 @@ function validate(v: ProfileInput): Errors {
 }
 
 /**
- * MDL-04 プロフィールの編集（docs/screen-design.md「ダイアログ」、F-14）。表示名の入力欄に最初のフォーカスを置き、
+ * MDL-04 プロフィールの編集（docs/design/screen-design.md「ダイアログ」、F-14）。表示名の入力欄に最初のフォーカスを置き、
  * Tabキーはダイアログの中だけを回る。送信中は閉じられない。失敗したら入力を残して理由を出す。
  * 閉じた後のフォーカスは、開いた側が「編集」ボタンへ戻す。
  */

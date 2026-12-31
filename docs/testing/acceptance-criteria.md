@@ -1,6 +1,6 @@
 # 受入条件
 
-初期版が満たすべき条件です。動きの詳細は[機能仕様書](functional-specification.md)、条件ごとの確認項目と対応する自動テストは[テスト項目書](testing/test-cases.md)にあります。テストの結果と合否はIssueとPRに残します。
+初期版が満たすべき条件です。動きの詳細は[機能仕様書](../design/functional-specification.md)、条件ごとの確認項目と対応する自動テストは[テスト項目書](test-cases.md)にあります。テストの結果と合否はIssueとPRに残します。
 
 ## ログイン
 

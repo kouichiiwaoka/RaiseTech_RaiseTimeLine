@@ -5,7 +5,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-/** いいねの付け外し（docs/functional-specification.md F-09）。どちらも書き込み1文と、状態と数の取得1文で済ませる。 */
+/** いいねの付け外し（docs/design/functional-specification.md F-09）。どちらも書き込み1文と、状態と数の取得1文で済ませる。 */
 @Service
 public class LikeService {
 

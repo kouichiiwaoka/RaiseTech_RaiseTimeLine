@@ -1,4 +1,4 @@
-# 本番の異常を見張るCloudWatchのアラーム。項目と条件の正本は docs/monitoring-design.md「監視項目」。
+# 本番の異常を見張るCloudWatchのアラーム。項目と条件の正本は docs/design/monitoring-design.md「監視項目」。
 # 通知は送らない。状態と履歴をCloudWatchの画面で見る（docs/deployment.md「本番の異常を確かめる」）。
 
 locals {

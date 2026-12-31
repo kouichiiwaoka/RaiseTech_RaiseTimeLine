@@ -20,7 +20,7 @@ export function normalizePrefix(raw: string): string {
 const VALID = /^[a-z0-9_]{1,15}$/;
 
 /**
- * SCR-07 ユーザー検索（docs/screen-design.md、F-17）。検索した文字はURLの?q=に入れ、プロフィールから戻ったときも同じ結果を出す。
+ * SCR-07 ユーザー検索（docs/design/screen-design.md、F-17）。検索した文字はURLの?q=に入れ、プロフィールから戻ったときも同じ結果を出す。
  * 読んでいた位置までは戻さず、最初の20人から読み直す。同じ文字でもう一度検索したときも読み直すよう、移動のたびに作り直す。
  */
 export function SearchRoute() {

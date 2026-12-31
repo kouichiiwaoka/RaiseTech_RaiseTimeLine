@@ -21,7 +21,7 @@ if (!BASE || !PASSWORD || !RUN || !MAIN_SECONDS || !IMAGE_SECONDS) {
   throw new Error('scripts/run-perf-production.sh か scripts/run-perf.sh rehearsal から実行してください');
 }
 
-/** 同時に使う人数（docs/requirements.md「想定する人数と速さ」）。 */
+/** 同時に使う人数（docs/design/requirements.md「想定する人数と速さ」）。 */
 const ACTIVE = 20;
 /** ログインの測定だけに使う人。同じ人のログインを重ねない。 */
 const LOGIN_ONLY = 5;

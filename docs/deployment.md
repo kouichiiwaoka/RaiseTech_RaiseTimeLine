@@ -1,14 +1,16 @@
 # デプロイ手順
 
-本番を作る、更新する、前の版に戻す、異常を確かめる、消すときの手順です。本番の構成は[技術構成書](technical-architecture.md#本番の構成)、操作してよい条件、秘密の値、初回の準備は[AWSの操作](../operations/aws-operations.md)にあります。
+本番を作る、更新する、前の版に戻す、異常を確かめる、消すときの手順です。本番の構成は[技術構成書](design/technical-architecture.md#本番の構成)、操作してよい条件、秘密の値、初回の準備は[AWSの操作](../operations/aws-operations.md)にあります。
 
 本番は確認や発表のときだけ作り、使い終わったらデータも含めてすべて消します。動かしている間は1時間に約0.09ドルかかります。
+
+本書の「オーナー」はこのリポジトリの持ち主、「クロ」は開発に使うAIのClaude Codeを指します。
 
 ## 本番の手順の前に
 
 コマンドはすべてリポジトリのルートで実行します。次がそろっていることを確かめます。
 
-- Git、Docker Desktop、AWS CLI、Java、Node.js、Terraform、Trivy、jqが入っている。Terraformの版は`infra/terraform/versions.tf`、Node.jsの版は[技術構成書](technical-architecture.md)に合わせる
+- Git、Docker Desktop、AWS CLI、Java、Node.js、Terraform、Trivy、jqが入っている。Terraformの版は`infra/terraform/versions.tf`、Node.jsの版は[技術構成書](design/technical-architecture.md)に合わせる
 - AWSのプロファイル`raisetimeline`があり、[初回の準備](../operations/aws-operations.md#初回の準備)が済んでいる
 - Docker Desktopが動いている
 - 手元が最新のmainで、未コミットの変更が無い。`terraform`は手元のファイルを使うため、古いままだと本番の構成が古くなる
@@ -130,7 +132,7 @@ scripts/deploy-frontend.sh <タグ>
 
 ## 本番の異常を確かめる
 
-異常があっても通知は届きません。URLを配った後、使っている間、本番を消す前に、自分で見ます。アラームの意味と、最初に確かめることは[監視運用設計書](monitoring-design.md#監視項目)にあります。
+異常があっても通知は届きません。URLを配った後、使っている間、本番を消す前に、自分で見ます。アラームの意味と、最初に確かめることは[監視運用設計書](design/monitoring-design.md#監視項目)にあります。
 
 画面で見るときは、AWSのコンソールで東京リージョンのCloudWatchを開き、「すべてのアラーム」を`raisetech-raisetimeline`で絞ります。アラームを開くと、値のグラフと履歴が出ます。
 

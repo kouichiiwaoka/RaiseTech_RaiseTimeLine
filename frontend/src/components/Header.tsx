@@ -3,7 +3,7 @@ import { Link } from 'react-router';
 import { useAuth } from '../auth/AuthContext';
 
 /**
- * ヘッダー（docs/screen-design.md「ヘッダー」）。アプリ名は同じURLでも移動として扱い、タイムラインが読み直す。
+ * ヘッダー（docs/design/screen-design.md「ヘッダー」）。アプリ名は同じURLでも移動として扱い、タイムラインが読み直す。
  * 虫眼鏡のアイコンはユーザー検索（SCR-07）へ、表示名とユーザーIDは自分のプロフィール（SCR-05）へのリンクにする。
  */
 export function Header() {
