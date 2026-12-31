@@ -33,6 +33,15 @@ AWSとTerraformを操作するときの決まり。使うサービスと設定�
 
 ## 初回の準備
 
+始める前に、[リソースを作り始める条件](#リソースを作り始める条件)と、[手元に入れておく道具](../docs/deployment.md#本番の手順の前に)を確かめ、オーナーが次の2つを用意する。どちらも認証情報を扱うため、クロは行わない。
+
+- AWSアカウント。無ければ[AWSの公式の手順](https://docs.aws.amazon.com/accounts/latest/reference/getting-started.html)で作る。
+- AWS CLIのプロファイル`raisetimeline`。[AWS CLIの設定の公式の手順](https://docs.aws.amazon.com/cli/latest/userguide/cli-chap-configure.html)で、名前を`raisetimeline`、リージョンを`ap-northeast-1`にして作る。Terraformの2つの構成と配置のスクリプトは、この名前のプロファイルを使う。ルートユーザーの認証情報は使わない。
+
+プロファイルには、Terraformが使うVPC、ELB、ECS、ECR、RDS、S3、CloudFront、SSM Parameter Store、Secrets Manager（乱数の生成だけ）、CloudWatch、CloudWatch Logs、AWS Budgetsを操作する権限が要る。ECSのタスクに持たせるIAMロールも作るため、AWS管理ポリシーの`PowerUserAccess`だけでは足りない。
+
+用意できたかは`aws sts get-caller-identity --profile raisetimeline`で確かめる。出力にアカウントIDが出るため、Issue・PRに貼らない。
+
 `infra/bootstrap`を先に作り、できたバケットを`infra/terraform`のstateの置き場所にする。`terraform.tfvars`と`backend.hcl`はコミットされない。クロは`*.tfvars`を読み書きしないため、1はオーナーが行う。
 
 1. 2つの構成の`terraform.tfvars.example`を同じ場所の`terraform.tfvars`へコピーし、アカウントIDを書く。`infra/bootstrap`には予算の通知先のメールアドレスも書く。
