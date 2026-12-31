@@ -5,7 +5,7 @@ import java.io.InputStream;
 import java.util.regex.Pattern;
 
 /**
- * 画像の本体の保存先（docs/technical-architecture.md「画像の保存」）。
+ * 画像の本体の保存先（docs/design/technical-architecture.md「画像の保存」）。
  * app.images.storageの値で、ディレクトリ（local）かS3（s3）の実装を選ぶ。keyはUUIDの文字列で、利用者のファイル名は使わない。
  */
 public interface ImageStorage {

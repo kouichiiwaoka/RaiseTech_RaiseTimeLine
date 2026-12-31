@@ -4,7 +4,7 @@
 
 RaiseTechの課題として作るアプリのため、まれな条件でだけ起きる細かい不具合まで、すべて直すことは目指しません。直すかどうかの線引きは[plan-and-make](../.claude/skills/plan-and-make/SKILL.md)の「見つかった課題を今回直すか聞く」にあります。利用者に見えるものは、[画面](../frontend/README.md#利用上の制限)と[バックエンド](../backend/README.md#利用上の制限)のREADMEの「利用上の制限」にも書きます。
 
-作らないと決めた機能は[要件定義書](requirements.md)、取り入れていないテストの手法は[テスト計画書](test-plan.md)にあります。
+作らないと決めた機能は[要件定義書](design/requirements.md)、取り入れていないテストの手法は[テスト計画書](testing/test-plan.md)にあります。
 
 ## 画面の動き
 

@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { mockFetch, ok, renderAt, SIGNED_IN, type Reply } from '../test/harness';
 import { safeNext } from './next';
 
-/** ログイン前に開こうとした画面へ戻す（docs/screen-design.md「画面の移り方」）。 */
+/** ログイン前に開こうとした画面へ戻す（docs/design/screen-design.md「画面の移り方」）。 */
 
 const UNAUTHORIZED: Reply = { status: 401, body: { message: 'ログインしてください', errors: [] } };
 const here = (router: ReturnType<typeof renderAt>) => router.state.location.pathname + router.state.location.search;

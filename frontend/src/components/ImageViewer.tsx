@@ -4,7 +4,7 @@ import type { ImageState } from '../lib/useImageUrl';
 export const IMAGE_FAILED = '画像を読み込めませんでした';
 
 /**
- * 画像の拡大（docs/screen-design.md「ダイアログ」のMDL-03）。最初のフォーカスは「閉じる」に置き、
+ * 画像の拡大（docs/design/screen-design.md「ダイアログ」のMDL-03）。最初のフォーカスは「閉じる」に置き、
  * Tabキーはダイアログの中だけを回る。Esc・画像の外側で閉じ、左右の矢印キーと「前へ」「次へ」で移る。
  * 閉じた後のフォーカスは、開いた側が元のボタンへ戻す。
  */

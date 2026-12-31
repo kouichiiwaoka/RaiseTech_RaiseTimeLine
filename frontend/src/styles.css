@@ -1,4 +1,4 @@
-/* 色と形はmock/styles.cssに合わせる。今は登録・ログインとタイムラインで使う分だけ置く */
+/* 色と形はprototype/styles.cssに合わせる。今は登録・ログインとタイムラインで使う分だけ置く */
 *,
 *::before,
 *::after {
@@ -32,7 +32,7 @@ body {
 .field input { width: 100%; padding: 8px; border: 1px solid #c4ccd3; border-radius: 6px; font: inherit; }
 .field input[aria-invalid="true"] { border-color: #c62828; }
 
-/* タイムライン（SCR-03）。mock/styles.cssの同じ名前の部品に合わせる */
+/* タイムライン（SCR-03）。prototype/styles.cssの同じ名前の部品に合わせる */
 button, input, textarea { font: inherit; }
 :focus-visible { outline: 3px solid #f0a500; outline-offset: 2px; }
 .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }

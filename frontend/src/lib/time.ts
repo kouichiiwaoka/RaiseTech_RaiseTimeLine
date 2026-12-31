@@ -7,7 +7,7 @@ function inJapan(iso: string) {
 }
 
 /**
- * 投稿カードの日時（docs/screen-design.md「投稿カード」）。日付は日本時間で出す。
+ * 投稿カードの日時（docs/design/screen-design.md「投稿カード」）。日付は日本時間で出す。
  * 未来の時刻は、サーバーと端末の時計のずれとみなして「今」にする。
  */
 export function relativeTime(iso: string, now: Date = new Date()): string {
@@ -20,7 +20,7 @@ export function relativeTime(iso: string, now: Date = new Date()): string {
   return inJapan(iso).date;
 }
 
-/** プロフィールの登録した年月（docs/screen-design.md「SCR-05」）。「2026年12月に登録」の形。 */
+/** プロフィールの登録した年月（docs/design/screen-design.md「SCR-05」）。「2026年12月に登録」の形。 */
 export function joinedMonth(iso: string): string {
   return `${inJapan(iso).month}に登録`;
 }

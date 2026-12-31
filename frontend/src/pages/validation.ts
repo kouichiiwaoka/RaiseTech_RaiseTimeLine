@@ -2,7 +2,7 @@ import type { SignupInput } from '../api/auth';
 import { hasVisible } from '../lib/text';
 
 /**
- * 登録の入力チェック。ルールと文言はAPIのSignupRequestに合わせる（docs/functional-specification.md「入力のルール」）。
+ * 登録の入力チェック。ルールと文言はAPIのSignupRequestに合わせる（docs/design/functional-specification.md「入力のルール」）。
  * 画面で先に確かめ、APIの400・409が返った場合もその文言を項目の下に出す。
  * 招待コードは、要るかどうかがAPIの設定で変わるため、ここでは確かめない。
  */

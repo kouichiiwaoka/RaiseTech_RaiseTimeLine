@@ -15,7 +15,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
- * 画像を返す（docs/technical-architecture.md「画像の保存」）。ログインの確認はSecurityConfigが毎回行う。
+ * 画像を返す（docs/design/technical-architecture.md「画像の保存」）。ログインの確認はSecurityConfigが毎回行う。
  * Content-TypeはDBの値にし、X-Content-Type-Options: nosniffはSpring Securityの既定で付く。
  */
 @RestController

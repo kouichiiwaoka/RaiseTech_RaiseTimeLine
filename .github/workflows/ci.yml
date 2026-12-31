@@ -21,7 +21,7 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  # 変更が文書だけかを調べる。文書は*.md、docs/、test-questionsで、それ以外はすべてコードとして扱う。
+  # 変更が文書だけかを調べる。文書は*.mdとdocs/で、それ以外はすべてコードとして扱う。
   # ほかのジョブはdocs_onlyがtrueのときだけ飛ばす。このジョブが失敗すると値が空になり、すべて動く
   changes:
     runs-on: ubuntu-24.04
@@ -40,7 +40,7 @@ jobs:
         run: |
           git diff --name-only --no-renames HEAD^1 HEAD
           status=0
-          git diff --quiet --no-renames HEAD^1 HEAD -- . ':(exclude)*.md' ':(exclude)docs' ':(exclude)test-questions' || status=$?
+          git diff --quiet --no-renames HEAD^1 HEAD -- . ':(exclude)*.md' ':(exclude)docs' || status=$?
           case "$status" in
             0) docs_only=true ;;
             1) docs_only=false ;;

@@ -1,25 +1,25 @@
 # バックエンド（Spring Boot）
 
-RaiseTimeLineのAPIです。使う技術と版は[技術構成書](../docs/technical-architecture.md)にあります。
+RaiseTimeLineのAPIです。使う技術と版は[技術構成書](../docs/design/technical-architecture.md)にあります。
 
 ## 現在できること
 
-- 起動時に、Flywayで[データベース設計書](../docs/database-design.md)の6つの表と、リフレッシュトークンの表、ログインの試行回数の表を作る
+- 起動時に、Flywayで[データベース設計書](../docs/design/database-design.md)の6つの表と、リフレッシュトークンの表、ログインの試行回数の表を作る
 - `GET /api/health`で、APIとDBが動いているかを返す
-- 登録・ログイン・トークンの作り直し・ログアウトと自分の情報の取得（`/api/auth/signup`・`login`・`refresh`・`logout`・`me`。項目は[技術構成書のAPIの一覧](../docs/technical-architecture.md#apiの一覧)、方式は[ログインの方式](../docs/technical-architecture.md#ログインの方式)）
+- 登録・ログイン・トークンの作り直し・ログアウトと自分の情報の取得（`/api/auth/signup`・`login`・`refresh`・`logout`・`me`。項目は[技術構成書のAPIの一覧](../docs/design/technical-architecture.md#apiの一覧)、方式は[ログインの方式](../docs/design/technical-architecture.md#ログインの方式)）
 - 登録を招待コードで限る。環境変数`APP_INVITE_CODE`（半角の英数字で16文字以上）で渡し、本番では必須。ローカルで未設定なら、確かめずに登録できる
-- 同じメールアドレスで5回続けてログインに失敗したら、15分の間ログインを断る（[ログインのルール](../docs/functional-specification.md#ログインf-02)）
-- 文章の投稿の作成・1件の取得・本人による削除と、タイムラインの一覧（全員・フォロー中、`before`で続き）（`/api/posts`。項目は[技術構成書の投稿のAPI](../docs/technical-architecture.md#投稿のapi)）
-- 投稿にJPEG・PNGの画像を4枚まで付け、ログインした人が`GET /api/images/{id}`で取得する。保存する前に写真の向きを直し、撮影場所などの付加情報を取り除く（[画像の保存](../docs/technical-architecture.md#画像の保存)）。ローカルでは`backend/data/images`に保存する
-- いいねの付け外しと、コメントの一覧・作成・本人による削除（[いいね・コメントのAPI](../docs/technical-architecture.md#いいねコメントのapi)）
-- プロフィールとその人の投稿の取得、自分の表示名・自己紹介の変更、ユーザーIDの先頭でのユーザー検索、フォローの付け外しとフォロー中・フォロワーの一覧（`/api/users`。項目は[ユーザーのAPI](../docs/technical-architecture.md#ユーザーのapi)）
+- 同じメールアドレスで5回続けてログインに失敗したら、15分の間ログインを断る（[ログインのルール](../docs/design/functional-specification.md#ログインf-02)）
+- 文章の投稿の作成・1件の取得・本人による削除と、タイムラインの一覧（全員・フォロー中、`before`で続き）（`/api/posts`。項目は[技術構成書の投稿のAPI](../docs/design/technical-architecture.md#投稿のapi)）
+- 投稿にJPEG・PNGの画像を4枚まで付け、ログインした人が`GET /api/images/{id}`で取得する。保存する前に写真の向きを直し、撮影場所などの付加情報を取り除く（[画像の保存](../docs/design/technical-architecture.md#画像の保存)）。ローカルでは`backend/data/images`に保存する
+- いいねの付け外しと、コメントの一覧・作成・本人による削除（[いいね・コメントのAPI](../docs/design/technical-architecture.md#いいねコメントのapi)）
+- プロフィールとその人の投稿の取得、自分の表示名・自己紹介の変更、ユーザーIDの先頭でのユーザー検索、フォローの付け外しとフォロー中・フォロワーの一覧（`/api/users`。項目は[ユーザーのAPI](../docs/design/technical-architecture.md#ユーザーのapi)）
 - 上のAPIと`/api/health`のほかは、アクセストークンが無いか正しくなければ401を返す
 - 応答にXSS対策のヘッダー（`Content-Security-Policy`など）を付ける
 - エラーを[共通の形](#エラーの応答の形)で返す
 - リクエストごとに番号を付け、応答の`X-Request-Id`ヘッダーで返し、ログに残す（[ローカルのログ](#ローカルのログ)）
-- 起動中は`http://127.0.0.1:8082/swagger-ui.html`でAPI仕様書（Swagger UI）を開ける（[API仕様書](../docs/technical-architecture.md#api仕様書)）。ログインせずに開ける。本番では無効
+- 起動中は`http://127.0.0.1:8082/swagger-ui.html`でAPI仕様書（Swagger UI）を開ける（[API仕様書](../docs/design/technical-architecture.md#api仕様書)）。ログインせずに開ける。本番では無効
 
-画像の保存先は設定で選びます。ローカルではディレクトリ、本番ではS3です（[画像の保存](../docs/technical-architecture.md#画像の保存)）。自動テストは、S3の代わりのコンテナを使います。
+画像の保存先は設定で選びます。ローカルではディレクトリ、本番ではS3です（[画像の保存](../docs/design/technical-architecture.md#画像の保存)）。自動テストは、S3の代わりのコンテナを使います。
 
 ログインを試すときは、登録かログインの応答の`accessToken`を`Authorization: Bearer <accessToken>`ヘッダーに付けて送ります。アクセストークンは5分で切れるため、`refresh_token`のCookieを付けて`POST /api/auth/refresh`を呼んで取り直します。
 
@@ -73,13 +73,13 @@ scripts/stop-local.sh
 grep '<X-Request-Idの値>' backend/logs/raisetimeline.log
 ```
 
-項目の意味、読み方、書いてはいけない情報は[監視運用設計書](../docs/monitoring-design.md#ログの設計)にあります。
+項目の意味、読み方、書いてはいけない情報は[監視運用設計書](../docs/design/monitoring-design.md#ログの設計)にあります。
 
 ## 本番での起動
 
-本番はAWSのECS Fargateで動かします（[技術構成書の本番の構成](../docs/technical-architecture.md#本番の構成)）。イメージの配置と、本番の起動・停止は[デプロイ手順](../docs/deployment.md)にあります。利用者はCloudFrontを通して使います。
+本番はAWSのECS Fargateで動かします（[技術構成書の本番の構成](../docs/design/technical-architecture.md#本番の構成)）。イメージの配置と、本番の起動・停止は[デプロイ手順](../docs/deployment.md)にあります。利用者はCloudFrontを通して使います。
 
-渡す値は[本番で渡す環境変数](../docs/technical-architecture.md#本番で渡す環境変数)にあります。
+渡す値は[本番で渡す環境変数](../docs/design/technical-architecture.md#本番で渡す環境変数)にあります。
 
 ### 本番のイメージのビルドと確認
 
@@ -154,7 +154,7 @@ Checkstyleで書き方、SpotBugsで不具合や脆弱性になりやすいコ�
 {"message":"入力内容を確かめてください","errors":[{"field":"name","message":"入力してください"}]}
 ```
 
-`errors`は項目ごとの理由で、項目に関係しないエラーでは空の配列です。リクエストの`Accept`がJSONを受け付けなくても、エラーはこの形で返します。処理の中では`ApiException`に状態コードと項目を渡して投げます。状態コードの使い分けは[技術構成書](../docs/technical-architecture.md#エラーの応答)にあります。
+`errors`は項目ごとの理由で、項目に関係しないエラーでは空の配列です。リクエストの`Accept`がJSONを受け付けなくても、エラーはこの形で返します。処理の中では`ApiException`に状態コードと項目を渡して投げます。状態コードの使い分けは[技術構成書](../docs/design/technical-architecture.md#エラーの応答)にあります。
 
 | 起きたこと | 状態コード |
 |---|---|

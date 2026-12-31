@@ -1,6 +1,6 @@
 # 本番のAPIのイメージ。リポジトリのルートで、本番のCPU（ARM）向けにビルドする:
 #   docker buildx build --platform linux/arm64 -t raisetimeline-api backend
-# 渡す環境変数は docs/technical-architecture.md「本番で渡す環境変数」。秘密の値はイメージに入れない。
+# 渡す環境変数は docs/design/technical-architecture.md「本番で渡す環境変数」。秘密の値はイメージに入れない。
 
 # jarはCPUによらず同じため、ビルドするMacのCPUのまま動かす。テストはCIで実行するため、ここでは動かさない
 FROM --platform=$BUILDPLATFORM eclipse-temurin:25.0.5.1_2-jdk-noble AS build

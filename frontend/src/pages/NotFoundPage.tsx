@@ -1,6 +1,6 @@
 import { Link } from 'react-router';
 
-/** SCR-06 見つからない画面（docs/screen-design.md）。ログインしていなくても出す。 */
+/** SCR-06 見つからない画面（docs/design/screen-design.md）。ログインしていなくても出す。 */
 export function NotFoundPage() {
   return (
     <main className="page center">

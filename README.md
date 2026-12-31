@@ -8,6 +8,7 @@ RaiseTechの課題として、Webアプリの設計、実装、テスト、AWS�
 - [できること](#できること)
 - [特に力を入れたこと](#特に力を入れたこと)
 - [使っている技術と選んだ理由](#使っている技術と選んだ理由)
+- [ローカルでの起動](#ローカルでの起動)
 - [AWSの構成](#awsの構成)
 - [AWSでの起動](#awsでの起動)
 - [セキュリティ](#セキュリティ)
@@ -15,6 +16,9 @@ RaiseTechの課題として、Webアプリの設計、実装、テスト、AWS�
 - [フォルダ構成](#フォルダ構成)
 - [利用上の制限](#利用上の制限)
 - [設計書](#設計書)
+- [公開と課題の文書](#公開と課題の文書)
+- [テストの文書](#テストの文書)
+- [学習メモと画面の試作](#学習メモと画面の試作)
 - [開発のルール](#開発のルール)
 
 ## 画面
@@ -48,7 +52,7 @@ https://github.com/user-attachments/assets/2f244a5b-ac15-42b6-b9ec-bc383cf43278
 | フォロー | フォローとその取り消し、フォロー中とフォロワーの一覧 |
 | ユーザー検索 | ユーザーIDの先頭の文字での検索 |
 
-表示回数の表示とリツイートは、作らないと決めた機能です。範囲の決め方は[要件定義書](docs/requirements.md)、細かい動きは[機能仕様書](docs/functional-specification.md)にあります。
+表示回数の表示とリツイートは、作らないと決めた機能です。範囲の決め方は[要件定義書](docs/design/requirements.md)、細かい動きは[機能仕様書](docs/design/functional-specification.md)にあります。
 
 ## 特に力を入れたこと
 
@@ -58,7 +62,7 @@ https://github.com/user-attachments/assets/2f244a5b-ac15-42b6-b9ec-bc383cf43278
 
 リフレッシュトークンは使うたびに作り直します。使用済みのものがもう一度届いたら盗まれたとみなし、そのログインから続くトークンをまとめて使えなくします。JavaScriptからは読めないCookieで渡し、DBにはハッシュだけを保存します。
 
-詳しくは[ログインの方式](docs/technical-architecture.md#ログインの方式)にあります。
+詳しくは[ログインの方式](docs/design/technical-architecture.md#ログインの方式)にあります。
 
 ### テストが不具合を見つけられるかの確認
 
@@ -98,7 +102,16 @@ https://github.com/user-attachments/assets/2f244a5b-ac15-42b6-b9ec-bc383cf43278
 | CI | GitHub Actions | コードと同じ場所で動き、結果をマージの条件にできる |
 | インフラの管理 | Terraform | 同じ構成を何度でも作れ、使い終わったら残さず消せる |
 
-使っている版と、ほかの道具は[技術構成書](docs/technical-architecture.md#採用する技術)にあります。
+使っている版と、ほかの道具は[技術構成書](docs/design/technical-architecture.md#採用する技術)にあります。
+
+## ローカルでの起動
+
+Java 25、Node.js 26、Docker Desktopが要ります。次の順に起動し、ブラウザで`http://127.0.0.1:5175/`を開きます。招待コードが無くても登録できます。
+
+1. [DBとAPIの起動](backend/README.md#ローカルでの起動と停止)
+2. [画面の起動](frontend/README.md#ローカルでの起動と停止)
+
+止め方も、それぞれのリンク先にあります。
 
 ## AWSの構成
 
@@ -118,7 +131,7 @@ https://github.com/user-attachments/assets/2f244a5b-ac15-42b6-b9ec-bc383cf43278
 | S3 | 画面と画像でバケットを分け、どちらも公開しない |
 | SSM Parameter Store | DBのパスワードなどの秘密の値を、コードから離して渡せる |
 
-ネットワークや各サービスの設定は[本番の構成](docs/technical-architecture.md#本番の構成)にあります。
+ネットワークや各サービスの設定は[本番の構成](docs/design/technical-architecture.md#本番の構成)にあります。
 
 ## AWSでの起動
 
@@ -169,7 +182,7 @@ URLを配る前に、IPAの「安全なウェブサイトの作り方」のチ�
 
 ## 品質の確かめ方
 
-初期版が満たすべき条件を[受入条件](docs/acceptance-criteria.md)に決め、条件ごとに確かめる方法を[テスト項目書](docs/testing/test-cases.md)で対応させました。
+初期版が満たすべき条件を[受入条件](docs/testing/acceptance-criteria.md)に決め、条件ごとに確かめる方法を[テスト項目書](docs/testing/test-cases.md)で対応させました。
 
 | 種類 | 確かめること | 道具 |
 |---|---|---|
@@ -190,7 +203,7 @@ URLを配る前に、IPAの「安全なウェブサイトの作り方」のチ�
 - 受け入れテスト：受入条件をすべて合格と判断しました。画面だけで確かめられない条件は、自動テストの結果を根拠にしています。
 - 性能：20人が同時に操作しても、読み取りと画像の無い書き込みの95%が1秒未満、ログインの95%が2秒未満という目標に収まりました。
 
-テストの方針と、取り入れていない手法は[テスト計画書](docs/test-plan.md)にあります。
+テストの方針と、取り入れていない手法は[テスト計画書](docs/testing/test-plan.md)にあります。
 
 ## フォルダ構成
 
@@ -208,15 +221,19 @@ URLを配る前に、IPAの「安全なウェブサイトの作り方」のチ�
 ├── docker/            ローカルのDB
 ├── scripts/           起動、テスト、配置のスクリプト
 ├── perf/              性能のテスト
-├── docs/              設計書、図、画像
+├── docs/              デプロイ手順、対応しない課題
+│   ├── design/        設計書
+│   ├── testing/       受入条件とテストの文書
+│   ├── diagrams/      AWSの構成図
+│   └── images/        このREADMEの画像
 ├── operations/        開発のルール
-├── learning-notes/    学んだことのメモ
-├── mock/              実装の前に作った画面のモック
+├── learning-notes/    学んだことのメモ、上級編用語テスト
+├── prototype/         実装の前に作った画面の試作
 ├── .github/           CIとIssueのテンプレート
 └── .claude/           Claude Codeの設定、フック、スキル
 ```
 
-中の構成と、ローカルでの動かし方は、[画面のREADME](frontend/README.md)と[バックエンドのREADME](backend/README.md)にあります。
+`frontend/`と`backend/`の中の構成は、[画面のREADME](frontend/README.md)と[バックエンドのREADME](backend/README.md)にあります。
 
 ## 利用上の制限
 
@@ -230,21 +247,46 @@ URLを配る前に、IPAの「安全なウェブサイトの作り方」のチ�
 
 ## 設計書
 
+初めて読むときは、上から順に読むと全体をつかめます。
+
 | 文書 | 内容 |
 |---|---|
-| [要件定義書](docs/requirements.md) | 目的、利用者、作る機能と作らない機能 |
-| [機能仕様書](docs/functional-specification.md) | 機能一覧、入力のルール、機能ごとの動き |
-| [画面設計書](docs/screen-design.md) | 画面一覧、画面遷移、表示する項目と文言 |
-| [データベース設計書](docs/database-design.md) | ER図、テーブル定義、データの扱い方 |
-| [技術構成書](docs/technical-architecture.md) | 使う技術、全体の構造、APIの一覧 |
+| [要件定義書](docs/design/requirements.md) | 目的、利用者、作る機能と作らない機能 |
+| [機能仕様書](docs/design/functional-specification.md) | 機能一覧、入力のルール、機能ごとの動き |
+| [画面設計書](docs/design/screen-design.md) | 画面一覧、画面遷移、表示する項目と文言 |
+| [データベース設計書](docs/design/database-design.md) | ER図、テーブル定義、データの扱い方 |
+| [技術構成書](docs/design/technical-architecture.md) | 使う技術、全体の構造、APIの一覧 |
+| [監視運用設計書](docs/design/monitoring-design.md) | 監視する項目と異常の条件、ログの設計と読み方、異常が起きたときの流れ |
+
+## 公開と課題の文書
+
+| 文書 | 内容 |
+|---|---|
 | [デプロイ手順](docs/deployment.md) | 本番を作る、更新する、前の版に戻す、消すときの手順 |
-| [監視運用設計書](docs/monitoring-design.md) | 監視する項目と異常の条件、ログの設計と読み方、異常が起きたときの流れ |
 | [対応しない課題](docs/known-issues.md) | 直さないと決めた課題の、起きる条件と理由 |
-| [受入条件](docs/acceptance-criteria.md) | 初期版が満たすべき条件 |
-| [テスト計画書](docs/test-plan.md) | テストの範囲、方針、種類と環境、取り入れていない手法 |
+
+## テストの文書
+
+| 文書 | 内容 |
+|---|---|
+| [受入条件](docs/testing/acceptance-criteria.md) | 初期版が満たすべき条件 |
+| [テスト計画書](docs/testing/test-plan.md) | テストの範囲、方針、種類と環境、取り入れていない手法 |
 | [テスト項目書](docs/testing/test-cases.md) | 受入条件ごとの確認項目、期待結果、対応する自動テスト、手動で行う総合テストの手順 |
 | [バックエンドのテストの層と重なり](docs/testing/backend-test-matrix.md) | どの層のテストが何を確かめているか |
 | [フロントエンドのテストの層と重なり](docs/testing/frontend-test-matrix.md) | 画面・フォーム・部品・フックのどのテストが何を確かめているか |
+| [テスト運用ルール](operations/testing-rules.md) | テストの計画、実行、報告の決まり。[性能のテストの実行方法](operations/testing-rules.md#10-パフォーマンステスト)もここにある |
+
+## 学習メモと画面の試作
+
+| 文書 | 内容 |
+|---|---|
+| [認証の仕組み](learning-notes/authentication.md) | JWT、セッション、CSRF、XSSと、このアプリのログイン |
+| [画面の描画方式](learning-notes/rendering-methods.md) | SPA、SSR、SSG、ISRの違い |
+| [テストの考え方](learning-notes/testing.md) | 自動テストの種類と使い分け |
+| [監視とログの仕組み](learning-notes/monitoring.md) | アプリの監視と運用の基本 |
+| [AWS構成の確認ガイド](learning-notes/aws-console-guide.md) | Terraformで作った設定を、AWSの管理画面のどこで見られるか |
+| [上級編用語テスト](learning-notes/test-questions.md) | RaiseTechの課題の問題と回答 |
+| [画面の試作](prototype/README.md) | 実装の前にHTML、CSS、JavaScriptだけで作った画面と、その開き方 |
 
 ## 開発のルール
 

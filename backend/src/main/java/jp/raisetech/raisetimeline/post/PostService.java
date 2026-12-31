@@ -20,7 +20,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
 
-/** 投稿の作成・取得・削除と、タイムラインの一覧（docs/functional-specification.md F-04〜F-08）。 */
+/** 投稿の作成・取得・削除と、タイムラインの一覧（docs/design/functional-specification.md F-04〜F-08）。 */
 @Service
 public class PostService {
 
@@ -57,7 +57,7 @@ public class PostService {
     }
 
     /**
-     * 投稿する（docs/database-design.md「画像ファイル」）。本文を確かめてから、画像を1枚ずつ書き直してファイルに保存し、
+     * 投稿する（docs/design/database-design.md「画像ファイル」）。本文を確かめてから、画像を1枚ずつ書き直してファイルに保存し、
      * 最後に投稿と画像の行を1つのトランザクションで書く。画像の誤り・保存の失敗・DBの書き込みかコミットの失敗では、
      * 保存済みのファイルを消して投稿全体を保存しない。画像の処理の間はDBの接続を持たない。
      */
@@ -146,7 +146,7 @@ public class PostService {
 
     /**
      * 本人の投稿だけを消す。画像の行・いいね・コメントは外部キーのON DELETE CASCADEで一緒に消える。
-     * 画像のファイルは、DBの削除が確定してから消す（docs/database-design.md「画像ファイル」）。
+     * 画像のファイルは、DBの削除が確定してから消す（docs/design/database-design.md「画像ファイル」）。
      */
     public void delete(long userId, long id) {
         List<String> keys = tx.execute(s -> {
@@ -174,7 +174,7 @@ public class PostService {
     }
 
     /**
-     * 本文を保存する形にそろえて確かめる（docs/functional-specification.md「入力のルール」）。
+     * 本文を保存する形にそろえて確かめる（docs/design/functional-specification.md「入力のルール」）。
      * ブラウザのフォームは改行をCRLFで送るため、LFにそろえてから前後の空白と改行を除き、コードポイントで数える。
      * PostgreSQLの文字列はNUL（U+0000）を保存できないため、入力の誤りとして断る。
      * コメントの本文も同じ規則のため、CommentServiceからも使う。

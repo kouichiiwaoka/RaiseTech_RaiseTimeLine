@@ -9,7 +9,7 @@ import jp.raisetech.raisetimeline.validation.CodePointSize;
 import jp.raisetech.raisetimeline.validation.VisibleText;
 
 /**
- * 登録のリクエスト。ルールは docs/functional-specification.md「入力のルール」。
+ * 登録のリクエスト。ルールは docs/design/functional-specification.md「入力のルール」。
  * 表示名は前後の空白と改行を取り除いてから確かめ、その形で保存する。
  * 招待コードは、要るかどうかが設定で変わるため、ここでは確かめずInviteCodeに任せる。
  * PostgreSQLの文字列はNUL（U+0000）を保存できないため、入力の誤りとして断る。

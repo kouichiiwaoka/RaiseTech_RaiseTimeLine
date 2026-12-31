@@ -9,7 +9,7 @@ import jp.raisetech.raisetimeline.error.ErrorResponse;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
 
-/** 登録できる人を限る、利用者に共通の招待コード（docs/requirements.md「公開の条件」）。値はログにも例外の文言にも書かない。 */
+/** 登録できる人を限る、利用者に共通の招待コード（docs/design/requirements.md「公開の条件」）。値はログにも例外の文言にも書かない。 */
 @Component
 public final class InviteCode {
 

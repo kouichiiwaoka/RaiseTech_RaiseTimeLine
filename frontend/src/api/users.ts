@@ -1,6 +1,6 @@
 import type { PostPage, Send } from './posts';
 
-/** ユーザーのAPI（docs/technical-architecture.md「ユーザーのAPI」）。followingは見る人がその人をフォローしているか。 */
+/** ユーザーのAPI（docs/design/technical-architecture.md「ユーザーのAPI」）。followingは見る人がその人をフォローしているか。 */
 export interface Profile {
   handle: string;
   displayName: string;

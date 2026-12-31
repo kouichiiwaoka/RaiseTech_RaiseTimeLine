@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { setLike, type Post, type Send } from '../api/posts';
 
 /**
- * いいねの付け外し（docs/functional-specification.md「いいね（F-09）」）。押すとすぐ表示を変え、応答の値に合わせ、
+ * いいねの付け外し（docs/design/functional-specification.md「いいね（F-09）」）。押すとすぐ表示を変え、応答の値に合わせ、
  * 失敗したら押す前の値に戻し、投稿のidを付けてonFailを呼ぶ。応答を待つ間は同じ投稿を押せなくするため、戻す値が後の操作を上書きしない。
  */
 export function useLike(send: Send, update: (id: number, patch: Partial<Post>) => void, onFail: (err: unknown, id: number) => void) {

@@ -1,6 +1,6 @@
 # 認証の仕組み（JWT・セッション・CSRF・XSS）
 
-RaiseTimeLineのログインの仕組みを、学ぶためにまとめたメモです。設定の値と仕様の正本は [技術構成書の「ログインの方式」](../docs/technical-architecture.md#ログインの方式) で、本書の値が食い違ったら技術構成書を正とします。
+RaiseTimeLineのログインの仕組みを、学ぶためにまとめたメモです。設定の値と仕様の正本は [技術構成書の「ログインの方式」](../docs/design/technical-architecture.md#ログインの方式) で、本書の値が食い違ったら技術構成書を正とします。
 
 ## 認証と認可
 
@@ -137,6 +137,6 @@ APIの応答に次のヘッダーを付けます（`SecurityConfig.java`）。
 
 ## 関連する正本
 
-- [技術構成書「ログインの方式」](../docs/technical-architecture.md#ログインの方式)：トークンの期限、Cookieの属性、鍵の渡し方
-- [データベース設計書「ログイン状態の保存」](../docs/database-design.md#ログイン状態の保存)：リフレッシュトークンの保存方式
+- [技術構成書「ログインの方式」](../docs/design/technical-architecture.md#ログインの方式)：トークンの期限、Cookieの属性、鍵の渡し方
+- [データベース設計書「ログイン状態の保存」](../docs/design/database-design.md#ログイン状態の保存)：リフレッシュトークンの保存方式
 - [SecurityConfig.java](../backend/src/main/java/jp/raisetech/raisetimeline/auth/SecurityConfig.java)：認証とヘッダーの設定

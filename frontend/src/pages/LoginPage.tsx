@@ -11,7 +11,7 @@ const EXPIRED = 'もう一度ログインしてください';
 const REPLACED = '別の人がログインしたため、この画面のログインを終わりました';
 const SIGN_OUT_FAILED = 'ログアウトを確かめられませんでした。この端末にログインの状態が残っていることがあります';
 
-/** SCR-02 ログイン（docs/screen-design.md）。メールアドレスかパスワードが違えば、メールアドレスを残し、パスワードを空にする。 */
+/** SCR-02 ログイン（docs/design/screen-design.md）。メールアドレスかパスワードが違えば、メールアドレスを残し、パスワードを空にする。 */
 export function LoginPage() {
   const { signIn, expired, replaced, signOutFailed, signingOut, signingIn, whileSigningIn, retrySignOut } = useAuth();
   const [email, setEmail] = useState('');

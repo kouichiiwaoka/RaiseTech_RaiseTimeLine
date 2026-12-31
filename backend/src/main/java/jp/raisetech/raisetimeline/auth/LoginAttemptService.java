@@ -6,7 +6,7 @@ import java.time.Instant;
 import org.springframework.stereotype.Service;
 
 /**
- * 同じメールアドレスへのログインの試行を数え、失敗が続いたらしばらく断る（docs/functional-specification.md「ログイン」）。
+ * 同じメールアドレスへのログインの試行を数え、失敗が続いたらしばらく断る（docs/design/functional-specification.md「ログイン」）。
  *
  * <p>パスワードの照合の前に1回分を数え、成功したら消す。照合の後に数えると、同時に届いた分を断れないため。
  * どの文も1つずつ確定させる。呼ぶ側も含めて@Transactionalを付けない。付けると、401の例外で数えた分が取り消され、

@@ -8,7 +8,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-/** コメントの一覧・作成・削除（docs/functional-specification.md F-08・F-10・F-11）。 */
+/** コメントの一覧・作成・削除（docs/design/functional-specification.md F-08・F-10・F-11）。 */
 @Service
 public class CommentService {
 

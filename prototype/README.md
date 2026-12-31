@@ -1,18 +1,18 @@
-# 画面のモック
+# 画面の試作
 
-[要件定義書](../docs/requirements.md)・[機能仕様書](../docs/functional-specification.md)・[画面設計書](../docs/screen-design.md)をもとに、HTML・CSS・JavaScriptだけで作った画面のモックです。実装の前に、画面の流れと見た目を確かめるために使います。
+[要件定義書](../docs/design/requirements.md)・[機能仕様書](../docs/design/functional-specification.md)・[画面設計書](../docs/design/screen-design.md)をもとに、HTML・CSS・JavaScriptだけで作った画面の試作です。実装の前に、画面の流れと見た目を確かめるために使います。
 
 ## ローカルでの開き方
 
-モックはローカルで確かめるためだけのもので、本番には置きません。
+試作はローカルで確かめるためだけのもので、本番には置きません。
 
-`mock/index.html`をGoogle Chromeで直接開きます。サーバーは要りません。ファイルを直接開けない環境では、次のコマンドで起動して`http://127.0.0.1:5175/`を開きます。
+`prototype/index.html`をGoogle Chromeで直接開きます。サーバーは要りません。ファイルを直接開けない環境では、次のコマンドで起動して`http://127.0.0.1:5175/`を開きます。
 
 ```bash
-python3 -m http.server 5175 --bind 127.0.0.1 --directory mock
+python3 -m http.server 5175 --bind 127.0.0.1 --directory prototype
 ```
 
-ログインには次の架空のアカウントを使います。新しく登録するときは、架空の招待コード`MockInviteCode01`を入れます。
+ログインには次の架空のアカウントを使います。新しく登録するときは、架空の招待コード`SampleInviteCode01`を入れます。
 
 | メールアドレス | パスワード |
 |---|---|

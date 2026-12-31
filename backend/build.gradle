@@ -34,13 +34,13 @@ dependencies {
     implementation 'org.mybatis.spring.boot:mybatis-spring-boot-starter:4.1.0'
     // Starterが入れる3.5.19は、脆弱性のあるOGNL（CVE-2026-113730）を含む。Starterが3.5.20以降を使うようになったら消す
     implementation 'org.mybatis:mybatis:3.5.20'
-    // 写真の向き（Exif）を読む（docs/technical-architecture.md「画像の保存」）
+    // 写真の向き（Exif）を読む（docs/design/technical-architecture.md「画像の保存」）
     implementation 'com.drewnoakes:metadata-extractor:2.22.0'
     // 本番の画像をS3に保存する。非同期用のHTTPクライアントは使わないため外す
     implementation('software.amazon.awssdk:s3:2.61.8') {
         exclude group: 'software.amazon.awssdk', module: 'netty-nio-client'
     }
-    // API仕様書（OpenAPI）とSwagger UIをコントローラーから自動で作る（docs/technical-architecture.md「API仕様書」）
+    // API仕様書（OpenAPI）とSwagger UIをコントローラーから自動で作る（docs/design/technical-architecture.md「API仕様書」）
     implementation 'org.springdoc:springdoc-openapi-starter-webmvc-ui:3.3.0'
     runtimeOnly 'org.flywaydb:flyway-database-postgresql'
     runtimeOnly 'org.postgresql:postgresql'

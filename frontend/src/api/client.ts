@@ -1,4 +1,4 @@
-/** APIのエラーの応答（docs/technical-architecture.md「エラーの応答」）。status 0は通信の失敗。 */
+/** APIのエラーの応答（docs/design/technical-architecture.md「エラーの応答」）。status 0は通信の失敗。 */
 export interface FieldError {
   field: string;
   message: string;

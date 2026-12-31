@@ -1,5 +1,5 @@
 # 本番だけの設定。backend/Dockerfileのイメージが、環境変数SPRING_PROFILES_ACTIVEで選ぶ。
-# 渡す環境変数はdocs/technical-architecture.md「本番で渡す環境変数」。足りなければProductionSettingsCheckが起動を止める。
+# 渡す環境変数はdocs/design/technical-architecture.md「本番で渡す環境変数」。足りなければProductionSettingsCheckが起動を止める。
 spring:
   main:
     # 標準出力をJSONだけにする

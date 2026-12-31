@@ -10,7 +10,7 @@ import java.lang.annotation.RetentionPolicy;
 import java.lang.annotation.Target;
 
 /**
- * 文字数をUnicodeのコードポイントで数えて確かめる（docs/functional-specification.md「入力のルール」）。
+ * 文字数をUnicodeのコードポイントで数えて確かめる（docs/design/functional-specification.md「入力のルール」）。
  * {@code @Size}はUTF-16の単位で数えるため、絵文字などを正しく数えられない。nullは対象外（{@code @NotNull}で確かめる）。
  */
 @Target({ElementType.FIELD, ElementType.PARAMETER, ElementType.RECORD_COMPONENT})

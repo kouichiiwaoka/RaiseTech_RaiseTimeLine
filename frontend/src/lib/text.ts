@@ -5,7 +5,7 @@ export const POST_MAX = 280;
 const WS = '\\t\\n\\u000B\\f\\r\\u001C-\\u001F \\u1680\\u2000-\\u2006\\u2008-\\u200A\\u2028\\u2029\\u205F\\u3000';
 const EDGES = new RegExp(`^[${WS}]+|[${WS}]+$`, 'g');
 
-/** 送る形の本文。改行をLFにそろえ、前後の空白と改行を除く（docs/functional-specification.md「入力のルール」）。 */
+/** 送る形の本文。改行をLFにそろえ、前後の空白と改行を除く（docs/design/functional-specification.md「入力のルール」）。 */
 export function normalizeBody(raw: string): string {
   return raw.replace(/\r\n?/g, '\n').replace(EDGES, '');
 }

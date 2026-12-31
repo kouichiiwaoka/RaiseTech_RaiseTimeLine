@@ -1,6 +1,6 @@
 import { request } from './client';
 
-/** 認証のAPI（docs/technical-architecture.md「APIの一覧」）。リフレッシュトークンはCookieで届くため本文には無い。 */
+/** 認証のAPI（docs/design/technical-architecture.md「APIの一覧」）。リフレッシュトークンはCookieで届くため本文には無い。 */
 export interface Me {
   id: number;
   email: string;

@@ -1,6 +1,6 @@
 import { forwardRef, type InputHTMLAttributes } from 'react';
 
-/** ラベル・補足の文言・入力欄・項目の下のエラーをまとめた入力項目（mock/app.jsのfieldと同じ並び）。 */
+/** ラベル・補足の文言・入力欄・項目の下のエラーをまとめた入力項目（prototype/app.jsのfieldと同じ並び）。 */
 interface Props extends InputHTMLAttributes<HTMLInputElement> {
   id: string;
   label: string;

@@ -1,5 +1,5 @@
 'use strict';
-// RaiseTimeLine の画面モック。データはメモリにだけ持ち、読み込み直すと初期状態に戻る。
+// RaiseTimeLine の画面の試作。データはメモリにだけ持ち、読み込み直すと初期状態に戻る。
 // 名前・メールアドレス・パスワードはすべて架空の値。
 
 const PAGE = 20;
@@ -75,7 +75,7 @@ const byNewest = (a, b) => b.createdAt - a.createdAt;
 const countChars = (s) => [...s.trim()].length;
 
 // ---------- ログインの状態 ----------
-const SESSION_KEY = 'raisetimeline-mock-user';
+const SESSION_KEY = 'raisetimeline-prototype-user';
 let me = null;
 function restoreSession() {
   const h = sessionStorage.getItem(SESSION_KEY);
@@ -529,7 +529,7 @@ function field(id, label, hint, attrs) {
 }
 
 // 本物はAPIが確かめる。値は架空
-const INVITE_CODE = 'MockInviteCode01';
+const INVITE_CODE = 'SampleInviteCode01';
 const MAX_LOGIN_FAILURES = 5;
 const LOGIN_LOCK = 15 * MIN;
 // メールアドレスごとの、続けて失敗した回数と、0回に戻る時刻
@@ -545,7 +545,7 @@ function viewSignup(query) {
   const form = el('form', { class: 'form', novalidate: true },
     el('h1', {}, 'ユーザー登録'), email.node, pw.node, handle.node, name.node, invite.node, submit,
     el('p', {}, 'アカウントをお持ちの方 ', el('a', { href: '#/login' + (query.get('next') ? '?next=' + encodeURIComponent(query.get('next')) : '') }, 'ログインへ')),
-    el('p', { class: 'demo-note' }, 'モック用の架空の招待コード：' + INVITE_CODE));
+    el('p', { class: 'demo-note' }, '試作用の架空の招待コード：' + INVITE_CODE));
   form.addEventListener('submit', async (e) => {
     e.preventDefault();
     const v = { email: email.input.value.trim().toLowerCase(), pw: pw.input.value, handle: handle.input.value.trim(), name: name.input.value.trim(), invite: invite.input.value.trim() };
@@ -581,7 +581,7 @@ function viewLogin(query) {
   const form = el('form', { class: 'form', novalidate: true },
     el('h1', {}, 'ログイン'), formErr, email.node, pw.node, submit,
     el('p', {}, 'アカウントをお持ちでない方 ', el('a', { href: '#/signup' + (next ? '?next=' + encodeURIComponent(next) : '') }, '新規登録へ')),
-    el('p', { class: 'demo-note' }, 'モック用の架空アカウント：hanako@example.com ／ password123（ほかに taro@example.com なども同じパスワード）'));
+    el('p', { class: 'demo-note' }, '試作用の架空アカウント：hanako@example.com ／ password123（ほかに taro@example.com なども同じパスワード）'));
   form.addEventListener('submit', async (e) => {
     e.preventDefault();
     submit.disabled = true; submit.textContent = '送信中';

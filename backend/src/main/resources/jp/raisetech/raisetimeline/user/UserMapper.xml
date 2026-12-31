@@ -30,7 +30,7 @@
     SELECT id FROM users WHERE handle = #{handle}
   </select>
 
-  <!-- 数は列を持たず行を数える（docs/database-design.md「フォローとユーザー検索」）。どれも索引で数えられる -->
+  <!-- 数は列を持たず行を数える（docs/design/database-design.md「フォローとユーザー検索」）。どれも索引で数えられる -->
   <select id="findProfile" resultType="jp.raisetech.raisetimeline.user.UserMapper$ProfileRow">
     SELECT u.id, u.handle, u.display_name, u.bio, u.created_at,
       (SELECT count(*) FROM posts p WHERE p.user_id = u.id) AS post_count,

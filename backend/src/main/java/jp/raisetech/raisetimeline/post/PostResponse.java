@@ -4,7 +4,7 @@ import java.time.OffsetDateTime;
 import java.util.List;
 
 /**
- * 投稿の応答（docs/technical-architecture.md「投稿のAPI」）。メールアドレスは含めない。
+ * 投稿の応答（docs/design/technical-architecture.md「投稿のAPI」）。メールアドレスは含めない。
  * likedは見る人がいいねしたか。imagesは並び順で、画像が無ければ空の配列。
  */
 public record PostResponse(long id, String body, OffsetDateTime createdAt, Author author,

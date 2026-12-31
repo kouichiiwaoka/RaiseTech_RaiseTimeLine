@@ -5,7 +5,7 @@ import { LoadFailed } from './Feedback';
 import { FollowButton } from './FollowButton';
 
 /**
- * ユーザーの行（docs/screen-design.md「ユーザーの行」）。表示名・ユーザーID・自己紹介をその人のSCR-05へのリンクにし、
+ * ユーザーの行（docs/design/screen-design.md「ユーザーの行」）。表示名・ユーザーID・自己紹介をその人のSCR-05へのリンクにし、
  * 自分以外にフォローのボタンを出す。自己紹介は2行までに省略する。
  */
 export function UserRow({

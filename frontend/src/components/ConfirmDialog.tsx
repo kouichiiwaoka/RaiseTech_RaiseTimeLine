@@ -2,7 +2,7 @@ import { useEffect, useRef, type KeyboardEvent } from 'react';
 import { keepFocus } from '../lib/keepFocus';
 
 /**
- * 削除の確認（docs/screen-design.md「ダイアログ」のMDL-01）。キャンセルに最初のフォーカスを置き、
+ * 削除の確認（docs/design/screen-design.md「ダイアログ」のMDL-01）。キャンセルに最初のフォーカスを置き、
  * Tabキーはダイアログの中だけを回る。送信中はEscとキャンセルで閉じられない。
  * 閉じた後のフォーカスは、開いた側が元のボタンへ戻す。
  */

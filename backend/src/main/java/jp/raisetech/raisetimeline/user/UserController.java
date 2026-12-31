@@ -14,7 +14,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
- * プロフィール・ユーザー検索・フォローのAPI（docs/technical-architecture.md「APIの一覧」）。
+ * プロフィール・ユーザー検索・フォローのAPI（docs/design/technical-architecture.md「APIの一覧」）。
  * ユーザーIDは3文字以上のため、/api/users/meは誰かのユーザーIDと重ならない。
  */
 @RestController

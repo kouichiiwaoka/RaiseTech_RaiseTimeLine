@@ -13,7 +13,7 @@ describe('Feedback', () => {
     expect(onRetry).toHaveBeenCalledTimes(1);
   });
 
-  it('FE-1 文言がdocs/screen-design.mdと同じ', () => {
+  it('FE-1 文言がdocs/design/screen-design.mdと同じ', () => {
     expect(ACTION_FAILED).toBe('操作できませんでした。もう一度お試しください');
     expect(DELETE_POST_MESSAGE).toBe('この投稿を削除しますか？画像・いいね・コメントも削除され、元に戻せません');
     expect(DELETE_COMMENT_MESSAGE).toBe('このコメントを削除しますか？元に戻せません');

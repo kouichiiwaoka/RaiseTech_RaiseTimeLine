@@ -11,7 +11,7 @@ import java.lang.annotation.Target;
 import java.util.Arrays;
 
 /**
- * 見える文字が1つ以上あることを確かめる（docs/functional-specification.md「入力のルール」）。
+ * 見える文字が1つ以上あることを確かめる（docs/design/functional-specification.md「入力のルール」）。
  * 空と空白だけの値は{@code @NotBlank}、NULは{@code @Pattern}に任せ、理由が2つ付かないようにする。
  */
 @Target({ElementType.FIELD, ElementType.PARAMETER, ElementType.RECORD_COMPONENT})

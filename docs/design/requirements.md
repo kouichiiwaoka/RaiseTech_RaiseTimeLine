@@ -1,8 +1,8 @@
 # 要件定義書
 
-RaiseTimeLineで何を作るかを決める文書です。機能ごとの細かい動きは[機能仕様書](functional-specification.md)、合格の条件は[受入条件](acceptance-criteria.md)に書きます。
+RaiseTimeLineで何を作るかを決める文書です。機能ごとの細かい動きは[機能仕様書](functional-specification.md)、合格の条件は[受入条件](../testing/acceptance-criteria.md)に書きます。
 
-ここに書くのは目標とする機能です。今使える機能は[バックエンドのREADME](../backend/README.md#現在できること)と[画面のREADME](../frontend/README.md)にあります。
+ここに書くのは目標とする機能です。今使える機能は[バックエンドのREADME](../../backend/README.md#現在できること)と[画面のREADME](../../frontend/README.md)にあります。
 
 ## 目的
 
@@ -97,7 +97,7 @@ Xとの違いとして、次の2つは作りません。
 - 登録できる人を招待コードで限る。登録のときに、利用者に共通の招待コードを入力させ、APIで確かめる。誰でも登録できると、ログインを必須にしても閲覧者を限れないため。
 - ログインの試行回数をアプリで制限する。同じメールアドレスへのログインの失敗が続いたら、しばらくログインを断る。
 
-招待コードの形は[入力のルール](functional-specification.md#入力のルール)、断るまでの回数と断る時間は[ログインのルール](functional-specification.md#ログインf-02)、招待コードの渡し方は[AWSの操作](../operations/aws-operations.md#招待コード)にあります。
+招待コードの形は[入力のルール](functional-specification.md#入力のルール)、断るまでの回数と断る時間は[ログインのルール](functional-specification.md#ログインf-02)、招待コードの渡し方は[AWSの操作](../../operations/aws-operations.md#招待コード)にあります。
 
 ## 未決定事項
 

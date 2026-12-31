@@ -13,7 +13,7 @@ spring:
         logServerErrorDetail: false
   servlet:
     multipart:
-      # 画像は1枚5MBまで、リクエスト全体は25MBまで（docs/technical-architecture.md「エラーの応答」）
+      # 画像は1枚5MBまで、リクエスト全体は25MBまで（docs/design/technical-architecture.md「エラーの応答」）
       max-file-size: 5MB
       max-request-size: 25MB
   jackson:
@@ -55,7 +55,7 @@ springdoc:
   swagger-ui:
     enabled: false
 
-# ログの設計はdocs/monitoring-design.md。ローカルは画面に文章、ファイルに1件1行のJSONで出す。本番は標準出力にJSONで出す
+# ログの設計はdocs/design/monitoring-design.md。ローカルは画面に文章、ファイルに1件1行のJSONで出す。本番は標準出力にJSONで出す
 logging:
   file:
     # backendから見た場所。Gitの対象外。日ごとと10MBごとに分け、分けた古いファイルを約7日分残す（Spring Bootの標準）

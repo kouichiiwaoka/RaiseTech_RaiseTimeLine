@@ -44,7 +44,7 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
- * ログのファイルに出るJSONを、実際のサーバーに送って確かめる（docs/monitoring-design.md「ログの設計」）。
+ * ログのファイルに出るJSONを、実際のサーバーに送って確かめる（docs/design/monitoring-design.md「ログの設計」）。
  * ファイルはほかのテストと共用のため、応答のX-Request-Idか、テストを始めた位置で行を選ぶ。
  */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,

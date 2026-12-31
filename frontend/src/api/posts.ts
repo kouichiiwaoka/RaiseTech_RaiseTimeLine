@@ -1,4 +1,4 @@
-/** 投稿のAPI（docs/technical-architecture.md「投稿のAPI」「いいね・コメントのAPI」）。 */
+/** 投稿のAPI（docs/design/technical-architecture.md「投稿のAPI」「いいね・コメントのAPI」）。 */
 
 /** 投稿の画像。width・heightは向きを直した後の寸法。本体は/api/images/{id}で取る。 */
 export interface PostImage {

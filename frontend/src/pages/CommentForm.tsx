@@ -6,7 +6,7 @@ import { SAVE_FAILED } from './Composer';
 const TOO_LONG = `${POST_MAX}文字以内で入力してください`;
 
 /**
- * コメントの入力欄（docs/screen-design.md「SCR-04」、F-10）。文字数とボタンの動きは投稿の入力欄と同じ。
+ * コメントの入力欄（docs/design/screen-design.md「SCR-04」、F-10）。文字数とボタンの動きは投稿の入力欄と同じ。
  * send が成功したら入力を空にし、失敗したら本文を残して理由を出す。
  */
 export function CommentForm({ send }: { send: (body: string) => Promise<void> }) {

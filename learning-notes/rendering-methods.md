@@ -1,6 +1,6 @@
 # 画面の描画方式（SPA・SSR・SSG・ISR）
 
-Webの画面をいつ、どこで組み立てるかの違いを、初めて学ぶ人のためにまとめたメモです。RaiseTimeLineの構造の正本は[技術構成書](../docs/technical-architecture.md#全体の構造)で、本書の内容が食い違ったら技術構成書を正とします。
+Webの画面をいつ、どこで組み立てるかの違いを、初めて学ぶ人のためにまとめたメモです。RaiseTimeLineの構造の正本は[技術構成書](../docs/design/technical-architecture.md#全体の構造)で、本書の内容が食い違ったら技術構成書を正とします。
 
 ## 違いは「HTMLをいつ、どこで作るか」
 

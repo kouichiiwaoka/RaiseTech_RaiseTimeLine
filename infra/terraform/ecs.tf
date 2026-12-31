@@ -31,7 +31,7 @@ resource "aws_ecs_task_definition" "api" {
 
     portMappings = [{ containerPort = 8082, protocol = "tcp" }]
 
-    # 渡す値の意味は docs/technical-architecture.md「本番で渡す環境変数」
+    # 渡す値の意味は docs/design/technical-architecture.md「本番で渡す環境変数」
     environment = [
       { name = "DB_HOST", value = aws_db_instance.main.address },
       { name = "DB_PORT", value = tostring(aws_db_instance.main.port) },

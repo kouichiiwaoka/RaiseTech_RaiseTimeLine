@@ -28,7 +28,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
 
 /**
- * 受け取った画像を確かめて、保存する形に書き直す（docs/technical-architecture.md「画像の保存」）。
+ * 受け取った画像を確かめて、保存する形に書き直す（docs/design/technical-architecture.md「画像の保存」）。
  *
  * <p>種類はファイル名やContent-Typeではなく先頭のバイトで決める。寸法だけを先に読んで画素数を確かめてから展開し、
  * Exifの向きのとおりに回転・反転して書き直す。書き直しで撮影場所などの付加情報（ICCプロファイルを含む）は消える。
@@ -40,7 +40,7 @@ public class ImageProcessor {
 
     public static final String JPEG = "image/jpeg";
     public static final String PNG = "image/png";
-    /** 縦横の積の上限（docs/functional-specification.md「入力のルール」）。 */
+    /** 縦横の積の上限（docs/design/functional-specification.md「入力のルール」）。 */
     static final long MAX_PIXELS = 40_000_000L;
     static final float JPEG_QUALITY = 0.9f;
 

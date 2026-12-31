@@ -1,5 +1,5 @@
 /**
- * フォローのボタン（docs/screen-design.md「フォローのボタン」）。文言と色の両方で状態を示し、確認は出さない。
+ * フォローのボタン（docs/design/screen-design.md「フォローのボタン」）。文言と色の両方で状態を示し、確認は出さない。
  * 押せなくするとフォーカスが外れるため、応答待ちはdisabledにせず押しても何もしない。
  */
 export function FollowButton({
