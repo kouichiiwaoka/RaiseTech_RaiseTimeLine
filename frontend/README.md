@@ -72,6 +72,26 @@ scripts/run-e2e.sh
 
 いつ実行するかは[テスト運用ルール](../operations/testing-rules.md#実行する回数)にあります。
 
+## READMEの画像と動画の撮影
+
+[ルートREADME](../README.md#画面)に載せる画像4枚と動画1本を、本物の画面・API・DBで撮ります。画面の見た目を変えたら撮り直します。E2Eテストと同じスクリプトを使うため、使い捨てのDBで動き、開発用のデータは変わりません。E2EテストとCIでは実行されません。
+
+録画には、Playwright用のffmpegが要ります。最初に1回だけ入れます。
+
+```bash
+npm exec --prefix frontend -- playwright install ffmpeg
+```
+
+```bash
+scripts/run-e2e.sh --config playwright.readme.config.ts
+```
+
+画像と`demo.webm`は、実行の始めに表示される一時ディレクトリの`readme-media/`に出ます。画像は`docs/images/`に置きます。動画は、手元のffmpegでmp4（H.264、10MB以下）に変え、IssueかPRに添付してURLをREADMEに書きます。先頭の0.6秒は、画面が出る前なので切り取ります。
+
+```bash
+ffmpeg -ss 0.6 -i <demo.webm> -c:v libx264 -crf 20 -pix_fmt yuv420p -movflags +faststart -an <demo.mp4>
+```
+
 ## 利用上の制限
 
 - 一覧でも投稿された写真を元の大きさのまま読み込むため、遅い回線では画像が出るまで10秒以上かかることがあります。
@@ -97,6 +117,7 @@ scripts/run-e2e.sh
 | `src/test/` | 画面のテストで共用するAPIの偽物と準備 |
 | `e2e/` | E2Eテスト（M-1からM-5、M-8、M-9）と共用の補助 |
 | `perf/` | 画面の表示の速さの測定（[テスト運用ルール](../operations/testing-rules.md#10-パフォーマンステスト)）。`scripts/run-perf.sh browser`から使う |
+| `readme-media/`、`playwright.readme.config.ts` | ルートREADMEの画像と動画の撮影と、その設定 |
 | `.oxlintrc.json` | 静的解析（Oxlint）の規則 |
 | `playwright.config.ts` | E2Eテストの設定。`scripts/run-e2e.sh`から使う |
 | `stryker.config.json`、`stryker-ignore-empty-deps.mjs` | ミューテーションテスト（[テスト運用ルール](../operations/testing-rules.md#ミューテーションテスト)）の設定と、除外の部品 |
