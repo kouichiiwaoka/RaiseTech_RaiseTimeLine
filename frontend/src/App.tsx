@@ -13,7 +13,7 @@ import { TimelinePage } from './pages/TimelinePage';
 
 /** ログインが要る画面は未ログインならログインへ、登録・ログインはログイン済みなら/へ移す。 */
 function Gate({ need, children }: { need: 'signedIn' | 'signedOut'; children: ReactNode }) {
-  const { status, retry, signedOutByUser } = useAuth();
+  const { status, retry, signedOutByUser, replaced } = useAuth();
   const location = useLocation();
   if (status === 'checking') return <p className="page">読み込み中です</p>;
   if (status === 'failed') {
@@ -27,8 +27,8 @@ function Gate({ need, children }: { need: 'signedIn' | 'signedOut'; children: Re
     );
   }
   if (status !== need) {
-    // 自分でログアウトしたときは戻る先を付けない。ログインしたら?next=の画面へ進む
-    const to = need === 'signedIn' ? (signedOutByUser ? '/login' : loginPath(location.pathname, location.search)) : safeNext(location.search);
+    // 自分でログアウトしたときと、別の人がログインしたときは戻る先を付けない。ログインしたら?next=の画面へ進む
+    const to = need === 'signedIn' ? (signedOutByUser || replaced ? '/login' : loginPath(location.pathname, location.search)) : safeNext(location.search);
     return <Navigate to={to} replace />;
   }
   return children;

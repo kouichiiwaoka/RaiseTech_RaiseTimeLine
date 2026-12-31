@@ -32,9 +32,10 @@ description: RaiseTimeLine（RaiseTech_RaiseTimeLine）で、オーナーが「�
    | `DIRTY` | 下の「競合したとき」 |
    | それ以外 | 2でチェックを確かめ、原因がチェックでなければ（未解決の会話など）、マージせずに報告する |
 
-2. `gh pr checks <PR番号> --json name,bucket`で、次の両方を確かめる。見張りは、ジョブが登録される前に終わることがあるため。
+2. `gh pr checks <PR番号> --json name,bucket`で、次をすべて確かめる。見張りは、ジョブが登録される前に終わることがあるため。
    - `changes`が`pass`
    - `backend-lint`、`backend-test`、`frontend-lint`、`frontend-test`、`e2e`の5つがすべてあり、どれも`pass`。文書だけのPRでは、5つとも`skipping`
+   - `terraform-lint`も`pass`。文書だけのPRでは`skipping`。GitHubの必須チェックではないため、ここで確かめる
 
    `backend-image`と`dependency-scan`はマージの条件に入らない。`fail`がこの2つの中だけならマージしてよいが、原因を調べ、オーナーに報告して親Issueに残す。
 

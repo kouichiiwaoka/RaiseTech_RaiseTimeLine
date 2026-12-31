@@ -8,14 +8,15 @@ import { SEND_FAILED } from './SignupPage';
 
 const WRONG = 'メールアドレスかパスワードが違います';
 const EXPIRED = 'もう一度ログインしてください';
+const REPLACED = '別の人がログインしたため、この画面のログインを終わりました';
 const SIGN_OUT_FAILED = 'ログアウトを確かめられませんでした。この端末にログインの状態が残っていることがあります';
 
 /** SCR-02 ログイン（docs/screen-design.md）。メールアドレスかパスワードが違えば、メールアドレスを残し、パスワードを空にする。 */
 export function LoginPage() {
-  const { signIn, expired, signOutFailed, signingOut, signingIn, whileSigningIn, retrySignOut } = useAuth();
+  const { signIn, expired, replaced, signOutFailed, signingOut, signingIn, whileSigningIn, retrySignOut } = useAuth();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
-  const [formError, setFormError] = useState(expired ? EXPIRED : '');
+  const [formError, setFormError] = useState(replaced ? REPLACED : expired ? EXPIRED : '');
   const [sending, setSending] = useState(false);
   const emailRef = useRef<HTMLInputElement>(null);
   const passwordRef = useRef<HTMLInputElement>(null);

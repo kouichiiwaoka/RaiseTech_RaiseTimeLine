@@ -24,7 +24,7 @@
 | Stryker | 10.2.0（`@stryker-mutator/core`と`@stryker-mutator/vitest-runner`） | `frontend/package.json` |
 | Playwright | 1.66.1（`@playwright/test`。ブラウザはダウンロードせず、入っているGoogle Chromeを使う） | `frontend/package.json` |
 | k6 | 手元は2.4.0（2026年12月28日にHomebrewで導入）。版の固定はしていない | - |
-| Terraform | 1.17系（手元は1.17.2）。AWSプロバイダは6.75.0 | `infra/terraform/versions.tf`、`infra/bootstrap/main.tf`、それぞれの`.terraform.lock.hcl` |
+| Terraform | 1.17系（手元とCIは1.17.2。CIは版とハッシュを固定）。AWSプロバイダは6.75.0 | `infra/terraform/versions.tf`、`infra/bootstrap/main.tf`、それぞれの`.terraform.lock.hcl`、`.github/workflows/ci.yml` |
 | Terraformの点検の道具 | tflintのAWS用プラグインは0.50.0。tflint本体とTrivyの版は固定していない | `infra/terraform/.tflint.hcl` |
 | 依存ライブラリの検査の道具 | CIのTrivyは0.76.2（版とハッシュを固定）。手元のTrivyの版は固定していない。画面はNode.jsに付くnpm | `.github/workflows/ci.yml` |
 | Node.jsの型定義 | `@types/node` 26.6.12（設定ファイルとE2Eテストの型チェックだけに使う） | `frontend/package.json` |
@@ -264,6 +264,7 @@ flowchart LR
 - リフレッシュトークンは32バイトの乱数で、Cookie（`refresh_token`）に`HttpOnly`・`SameSite=Strict`・`Path=/api/auth/refresh`・7日の`Max-Age`を付けて渡す。本番（HTTPS）では`Secure`も付ける。DBにはSHA-256のハッシュだけを保存する（[データベース設計書](database-design.md#ログイン状態の保存)）。
 - refreshを呼ぶたびにリフレッシュトークンを作り直し、古いものは使用済みにする。期限は作り直した時点から7日で、使い続ける限り延びる（上限は設けていない）。
 - 使用済みのリフレッシュトークンがもう一度来たら、盗まれたとみなして同じ系列をまとめて失効させる。同じトークンのrefreshが同時に2つ届いた場合も、遅れた方を再使用として扱うため、系列が失効してログインし直しになる。
+- Cookieは同じブラウザのタブで共用するため、別のタブで別の人がログインすると、古いタブのrefreshにもその人のトークンが返る。画面はrefreshの応答の`user.id`を今の利用者と比べ、違えば送り直さずにログイン画面へ移す。
 - ログアウトでは、Cookieがrefreshのパスにしか届かないため、アクセストークンの`sid`で系列を失効させ、Cookieを消す。期限切れのアクセストークンでも、署名が正しければログアウトできる。ほかの端末の系列は残る。
 - アクセストークンの検証ではDBを見ないため、ログアウトや再使用の検知で系列を失効させても、発行済みのアクセストークンは期限（最長5分）まで使える。
 - Cookieで認証しないため、CSRFトークンは使わない。Cookieを使うrefreshは、`SameSite=Strict`で別のサイトからの送信を防ぐ。このため画面とAPIは同じサイトに置く。

@@ -365,6 +365,27 @@ describe('ログアウトの失敗', () => {
   });
 });
 
+describe('別のタブで別の人がログインしたとき', () => {
+  const REPLACED = '別の人がログインしたため、この画面のログインを終わりました';
+  const TARO = { ...AUTH, accessToken: 'taro-1', user: { id: 2, email: 'taro@example.com', handle: 'taro', displayName: '太郎' } };
+
+  it('T-10c 画面を開いて気付くと、ログイン画面に知らせを出し、ログインすると前の人の画面ではなくタイムラインへ進む', async () => {
+    mockFetch({
+      '/api/auth/refresh': [{ status: 200, body: AUTH }, { status: 200, body: TARO }],
+      '/api/posts/5': [UNAUTHORIZED],
+      '/api/auth/login': [{ status: 200, body: TARO }],
+    });
+    const user = userEvent.setup();
+    renderAt('/posts/5');
+    expect(await screen.findByText(REPLACED)).toHaveAttribute('role', 'alert');
+    expect(screen.queryByText('もう一度ログインしてください')).not.toBeInTheDocument();
+    await user.type(screen.getByLabelText('メールアドレス'), 'taro@example.com');
+    await user.type(screen.getByLabelText('パスワード'), 'password123{Enter}');
+    expect(await screen.findByRole('heading', { name: 'タイムライン' })).toBeInTheDocument();
+    expect(screen.getByRole('banner')).toHaveTextContent('太郎 @taro');
+  });
+});
+
 describe('SCR-06 見つからない画面', () => {
   it.each<[string, Reply]>([
     ['ログインしていない', UNAUTHORIZED],
