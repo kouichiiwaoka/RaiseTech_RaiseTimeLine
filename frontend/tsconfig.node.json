@@ -11,5 +11,5 @@
     "skipLibCheck": true,
     "types": ["node"]
   },
-  "include": ["vite.config.ts", "playwright.config.ts", "e2e", "perf"]
+  "include": ["vite.config.ts", "playwright.config.ts", "playwright.readme.config.ts", "e2e", "perf", "readme-media"]
 }
