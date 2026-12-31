@@ -371,11 +371,11 @@ class StructuredLogApiTest {
         throw new AssertionError("完了の行が出ていません");
     }
 
-    /** 本文の長さを実際より長く伝え、途中まで送って切る。resetがtrueなら、終わりを知らせずに接続を壊す（RST）。 */
+    /** 本文の長さを実際より長く（JSONの上限の16KBより短く）伝え、途中まで送って切る。resetがtrueなら、終わりを知らせずに接続を壊す（RST）。 */
     void sendHalfAndCut(String requestLine, String contentType, Browser b, String body, boolean reset) throws Exception {
         try (Socket socket = new Socket("127.0.0.1", port)) {
             socket.getOutputStream().write((requestLine + " HTTP/1.1\r\nHost: 127.0.0.1\r\nAuthorization: Bearer " + b.accessToken()
-                    + "\r\nContent-Type: " + contentType + "\r\nContent-Length: 1000000\r\n\r\n" + body)
+                    + "\r\nContent-Type: " + contentType + "\r\nContent-Length: 10000\r\n\r\n" + body)
                     .getBytes(StandardCharsets.UTF_8));
             socket.getOutputStream().flush();
             // サーバーが本文を読み始めてから切る

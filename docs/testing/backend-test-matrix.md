@@ -11,9 +11,9 @@
 | 例外の変換 | 例外と状態コードごとの説明、ログに残すかどうか | なし（Springもデータベースも使わない） | `ApiExceptionHandlerUnitTest` |
 | サービス | 入力の境界、権限や有無による分岐、失敗したときの後始末、Mapperや保存先を呼ぶ順番と渡す値 | なし（Springもデータベースも使わない。Mapperなどはモック） | `*ServiceTest` |
 | Mapper | SQLの条件、並び順、件数、列の対応 | MyBatisと使い捨てのPostgreSQL | `*MapperTest`（`@MapperTest`） |
-| 部品 | 画像の書き直し、文字数の数え方、リクエストごとの記録、API仕様書の公開のパス、ログインの照合に使うユーザー、招待コードの比較と設定の形、S3の応答の見分け | なし（アプリ全体もデータベースも使わない） | `ImageProcessorTest`、`S3ImageStorageTest`、`CodePointSizeTest`、`RequestLogFilterTest`、`OpenApiConfigTest`、`LoginUserTest`、`InviteCodeTest` |
+| 部品 | 画像の書き直し、文字数の数え方、見える文字の有無、リクエストごとの記録、API仕様書の公開のパス、ログインの照合に使うユーザー、招待コードの比較と設定の形、S3の応答の見分け | なし（アプリ全体もデータベースも使わない） | `ImageProcessorTest`、`S3ImageStorageTest`、`CodePointSizeTest`、`VisibleTextTest`、`RequestLogFilterTest`、`OpenApiConfigTest`、`LoginUserTest`、`InviteCodeTest` |
 
-`RestartTest`は、アプリを起動し直して署名の鍵の扱いを確かめる結合テストです。`ProductionProfileTest`は、本番のプロファイルでアプリを起動し、TLSを使うPostgreSQLにつなぐ結合テストです。`ProfileSettingsUnitTest`は、アプリの部品を起動せず、設定ファイルの値だけを確かめます。`HealthControllerTest`と`ApiExceptionHandlerTest`も、アプリ全体とデータベースを起動する結合テストです。データベースを使わないものは、名前を`UnitTest`で終えて見分けます。
+`RestartTest`は、アプリを起動し直して署名の鍵の扱いを確かめる結合テストです。`ProductionProfileTest`は、本番のプロファイルでアプリを起動し、TLSを使うPostgreSQLにつなぐ結合テストです。`MigrationWithDataTest`は、データの入ったDBに後のマイグレーションを当てても行が残ることを、別のスキーマで確かめる結合テストです。`ProfileSettingsUnitTest`は、アプリの部品を起動せず、設定ファイルの値だけを確かめます。`HealthControllerTest`と`ApiExceptionHandlerTest`も、アプリ全体とデータベースを起動する結合テストです。データベースを使わないものは、名前を`UnitTest`で終えて見分けます。
 
 コントローラーのテストは、ログイン中の人を`jwt()`で渡します。投稿の部品は`MockPart`で作ります。`MockMultipartFile`は、`PostController`が読む`getParts()`に入らないためです。
 
@@ -116,6 +116,7 @@ Mapperのテストは、準備のデータを`TestRows`で入れ、各テスト�
 | 確かめること | 結合 | 例外の変換 |
 |---|---|---|
 | 400、404、405、413、415、想定外の500を共通の形で返す | ○ | ○ |
+| JSONの本文が16KBを超えると413。長さを知らせない送り方でも同じ（`JsonBodyLimitApiTest`） | ○ | × |
 | 406と、説明を決めていない4xxの文言 | × | ○ |
 | Springが決めた5xxだけをログに残し、4xxは残さない | × | ○ |
 | 利用者側の切断は応答を作らず、ログに残さない（結合は`StructuredLogApiTest`） | ○ | ○ |

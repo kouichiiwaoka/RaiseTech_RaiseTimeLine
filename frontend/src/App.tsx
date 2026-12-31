@@ -4,6 +4,7 @@ import { useAuth } from './auth/AuthContext';
 import { loginPath, safeNext } from './auth/next';
 import { FollowListRoute } from './pages/FollowListPage';
 import { LoginPage } from './pages/LoginPage';
+import { NotFoundPage } from './pages/NotFoundPage';
 import { SearchRoute } from './pages/SearchPage';
 import { PostDetailPage } from './pages/PostDetailPage';
 import { ProfileRoute } from './pages/ProfilePage';
@@ -44,7 +45,7 @@ export function App() {
       <Route path="/search" element={<Gate need="signedIn"><SearchRoute /></Gate>} />
       <Route path="/login" element={<Gate need="signedOut"><LoginPage /></Gate>} />
       <Route path="/signup" element={<Gate need="signedOut"><SignupPage /></Gate>} />
-      <Route path="*" element={<Navigate to="/" replace />} />
+      <Route path="*" element={<NotFoundPage />} />
     </Routes>
   );
 }

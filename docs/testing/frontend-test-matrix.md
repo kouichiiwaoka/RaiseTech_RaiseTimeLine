@@ -10,7 +10,7 @@
 | フォーム | 入力の境界、送る値、失敗の種類ごとの文言とフォーカス、送信中の操作 | 対象のフォームだけ。APIとログインの状態をモックにする | `LoginPage`、`SignupPage`、`Composer`、`CommentForm`、`EditProfileDialog`の`.test.tsx` |
 | 部品 | 渡した値ごとの表示、押したときに呼ぶ関数、フォーカスとキーボードの操作 | 対象の部品だけ | `src/components/*.test.tsx` |
 | フック | 応答が届く順番による状態の違い、二重の操作、画面が消えた後の応答 | 対象のフックだけ。送る関数をモックにする（`AuthContext`は`fetch`をモックにする） | `src/lib/toggles.test.tsx`（`useLike`・`useFollow`）、`src/lib/useUserList.test.tsx`、`src/lib/useImageUrl.test.tsx`、`src/lib/useToast.test.tsx`、`src/auth/AuthContext.test.tsx` |
-| 関数 | 入力の検証、文字数の数え方、日時の表示、画像の縦横の読み取り、APIのパスと送り方、APIの誤りの読み取り | 縦横の読み取りとAPIは、ブラウザの機能と送る関数をモックにする | `validation.test.ts`、`text.test.ts`、`time.test.ts`、`imageRules.test.ts`、`src/api/*.test.ts` |
+| 関数 | 入力の検証、文字数の数え方、見える文字の有無、日本時間での日時の表示、画像の縦横の読み取り、APIのパスと送り方、APIの誤りの読み取り | 縦横の読み取りとAPIは、ブラウザの機能と送る関数をモックにする | `validation.test.ts`、`text.test.ts`、`time.test.ts`、`imageRules.test.ts`、`src/api/*.test.ts` |
 
 新しく足すテストは、表示の出し分けと境界値を部品かフォームに、応答の順番をフックに書きます。画面には、部品をつないだ動きの代表の例だけを書きます。
 
@@ -113,6 +113,7 @@
 | 429はAPIの文言を出し、入力を残す | ○ | ○ |
 | 429でフォーカスを移さない。文言が無ければ、送信できなかったと出す | × | ○ |
 | 期限切れの文言を出す | ○ | ○ |
+| ログアウトの失敗の知らせ、送り直し、待つ間はログインと登録を送れないこと | ○ | × |
 | 送ると期限切れの文言が消える。送信中は再度送れない | × | ○ |
 | 送信で、ブラウザの既定の動きを止める | × | ○ |
 

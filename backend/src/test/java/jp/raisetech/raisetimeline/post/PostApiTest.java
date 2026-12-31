@@ -148,7 +148,7 @@ class PostApiTest {
     void 本文が空や空白だけや無いときとNULを含むときは400で保存しない() throws Exception {
         Account a = signedUp();
         List<Long> before = counts();
-        for (String body : List.of("", " \n\u3000\r\n ")) {
+        for (String body : List.of("", " \n\u3000\r\n ", "\u00A0", "\u200B\n\u200B", "\u3164", "\u2800", "\uFE0F")) {
             HttpResponse<String> res = create(a.browser(), body);
             assertThat(res.statusCode()).isEqualTo(400);
             assertThat(res.body()).contains("{\"field\":\"body\",\"message\":\"本文を入力してください\"}");

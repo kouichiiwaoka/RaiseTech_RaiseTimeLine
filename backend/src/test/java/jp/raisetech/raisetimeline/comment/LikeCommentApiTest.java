@@ -255,6 +255,7 @@ class LikeCommentApiTest {
         long before = count("SELECT count(*) FROM comments");
 
         assertThat(comment(a, id, "   ").statusCode()).isEqualTo(400);
+        assertThat(comment(a, id, "\u00A0\u200B").statusCode()).isEqualTo(400);
         assertThat(comment(a, id, "あ".repeat(281)).statusCode()).isEqualTo(400);
         assertThat(comment(a, id, "a\\u0000b").statusCode()).isEqualTo(400);
         assertThat(a.browser().post("/api/posts/" + id + "/comments", "{}").statusCode()).isEqualTo(400);

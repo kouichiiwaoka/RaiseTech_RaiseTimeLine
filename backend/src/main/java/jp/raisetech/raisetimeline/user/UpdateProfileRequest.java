@@ -3,6 +3,7 @@ package jp.raisetech.raisetimeline.user;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Pattern;
 import jp.raisetech.raisetimeline.validation.CodePointSize;
+import jp.raisetech.raisetimeline.validation.VisibleText;
 
 /**
  * 自分の表示名と自己紹介の変更（docs/functional-specification.md「入力のルール」）。
@@ -11,6 +12,7 @@ import jp.raisetech.raisetimeline.validation.CodePointSize;
  */
 public record UpdateProfileRequest(
         @NotBlank(message = "表示名を入力してください")
+        @VisibleText(message = "表示名を入力してください")
         @CodePointSize(max = 30, message = "表示名は30文字までです")
         @Pattern(regexp = "[^\\r\\n\\x00]*", message = "表示名に改行や使えない文字は使えません")
         String displayName,

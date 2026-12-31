@@ -1,6 +1,6 @@
 import { useRef, useState, type FormEvent } from 'react';
 import { ApiError } from '../api/client';
-import { countChars, normalizeBody, POST_MAX } from '../lib/text';
+import { countChars, hasVisible, normalizeBody, POST_MAX } from '../lib/text';
 import { SAVE_FAILED } from './Composer';
 
 const TOO_LONG = `${POST_MAX}文字以内で入力してください`;
@@ -19,7 +19,7 @@ export function CommentForm({ send }: { send: (body: string) => Promise<void> })
   const body = normalizeBody(text);
   const count = countChars(body);
   const over = count > POST_MAX;
-  const canSend = count > 0 && !over && !sending;
+  const canSend = hasVisible(body) && !over && !sending;
 
   const grow = () => {
     const area = areaRef.current;

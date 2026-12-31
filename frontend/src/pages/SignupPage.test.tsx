@@ -8,7 +8,7 @@ import { SignupPage } from './SignupPage';
 /** 登録のフォームだけを描画するテスト。項目ごとの境界値はvalidation.test.tsで確かめる。 */
 const mocks = vi.hoisted(() => ({ signup: vi.fn(), signIn: vi.fn() }));
 vi.mock('../api/auth', () => ({ signup: mocks.signup }));
-vi.mock('../auth/AuthContext', () => ({ useAuth: () => ({ signIn: mocks.signIn }) }));
+vi.mock('../auth/AuthContext', () => ({ useAuth: () => ({ signIn: mocks.signIn, whileSigningIn: (send: () => unknown) => send() }) }));
 
 beforeEach(() => {
   mocks.signup.mockReset();
@@ -47,6 +47,7 @@ describe('SignupPage 入力の検証', () => {
     ['handle', 'ha', 'ユーザーIDは半角の英小文字・数字・_で3文字以上15文字までです'],
     ['displayName', 'あ'.repeat(31), '表示名は30文字までです'],
     ['displayName', ' 　 ', '表示名を入力してください'],
+    ['displayName', '\u200B\u3164', '表示名を入力してください'],
     ['displayName', 'a\0b', '表示名に改行や使えない文字は使えません'],
   ])('SU-1・SU-6 %sだけが誤り（%s）なら、その項目に理由を出してフォーカスし、送らない', async (key, value, message) => {
     await submit({ [key]: value });

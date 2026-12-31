@@ -15,7 +15,7 @@ export const SEND_FAILED = '送信できませんでした。もう一度お試�
 
 /** SCR-01 ユーザー登録（docs/screen-design.md）。 */
 export function SignupPage() {
-  const { signIn } = useAuth();
+  const { signIn, signingOut, whileSigningIn } = useAuth();
   const navigate = useNavigate();
   const [values, setValues] = useState<SignupInput>({ email: '', password: '', handle: '', displayName: '', inviteCode: '' });
   const [errors, setErrors] = useState<SignupErrors>({});
@@ -31,7 +31,8 @@ export function SignupPage() {
 
   const onSubmit = async (event: FormEvent) => {
     event.preventDefault();
-    if (sending) return;
+    // ログイン画面でのログアウトの送り直しが終わるまで送らない（AuthContextのsigningOut）
+    if (sending || signingOut) return;
     const input: SignupInput = {
       email: values.email.trim().toLowerCase(),
       password: values.password,
@@ -48,7 +49,7 @@ export function SignupPage() {
     }
     setSending(true);
     try {
-      signIn(await signup(input));
+      signIn(await whileSigningIn(() => signup(input)));
       navigate('/', { replace: true });
     } catch (err) {
       setSending(false);
@@ -89,7 +90,7 @@ export function SignupPage() {
         <Field id="handle" label="ユーザーID" hint="半角の英小文字・数字・_で3〜15文字" autoComplete="username" {...bind('handle')} />
         <Field id="displayName" label="表示名" hint="30文字まで" {...bind('displayName')} />
         <Field id="inviteCode" label="招待コード" hint="運営から案内されたコード。大文字と小文字を区別します" autoComplete="off" autoCapitalize="none" spellCheck={false} {...bind('inviteCode')} />
-        <button className="btn primary" type="submit" disabled={sending}>
+        <button className="btn primary" type="submit" disabled={sending || signingOut}>
           {sending ? '送信中' : '登録する'}
         </button>
         <p>
