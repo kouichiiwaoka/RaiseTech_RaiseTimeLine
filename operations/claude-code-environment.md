@@ -36,6 +36,22 @@ Claude Codeに読ませる規則と、動きを制限する設定を、どこに
 
 細かい条件の正本は、各フックと設定のファイルとする。`~/.claude/`のものは個人の設定で、このリポジトリには入っていない。
 
+### Claude in Chromeの確認の区分
+
+`.claude/settings.json`の`allow`に、ページを読む操作とタブの操作だけを入れている。画面を変える操作は入れず、確認を残す。
+
+| 扱い | 操作 | ツール（`mcp__claude-in-chrome__`の後の名前） |
+|---|---|---|
+| 確認なし | タブの一覧、作成、閉じる | `tabs_context_mcp`、`tabs_create_mcp`、`tabs_close_mcp` |
+| 確認なし | ページの読み取りと要素の検索 | `read_page`、`get_page_text`、`find` |
+| 確認なし | コンソールの読み取り | `read_console_messages` |
+| 確認なし | URLを開く | `navigate` |
+| 確認する | クリック、キー入力、スクロール、スクリーンショット | `computer` |
+| 確認する | フォームへの入力、ページでのスクリプトの実行 | `form_input`、`javascript_tool` |
+| 確認する | 通信の読み取りなど、`allow`に無いほかのツール | `read_network_requests`など |
+
+許可はツール単位で、開くサイトを絞れない。開いてよいURLと、拡張機能側の許可は[check-in-browser](../.claude/skills/check-in-browser/SKILL.md)に従う。
+
 ## サブエージェントへの依頼
 
 Agentツールで起動する。読み取り専用のレビューには、Edit・Writeを持たない`Explore`または`Plan`型を使う。依頼文には次を入れる。
