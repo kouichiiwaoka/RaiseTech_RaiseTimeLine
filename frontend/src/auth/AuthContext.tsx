@@ -15,9 +15,10 @@ type Status = 'checking' | 'signedIn' | 'signedOut' | 'failed';
 let pendingRefresh: Promise<api.AuthResponse> | null = null;
 function refreshOnce(): Promise<api.AuthResponse> {
   if (!pendingRefresh) {
-    pendingRefresh = api.refresh().finally(() => {
-      pendingRefresh = null;
+    const sent = api.refresh().finally(() => {
+      if (pendingRefresh === sent) pendingRefresh = null;
     });
+    pendingRefresh = sent;
   }
   return pendingRefresh;
 }
@@ -30,6 +31,8 @@ interface AuthValue {
   token: string | null;
   /** 期限切れでログイン画面へ移ったか。ログイン画面で「もう一度ログインしてください」を出す */
   expired: boolean;
+  /** 別のタブで別の人がログインしたため、ログイン画面へ移ったか。戻る先（?next=）は付けない */
+  replaced: boolean;
   /** 自分でログアウトしたか。ログイン画面へ移るときに、戻る先（?next=）を付けない */
   signedOutByUser: boolean;
   /** ログアウトがサーバーに届いたか確かめられず、この端末にログインの状態が残っているかもしれないか */
@@ -57,6 +60,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [status, setStatus] = useState<Status>('checking');
   const [session, setSession] = useState<api.AuthResponse | null>(null);
   const [expired, setExpired] = useState(false);
+  const [replaced, setReplaced] = useState(false);
   const [signedOutByUser, setSignedOutByUser] = useState(false);
   const [signOutFailed, setSignOutFailed] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
@@ -71,24 +75,40 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   // 自分でログアウトした後に届いた401では、refreshも期限切れの表示もしない
   // Stryker disable next-line BooleanLiteral: ログインするとfalseにするため、最初の値は使わない
   const loggedOutRef = useRef(false);
+  const userIdRef = useRef<number | null>(null);
+  // ログインするときと、期限切れなどでログイン画面へ移すときに進める。前のログインで始めた要求の結果で、今のログインを変えないため
+  const generationRef = useRef(0);
 
-  const signIn = useCallback((res: api.AuthResponse) => {
-    loggedOutRef.current = false;
+  /** 同じ人のまま、作り直したトークンに替える。 */
+  const renew = useCallback((res: api.AuthResponse) => {
     tokenRef.current = res.accessToken;
     setSession(res);
+  }, []);
+
+  const signIn = useCallback((res: api.AuthResponse) => {
+    generationRef.current += 1;
+    // 前の人のCookieで始めたrefreshの結果を、この人の要求に使わない
+    pendingRefresh = null;
+    loggedOutRef.current = false;
+    userIdRef.current = res.user.id;
+    renew(res);
     setExpired(false);
+    setReplaced(false);
     setSignedOutByUser(false);
     // ログインするとCookieが新しいものに変わるため、前のログアウトの送り直しは要らない
     unfinishedRef.current = null;
     setSignOutFailed(false);
     setStatus('signedIn');
-  }, []);
+    // Stryker disable next-line ArrayDeclaration: 作り直されない
+  }, [renew]);
 
-  const expire = useCallback(() => {
-    if (loggedOutRef.current) return;
+  /** ログイン画面へ移す。期限切れか、別の人がログインしたか（byOther）で知らせを変える。 */
+  const expire = useCallback((byOther = false) => {
+    generationRef.current += 1;
     tokenRef.current = null;
     setSession(null);
-    setExpired(true);
+    setExpired(!byOther);
+    setReplaced(byOther);
     setStatus('signedOut');
   }, []);
 
@@ -140,6 +160,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const signOut = useCallback(async () => {
+    // 応答を待つ間に画面を移ると、もう一度押せる。2回送ると、後の応答が次のログインを消すため、1回だけにする
+    if (loggedOutRef.current) return;
     loggedOutRef.current = true;
     // 失敗しても、この画面のログイン状態は消す
     await sendLogout(tokenRef.current);
@@ -176,39 +198,47 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const authedRequest = useCallback(
     async <T,>(path: string, init: Omit<RequestOptions, 'token'>): Promise<T> => {
+      const generation = generationRef.current;
+      // 応答を待つ間に、このタブでログアウトかログインをしたか。したら送り直さず、今のログインも変えない
+      const outdated = () => loggedOutRef.current || generationRef.current !== generation;
       try {
         return await request<T>(path, { ...init, token: tokenRef.current });
       } catch (err) {
-        if (!isUnauthorized(err) || loggedOutRef.current) throw err;
+        if (!isUnauthorized(err) || outdated()) throw err;
       }
       // refreshが500や通信の失敗なら、ログインは失わずに操作の失敗として返す
       let fresh: api.AuthResponse;
       try {
         fresh = await refreshOnce();
       } catch (err) {
-        if (isUnauthorized(err)) expire();
+        if (isUnauthorized(err) && !outdated()) expire();
         throw err;
       }
-      if (loggedOutRef.current) throw new ApiError(401, 'ログアウトしました');
-      signIn(fresh);
+      if (outdated()) throw new ApiError(401, 'ログアウトしました');
+      // Cookieはタブで共用するため、別のタブで別の人がログインすると、その人のトークンが返る。その人の名義で送らない
+      if (fresh.user.id !== userIdRef.current) {
+        expire(true);
+        throw new ApiError(401, '別の人がログインしました');
+      }
+      renew(fresh);
       try {
         return await request<T>(path, { ...init, token: fresh.accessToken });
       } catch (err) {
-        if (isUnauthorized(err)) expire();
+        if (isUnauthorized(err) && !outdated()) expire();
         throw err;
       }
     },
     // Stryker disable next-line ArrayDeclaration: どちらの関数も作り直されない
-    [signIn, expire],
+    [renew, expire],
   );
 
   const value = useMemo(
     () => ({
-      status, user: session?.user ?? null, token, expired, signedOutByUser, signOutFailed, signingOut, signingIn: signingInCount > 0,
+      status, user: session?.user ?? null, token, expired, replaced, signedOutByUser, signOutFailed, signingOut, signingIn: signingInCount > 0,
       whileSigningIn, signIn, signOut, retrySignOut, updateUser, retry, authedRequest,
     }),
     [
-      status, session, token, expired, signedOutByUser, signOutFailed, signingOut, signingInCount,
+      status, session, token, expired, replaced, signedOutByUser, signOutFailed, signingOut, signingInCount,
       whileSigningIn, signIn, signOut, retrySignOut, updateUser, retry, authedRequest,
     ],
   );

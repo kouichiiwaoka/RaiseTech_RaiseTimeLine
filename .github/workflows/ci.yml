@@ -1,6 +1,6 @@
 # PRで、静的解析とテストをすべて実行する。文書だけのPRでは飛ばす（operations/testing-rules.md 第3章）。
 #
-# - 5つのジョブ（changes、backend-image、dependency-scan以外）の成功が、mainへのマージの条件になっている（operations/git-workflow.md「mainの保護」）。
+# - 5つのジョブ（changes、backend-image、dependency-scan、terraform-lint以外）の成功が、mainへのマージの条件になっている（operations/git-workflow.md「mainの保護」）。
 #   ジョブの名前を変えるときは、GitHubのルールセットの必須チェックも一緒に変える。
 # - 文書だけのPRは、onのpathsではなくジョブのifで飛ばす。ifで飛ばしたジョブは成功として扱われるが、
 #   pathsで絞ると必須のチェックが届かず、マージできなくなるため。
@@ -152,6 +152,43 @@ jobs:
           echo "${RUNNER_TEMP}/trivy-bin" >> "$GITHUB_PATH"
       - name: 依存ライブラリの検査
         run: scripts/check-dependencies.sh
+
+  # Terraformの書式と文法だけを調べる。-backend=falseでstateを読まず、AWSの認証情報も要らない。
+  # GitHubの必須チェックには入れていないが、失敗したらマージしない（operations/testing-rules.md「CIで実行するもの」）
+  terraform-lint:
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.docs_only != 'true' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      TF_IN_AUTOMATION: 'true'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # 版を上げるときは、公式のSHA256SUMSにあるハッシュも直す
+      - name: Terraformを入れる
+        working-directory: ${{ runner.temp }}
+        env:
+          VERSION: 1.17.2
+          SHA256: e6f16b2f0b137ee5729caa8c4e79a3bae4ee261acd198a1fcfa8584a6296605b
+        run: |
+          curl -fsSL --retry 3 -o terraform.zip "https://releases.hashicorp.com/terraform/${VERSION}/terraform_${VERSION}_linux_amd64.zip"
+          echo "${SHA256}  terraform.zip" | sha256sum -c -
+          unzip -q terraform.zip terraform -d terraform-bin
+          echo "${RUNNER_TEMP}/terraform-bin" >> "$GITHUB_PATH"
+      - name: 書式
+        run: terraform fmt -check -diff -recursive infra
+      - name: 本番の構成の文法
+        if: ${{ !cancelled() }}
+        run: |
+          terraform -chdir=infra/terraform init -backend=false -input=false -lockfile=readonly
+          terraform -chdir=infra/terraform validate
+      - name: 初回の準備の構成の文法
+        if: ${{ !cancelled() }}
+        run: |
+          terraform -chdir=infra/bootstrap init -backend=false -input=false -lockfile=readonly
+          terraform -chdir=infra/bootstrap validate
 
   frontend-lint:
     needs: changes

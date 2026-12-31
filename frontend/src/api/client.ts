@@ -23,13 +23,21 @@ export interface RequestOptions {
   responseType?: 'json' | 'blob';
 }
 
+/** 応答を待つ上限。CloudFrontとALBは60秒で打ち切る。画像は、20MBを1Mbpsの回線で送ると約3分かかるため長くする。 */
+const TIMEOUT_MS = 30_000;
+const IMAGE_TIMEOUT_MS = 300_000;
+
+const unreachable = () => new ApiError(0, '通信できませんでした');
+
 /**
  * JSONを送り、2xxなら本文（204ならundefined）を返す。それ以外はApiErrorを投げる。
  * bodyがFormDataならmultipart/form-dataで送る（境界はブラウザが付けるため、Content-Typeは付けない）。
+ * 本文を読み終えるまでに上限を過ぎたら打ち切り、通信の失敗として扱う。
  */
 export async function request<T>(path: string, init: RequestOptions): Promise<T> {
   const headers: Record<string, string> = {};
   const isForm = init.body instanceof FormData;
+  const hasImage = init.responseType === 'blob' || (isForm && (init.body as FormData).has('images'));
   if (init.body !== undefined && !isForm) headers['Content-Type'] = 'application/json';
   if (init.token) headers.Authorization = `Bearer ${init.token}`;
 
@@ -42,20 +50,19 @@ export async function request<T>(path: string, init: RequestOptions): Promise<T>
       body: init.body === undefined ? undefined
         : isForm ? (init.body as FormData) : JSON.stringify(init.body),
       credentials: 'same-origin',
+      signal: AbortSignal.timeout(hasImage ? IMAGE_TIMEOUT_MS : TIMEOUT_MS),
     });
   } catch {
-    throw new ApiError(0, '通信できませんでした');
+    throw unreachable();
   }
 
   if (res.ok) {
-    if (init.responseType === 'blob') {
-      try {
-        return (await res.blob()) as T;
-      } catch {
-        throw new ApiError(0, '通信できませんでした');
-      }
+    if (res.status === 204) return undefined as T;
+    try {
+      return (await (init.responseType === 'blob' ? res.blob() : res.json())) as T;
+    } catch {
+      throw unreachable();
     }
-    return (res.status === 204 ? undefined : await res.json()) as T;
   }
   let message = '';
   let errors: FieldError[] = [];

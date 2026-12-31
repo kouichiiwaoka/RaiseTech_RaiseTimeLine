@@ -13,6 +13,8 @@ RaiseTechの課題として作るアプリのため、まれな条件でだけ�
 | コメントの一覧と数が合わない | コメントの送信や削除の応答を待つ間にほかの画面へ移り、すぐに同じ投稿を開き直す。コードを読んで見つけたもので、再現は確かめていない | もう一度開き直すと合う | [#100](https://github.com/kouichiiwaoka/RaiseTech_RaiseTimeLine/issues/100) |
 | 同じコメントを2回送れる | コメントの送信の応答を待つ間に別の投稿へ移って戻り、自分でもう一度送る。再現は確かめていない | 自分で送り直したときだけ起き、自分で消せる | [#100](https://github.com/kouichiiwaoka/RaiseTech_RaiseTimeLine/issues/100) |
 | 大きすぎる投稿で待ち続ける | 25MBを超えるリクエストをChromeから送ると、413の応答を受け取れない | 画面が画像を1枚5MB、4枚までに限るため、画面の操作では起きない | [#116](https://github.com/kouichiiwaoka/RaiseTech_RaiseTimeLine/issues/116) |
+| 古いタブのログアウトで、別の人のログインも切れる | 同じブラウザの別のタブで別の人がログインした後、5分以内に古いタブでログアウトする。タブで共用するCookieが消え、新しい人は次にトークンを取り直すときにログイン画面へ移る | ログインし直せば直り、名義の取り違えは起きない | [#147](https://github.com/kouichiiwaoka/RaiseTech_RaiseTimeLine/issues/147) |
+| ログインした直後に、もう一度ログインが要ることがある | トークンの取り直しの応答が、ログアウトと次のログインの応答より遅れて届く。前の人のCookieで上書きされる。コードを読んで見つけたもので、再現は確かめていない | ログインし直せば直り、前の人の名義では送られない | [#147](https://github.com/kouichiiwaoka/RaiseTech_RaiseTimeLine/issues/147) |
 | 本番で「ページが見つかりません」が出ないURLがある | `/abc.html`のように、最後の区切りに`.`があるURLを開く。CloudFrontがファイルとみなしてS3へ渡すため、S3の403が出る | 画面のURLに`.`は入らず、画面の中のリンクからは開かない | [#145](https://github.com/kouichiiwaoka/RaiseTech_RaiseTimeLine/issues/145) |
 | コンソールに403が出る | `favicon.ico`が無い | 動作に影響しない | [#116](https://github.com/kouichiiwaoka/RaiseTech_RaiseTimeLine/issues/116) |
 

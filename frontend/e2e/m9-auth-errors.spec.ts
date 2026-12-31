@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { card, fillLogin, fillSignup, newUser, signupByApi } from './helpers';
+import { card, fillLogin, fillSignup, headerName, newUser, signupByApi } from './helpers';
 
 /**
  * M-9 登録とログインの失敗の表示と、期限が切れた後の操作の継続（docs/testing/test-cases.md）。
@@ -54,4 +54,40 @@ test('M-9 登録の重複とログインの失敗の理由が出て、期限が�
     'ログインの失敗が続いたため、しばらくログインできません。15分ほどたってからもう一度お試しください',
   );
   await expect(page).toHaveURL(/\/login$/);
+});
+
+test('M-9b 別のタブで別の人がログインすると、古いタブの投稿は誰の名義でも送られず、新しい人は使い続けられる', async ({ page, context, request }) => {
+  const old = newUser('M9の前の人');
+  const next = newUser('M9の次の人');
+  await signupByApi(request, old);
+  await signupByApi(request, next);
+  await page.goto('/login');
+  await fillLogin(page, old);
+  await expect(headerName(page)).toContainText(old.displayName);
+
+  // 5. 同じブラウザの2つ目のタブでログアウトし、別の人でログインする
+  const second = await context.newPage();
+  await second.goto('/');
+  await second.getByRole('button', { name: 'ログアウト' }).click();
+  await expect(second).toHaveURL(/\/login$/);
+  await fillLogin(second, next);
+  await expect(headerName(second)).toContainText(next.displayName);
+
+  // 1つ目のアクセストークンの期限の5秒を過ぎてから、1つ目で投稿する
+  await page.waitForTimeout(6_000);
+  const body = `${old.handle}の古いタブの投稿`;
+  await page.getByLabel('投稿の本文').fill(body);
+  await page.getByRole('button', { name: '投稿する' }).click();
+  await expect(page.getByRole('alert')).toHaveText('別の人がログインしたため、この画面のログインを終わりました');
+  await expect(page).toHaveURL(/\/login$/);
+
+  // 2つ目は期限が切れた後も続けて使え、古いタブの投稿はどこにも無い
+  const own = `${next.handle}の投稿`;
+  await second.getByLabel('投稿の本文').fill(own);
+  await second.getByRole('button', { name: '投稿する' }).click();
+  await expect(card(second, own)).toHaveCount(1);
+  await second.reload();
+  await expect(card(second, own)).toHaveCount(1);
+  await expect(card(second, body)).toHaveCount(0);
+  await expect(headerName(second)).toContainText(next.displayName);
 });
