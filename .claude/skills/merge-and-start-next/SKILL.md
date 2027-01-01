@@ -48,7 +48,8 @@ description: RaiseTimeLine（RaiseTech_RaiseTimeLine）で、オーナーが「�
 2. 作業ブランチを、[Git運用](../../../operations/git-workflow.md#マージとブランチの整理)の条件を確かめてから`git branch -d`で消す。
 3. 親Issueがある場合は、`scripts/update-issue.sh check <親Issueの番号> '<マージしたIssueの項目>' 作業の順番`でチェックを付ける。
 4. `git status`で、ブランチが`main`で`origin/main`と同じこと、未コミットの変更と未追跡のファイルが無いことを確かめる。1つでも満たさなければ、次の作業を始めずに、内容をオーナーに報告する。
-5. マージしたことをオーナーに短く報告し、返事を待たずに次の作業へ進む。
+5. マージした差分に`.md`のファイルがあれば、`scripts/check-links.sh`を実行する。切れたリンクは[文書運用ルール](../../../operations/documentation-rules.md#リンクの確認)に従って直す。文書の中に切れたリンクがあれば、mainでは直さずにオーナーに報告する。
+6. マージしたことをオーナーに短く報告し、返事を待たずに次の作業へ進む。
 
 ## 4. 次の作業を進める
 

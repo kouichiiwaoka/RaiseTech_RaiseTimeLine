@@ -81,6 +81,7 @@ Agentツールで起動する。読み取り専用のレビューには、Edit�
 | `scripts/deploy-frontend.sh` | mainに入ったコミットの画面をビルドし、本番のS3に置く |
 | `scripts/check-production.sh` | 本番に配置した後の確認。本番のデータと設定は変えない |
 | `scripts/check-dependencies.sh` | 本番で使うライブラリに既知の脆弱性が無いかの検査 |
+| `scripts/check-links.sh` | 文書とIssue・PRにある、リポジトリ内へのリンクが切れていないかの確認。書き換えはしない |
 
 ### 実行するとき
 
