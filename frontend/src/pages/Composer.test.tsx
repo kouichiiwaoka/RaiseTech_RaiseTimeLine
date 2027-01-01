@@ -223,4 +223,22 @@ describe('Composer', () => {
     // fireEventは、既定の動きが止められるとfalseを返す
     expect(fireEvent.submit(document.querySelector('form')!)).toBe(false);
   });
+
+  it('CP-14 送った後の描画が次のフレームより遅れても、入力欄の高さが元に戻る', async () => {
+    vi.spyOn(HTMLTextAreaElement.prototype, 'scrollHeight', 'get').mockImplementation(function (this: HTMLTextAreaElement) {
+      return Math.max(this.value.split('\n').length * 20, Number.parseInt(this.style.height, 10) || 0);
+    });
+    // フレームの処理をその場で動かし、必ず描画より先にする
+    vi.spyOn(globalThis, 'requestAnimationFrame').mockImplementation((run) => {
+      run(0);
+      return 0;
+    });
+    mocks.createPost.mockResolvedValue({ id: 9 });
+    const { user } = open();
+    type('1\n2\n3');
+    expect(area()).toHaveStyle({ height: '60px' });
+    await user.click(button());
+    await waitFor(() => expect(area()).toHaveValue(''));
+    expect(area()).toHaveStyle({ height: '20px' });
+  });
 });

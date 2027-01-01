@@ -1,4 +1,4 @@
-import { useRef, useState, type FormEvent } from 'react';
+import { useLayoutEffect, useRef, useState, type FormEvent } from 'react';
 import { ApiError } from '../api/client';
 import { countChars, hasVisible, normalizeBody, POST_MAX } from '../lib/text';
 import { SAVE_FAILED } from './Composer';
@@ -21,13 +21,13 @@ export function CommentForm({ send }: { send: (body: string) => Promise<void> })
   const over = count > POST_MAX;
   const canSend = hasVisible(body) && !over && !sending;
 
-  const grow = () => {
-    const area = areaRef.current;
-    if (!area) return;
+  // 高さを中身に合わせる。描画より先に測ると前の本文の高さが残るため、本文が変わった描画の直後に測る
+  useLayoutEffect(() => {
+    const area = areaRef.current!;
     // Stryker disable next-line StringLiteral: CSSにheightの指定が無く、空にしても自動の高さに戻る
     area.style.height = 'auto';
     area.style.height = `${area.scrollHeight}px`;
-  };
+  }, [text]);
 
   const onSubmit = async (e: FormEvent) => {
     e.preventDefault();
@@ -38,7 +38,6 @@ export function CommentForm({ send }: { send: (body: string) => Promise<void> })
     try {
       await send(body);
       setText('');
-      requestAnimationFrame(grow);
     } catch (err) {
       const reason = err instanceof ApiError && err.status === 400 ? err.errors.find((f) => f.field === 'body')?.message : undefined;
       setError(reason ?? SAVE_FAILED);
@@ -66,7 +65,6 @@ export function CommentForm({ send }: { send: (body: string) => Promise<void> })
         onChange={(e) => {
           setText(e.target.value);
           setError('');
-          grow();
         }}
       />
       <p className="error" id="comment-error" role="alert">
