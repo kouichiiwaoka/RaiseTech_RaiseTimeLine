@@ -28,13 +28,14 @@ description: RaiseTimeLine（RaiseTech_RaiseTimeLine）で、ローカルのア�
 - 続けて前景で`scripts/wait-backend.sh`を実行し、`/api/health`が`{"status":"ok","db":"ok"}`を返すまで待つ。`for`と`curl`で待ちを手で組まない。終了コードが0以外なら、起動したシェルの出力で理由を確かめて報告する。
 - バックエンドは起動時にFlywayのマイグレーションを適用する。
 - フロントエンドは、リポジトリのルートで`npm run --prefix frontend dev`をBashの`run_in_background`で起動する。127.0.0.1:5175で待ち受け、`/api`を8082番へ中継する。依存パッケージが無ければ先に`npm install --prefix frontend`を実行する。
-- Claude in Chromeのツールの確認は、Claude Code側（MCPツールの許可）と拡張機能側（サイトの許可）の2つがある。Claude Code側はセッションごとの許可しか選べないため、`.claude/settings.json`のallowで、タブの一覧・作成・閉じる、ページとコンソールの読み取り、`navigate`を許可している。許可はツール単位で、ドメインを絞れないため、`navigate`は127.0.0.1以外への移動にも効く。127.0.0.1:5175・8082以外のサイトは開かない。クリック・入力・`javascript_tool`は確認が残る。
-- 画面の操作と、コンソール・ネットワークの読み取りはClaude in Chromeで行う。Chrome DevToolsのMCP（`mcp__chrome-devtools__*`）は、表示速度の計測（パフォーマンストレース）、通信の詳しい中身、通信の遅延や画面幅の再現など、Claude in Chromeでできないことを確かめるときだけ使う。Claude Code全体の設定（`~/.claude.json`の`mcpServers`）に`chrome-devtools-mcp@1.16.0 --isolated`（版を固定し、毎回使い捨てのプロファイル）で登録している。`~/.claude/settings.json`で全ツールを許可し、`evaluate_script`だけは確認にしている。全体のフック`~/.claude/hooks/guard_devtools_url.py`が、127.0.0.1・localhost以外のURLを拒否する。ローカル以外を開く必要があるプロジェクトだけ、`.claude/devtools-allowed-hosts`に許可先を書く（RaiseTimeLineでは置かない）。ページ内のリンクのクリックによる移動はフックで止められないため、外部へのリンクはクリックしない。開くのは127.0.0.1:5175・8082だけにする。
+- Claude in Chromeのツールの確認は、Claude Code側（MCPツールの許可）と拡張機能側（サイトの許可）の2つがある。Claude Code側はセッションごとの許可しか選べないため、`.claude/settings.json`のallowで、タブの一覧・作成・閉じる、ページとコンソールの読み取り、`navigate`を許可している。許可はツール単位で、ドメインを絞れないため、`navigate`は127.0.0.1以外への移動にも効く。127.0.0.1:5175・8082以外のサイトは開かない。クリック・入力・`javascript_tool`は確認が残る。ツールごとの区分は[Claude in Chromeの確認の区分](../../../operations/claude-code-environment.md#claude-in-chromeの確認の区分)を見る。
+- 拡張機能側の設定画面でサイトを前もって追加する作業は要らない。[Claude Codeの公式文書](https://code.claude.com/docs/en/chrome)の案内のとおり、Claude Codeが確認を出したときに、127.0.0.1だけを許可する。設定画面は、[公式ヘルプ](https://support.claude.com/en/articles/12902446-claude-in-chrome-permissions-guide)によると、Claudeの拡張機能のアイコン、サイドパネル右上の三点メニュー、拡張機能の設定（Extension settings）の順に開く。2027年1月1日に拡張機能の設定画面（見出しは「Claude in Chromeの設定」）を見たとき、「権限」には、通知、マイク、`Unavailable sites`（許可しても開けないサイトの説明）だけがあり、サイトを追加する欄は無かった。公式ヘルプにある許可済みサイトの一覧（`Your approved sites`）も無く、その理由は分かっていない。
+- 画面の操作と、コンソール・通信の読み取りはClaude in Chromeで行う。コンソールの読み取り（`read_console_messages`）は確認なしで動き、通信の読み取り（`read_network_requests`）は確認が出る（権限モードがManualのときに確認）。Chrome DevToolsのMCP（`mcp__chrome-devtools__*`）は、表示速度の計測（パフォーマンストレース）、通信の詳しい中身、通信の遅延や画面幅の再現など、Claude in Chromeでできないことを確かめるときだけ使う。Claude Code全体の設定（`~/.claude.json`の`mcpServers`）に`chrome-devtools-mcp@1.16.0 --isolated`（版を固定し、毎回使い捨てのプロファイル）で登録している。`~/.claude/settings.json`で全ツールを許可し、`evaluate_script`だけは確認にしている。全体のフック`~/.claude/hooks/guard_devtools_url.py`が、127.0.0.1・localhost以外のURLを拒否する。ローカル以外を開く必要があるプロジェクトだけ、`.claude/devtools-allowed-hosts`に許可先を書く（RaiseTimeLineでは置かない）。ページ内のリンクのクリックによる移動はフックで止められないため、外部へのリンクはクリックしない。開くのは127.0.0.1:5175・8082だけにする。
 
 ## 3. 画面を確かめる
 
 - 計画のテスト項目（画面の項目）ごとに、操作と期待結果を決めてから操作する。
-- 複数の操作は`browser_batch`にまとめて1回で送る。
+- 確認なしのツールだけで済むときは、`browser_batch`にまとめず1つずつ呼ぶ。まとめると、読み取りだけでも確認が出るため（権限モードがManualのときに確認）。クリックや入力など確認が要る操作を続けて行うときは、ツールを呼ぶ回数を減らすため、`browser_batch`にまとめて1回で送る。
 - 値の確認はスクリーンショットより、`javascript_tool`（DOMの文字列・属性・件数を返させる）や`get_page_text`を使う。スクリーンショットは配置・色など見た目の確認に限る。
 - 保存の失敗は、APIを止めずに起こす。`javascript_tool`でページ内の`window.fetch`を差し替え、対象のリクエストだけ500や通信エラーを返させる。確認後は再読み込みで元に戻す。
 - 白画面・未処理の例外・主要操作ができない状態は、[テスト運用ルール](../../../operations/testing-rules.md) 第9章に従って切り分ける。

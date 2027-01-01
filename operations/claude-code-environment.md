@@ -48,7 +48,10 @@ Claude Codeに読ませる規則と、動きを制限する設定を、どこに
 | 確認なし | URLを開く | `navigate` |
 | 確認する | クリック、キー入力、スクロール、スクリーンショット | `computer` |
 | 確認する | フォームへの入力、ページでのスクリプトの実行 | `form_input`、`javascript_tool` |
+| 確認する | 複数の操作をまとめて送る。中が読み取りだけでも確認が出る | `browser_batch` |
 | 確認する | 通信の読み取りなど、`allow`に無いほかのツール | `read_network_requests`など |
+
+`browser_batch`と`read_network_requests`の扱いは、2027年1月1日にVS Code拡張のClaude Codeで、権限モードをManualにして確かめた。`browser_batch`は、`read_page`と`get_page_text`だけの組でも、クリックを含む組でも確認が出た。読み取りだけの組で確認が出たのは、中のツールが`allow`にあっても、`browser_batch`が`allow`に無いためと考えられる。文字の入力を含む組と、1組で確認が出る回数は確かめていない。権限モードがautoのときに、どの操作で確認が出るかも特定できていない。
 
 許可はツール単位で、開くサイトを絞れない。開いてよいURLと、拡張機能側の許可は[check-in-browser](../.claude/skills/check-in-browser/SKILL.md)に従う。
 
