@@ -34,4 +34,5 @@ URLと招待コードを知っている人だけが使い、必要なときだ�
 | 課題 | 起きる条件と影響 | 直さない理由 | 元のIssue |
 |---|---|---|---|
 | E2EのM-2が失敗することがある | 時計を59秒進めるまでに、実際の時間で1秒を超える | アプリの不具合ではない。作業の邪魔になったら直す | [#96](https://github.com/kouichiiwaoka/RaiseTech_RaiseTimeLine/issues/96) |
+| E2EのM-10bを繰り返すと失敗することがある | `--repeat-each`を付けて`m10-layout-keyboard`を繰り返す。M-10aの投稿がたまり、Tabキー60回では目的の部品に届かない | アプリの不具合ではない。繰り返しを付けなければ、投稿がたまらず成功する | [#158](https://github.com/kouichiiwaoka/RaiseTech_RaiseTimeLine/issues/158) |
 | `minimatch`に中程度の脆弱性が残る | ミューテーションテストのStrykerが使っている | Strykerが、直した版をまだ使っていない。本番には入らない | [#138](https://github.com/kouichiiwaoka/RaiseTech_RaiseTimeLine/issues/138) |

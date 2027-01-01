@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type ChangeEvent, type FormEvent } from 'react';
 import { ApiError } from '../api/client';
 import { createPost, type Post } from '../api/posts';
 import { useAuth } from '../auth/AuthContext';
@@ -50,13 +50,13 @@ export function Composer({ onPosted }: { onPosted: (post: Post) => void }) {
   const canSend = hasVisible(body) && !over && !sending && !checking;
   const full = picked.length >= IMAGES_MAX;
 
-  const grow = () => {
-    const area = areaRef.current;
-    if (!area) return;
+  // 高さを中身に合わせる。描画より先に測ると前の本文の高さが残るため、本文が変わった描画の直後に測る
+  useLayoutEffect(() => {
+    const area = areaRef.current!;
     // Stryker disable next-line StringLiteral: CSSにheightの指定が無く、空にしても自動の高さに戻る
     area.style.height = 'auto';
     area.style.height = `${area.scrollHeight}px`;
-  };
+  }, [text]);
 
   const onPick = async (e: ChangeEvent<HTMLInputElement>) => {
     // Stryker disable next-line ArrayDeclaration: ファイルの入力欄のfilesは必ずある
@@ -103,7 +103,6 @@ export function Composer({ onPosted }: { onPosted: (post: Post) => void }) {
       picked.forEach((p) => URL.revokeObjectURL(p.url));
       setPicked([]);
       onPosted(post);
-      requestAnimationFrame(grow);
     } catch (err) {
       const { message, field } = reasonOf(err);
       if (field === 'images') setImageError(message);
@@ -131,7 +130,6 @@ export function Composer({ onPosted }: { onPosted: (post: Post) => void }) {
         onChange={(e) => {
           setText(e.target.value);
           setError('');
-          grow();
         }}
       />
       {picked.length > 0 && (

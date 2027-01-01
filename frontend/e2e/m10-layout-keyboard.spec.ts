@@ -51,12 +51,18 @@ for (const { width, height } of [{ width: 375, height: 667 }, { width: 1280, hei
       'base64',
     );
     await page.getByTestId('post-images').setInputFiles([1, 2, 3, 4].map((n) => ({ name: `${n}.png`, mimeType: 'image/png', buffer: png })));
-    await page.getByLabel('投稿の本文').fill(body);
+    const area = page.getByLabel('投稿の本文');
+    const areaHeight = () => area.evaluate((el) => el.getBoundingClientRect().height);
+    const emptyHeight = await areaHeight();
+    await area.fill(body);
+    expect(await areaHeight(), '長い本文で入力欄が伸びる').toBeGreaterThan(emptyHeight);
     await expect(page.locator('.picked li')).toHaveCount(4);
     await expectNoOverflow(page, '投稿の入力');
     const created = page.waitForResponse((r) => r.url().endsWith('/api/posts') && r.request().method() === 'POST');
     await page.getByRole('button', { name: '投稿する' }).click();
     const postId = (await (await created).json()).id as number;
+    await expect(area).toHaveValue('');
+    await expect.poll(areaHeight, { message: '投稿した後、入力欄が元の高さに戻る' }).toBe(emptyHeight);
     await commentByApi(request, token, postId, body);
     await expect(card(page, body).locator('.post-image img')).toHaveCount(4);
     await expectNoOverflow(page, 'タイムライン');
