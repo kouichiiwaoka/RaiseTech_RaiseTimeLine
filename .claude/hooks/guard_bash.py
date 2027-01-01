@@ -67,10 +67,10 @@ READERS = {
 PROJECT_SCRIPTS = {
     "break-and-test.sh", "update-issue.sh", "start-backend.sh", "stop-local.sh", "wait-backend.sh",
     "run-e2e.sh", "run-perf.sh", "push-api-image.sh", "deploy-frontend.sh", "check-production.sh",
-    "check-dependencies.sh",
+    "check-dependencies.sh", "check-links.sh",
 }
 # 引数を取らないスクリプト。引数が付いていれば確認にする（追加したらここにも登録する）
-NO_ARG_SCRIPTS = {"start-backend.sh", "stop-local.sh", "wait-backend.sh", "check-dependencies.sh"}
+NO_ARG_SCRIPTS = {"start-backend.sh", "stop-local.sh", "wait-backend.sh", "check-dependencies.sh", "check-links.sh"}
 # 確認なしで許可する curl：-s・-S・-f・-i の組み合わせと、ローカルのバックエンドの URL 1つだけ（settings.json の allow と対応）
 CURL_SAFE_FLAG = re.compile(r"^-[sSfi]+$")
 # クエリ（? と &）は含めない。引用符なしでは zsh がグロブ・別コマンドとして扱い、引用符付きでは allow に一致しないため
